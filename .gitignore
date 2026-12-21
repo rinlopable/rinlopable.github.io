@@ -11,3 +11,9 @@ pnpm-debug.log*
 .idea/
 # Local Claude Code settings
 .claude/
+# kept local on purpose
+docs/activity-calendar-study.md
+# raw account exports and anything private
+data/activity/private/
+# challenge names from platforms whose terms make republishing unclear: local only
+data/solved/

@@ -1,0 +1,123 @@
+[
+  {
+    "id": "ch-15ab412c6f0a",
+    "day": "2025-07-13",
+    "source": "cryptohack",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "Finding Flags",
+    "uid": "cryptohack:introduction/finding-flags",
+    "origin": "import"
+  },
+  {
+    "id": "ch-2689d8bfc506",
+    "day": "2025-07-13",
+    "source": "cryptohack",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "ASCII",
+    "uid": "cryptohack:general/ascii",
+    "origin": "import"
+  },
+  {
+    "id": "ch-aa70a5963d1c",
+    "day": "2025-07-13",
+    "source": "cryptohack",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "Great Snakes",
+    "uid": "cryptohack:introduction/great-snakes",
+    "origin": "import"
+  },
+  {
+    "id": "ch-3f16a0a4ad01",
+    "day": "2026-07-22",
+    "source": "cryptohack",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "XOR Starter",
+    "uid": "cryptohack:general/xor-starter",
+    "origin": "import"
+  },
+  {
+    "id": "ch-6ad3f39f110c",
+    "day": "2026-07-22",
+    "source": "cryptohack",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "Hex",
+    "uid": "cryptohack:general/hex",
+    "origin": "import"
+  },
+  {
+    "id": "ch-8062c3482195",
+    "day": "2026-07-22",
+    "source": "cryptohack",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "Favourite byte",
+    "uid": "cryptohack:general/favourite-byte",
+    "origin": "import"
+  },
+  {
+    "id": "ch-adf48323caad",
+    "day": "2026-07-22",
+    "source": "cryptohack",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "XOR Properties",
+    "uid": "cryptohack:general/xor-properties",
+    "origin": "import"
+  },
+  {
+    "id": "ch-b9097513319f",
+    "day": "2026-07-22",
+    "source": "cryptohack",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "Lemur XOR",
+    "uid": "cryptohack:general/lemur-xor",
+    "origin": "import"
+  },
+  {
+    "id": "ch-b961ab4a4e46",
+    "day": "2026-07-22",
+    "source": "cryptohack",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "You either know, XOR you don't",
+    "uid": "cryptohack:general/you-either-know-xor-you-don-t",
+    "origin": "import"
+  },
+  {
+    "id": "ch-d48569fd8583",
+    "day": "2026-07-22",
+    "source": "cryptohack",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "Bytes and Big Integers",
+    "uid": "cryptohack:general/bytes-and-big-integers",
+    "origin": "import"
+  },
+  {
+    "id": "ch-ffa2dd22b5c4",
+    "day": "2026-07-22",
+    "source": "cryptohack",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "Base64",
+    "uid": "cryptohack:general/base64",
+    "origin": "import"
+  }
+]

@@ -1,0 +1,719 @@
+---
+// Renders nothing until there is at least one real activity.
+import {
+  activeDays,
+  addDays,
+  byDay,
+  dayIn,
+  daysOfYear,
+  levelOf,
+  SOURCES,
+  weekday,
+  type Activity,
+  type Source,
+} from "@/lib/activity"
+import { CATEGORIES, type Category } from "@/lib/categories"
+import { getActivities } from "@/lib/content"
+
+const { records, warnings } = await getActivities()
+for (const warning of warnings) console.warn(`[activity] ${warning}`)
+
+const today = dayIn(new Date())
+const days = byDay(records)
+const years = [...new Set(records.map((r) => Number(r.day.slice(0, 4))))].sort((a, b) => b - a)
+
+const pretty = (day: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...options })
+    .format(new Date(`${day}T00:00:00Z`))
+    .toLowerCase()
+
+const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`
+
+/** one line per named activity; unnamed ones are added up per platform and type */
+function rowsOf(list: Activity[]) {
+  const unnamed = new Map<string, Activity>()
+  const named: Activity[] = []
+  for (const record of list) {
+    if (record.title) {
+      named.push(record)
+      continue
+    }
+    const key = [record.source, record.kind, record.category, record.event].join("|")
+    const sum = unnamed.get(key)
+    if (sum) sum.count += record.count
+    else unnamed.set(key, { ...record })
+  }
+  return [...named, ...unnamed.values()]
+}
+
+const VERB = { solve: "solved", room: "completed", event: "competed in", published: "published" }
+
+// the name list is local only, so the deployed site has no page to link to
+const hasSolvedList = Object.keys(import.meta.glob("../../data/solved/picoctf.json")).length > 0
+
+const countText = ({ source, kind, count, event }: Activity) => {
+  if (kind === "event") return event ? `competed in ${event}` : plural(count, "competition")
+  if (kind === "room") return plural(count, "room")
+  // picoCTF's heatmap counts "activities", which need not all be solves
+  if (source === "picoctf") return plural(count, "activity", "activities")
+  return plural(count, "solve")
+}
+
+const calendar = years.map((year) => {
+  const all = daysOfYear(year)
+  const offset = weekday(all[0])
+  const column = (day: string) => Math.floor((all.indexOf(day) + offset) / 7) + 1
+  const active = activeDays(records, year)
+  const last = active.at(-1)!
+  // where a narrow screen starts: the latest activity, plus a little room after it
+  const anchor = [addDays(last, 28), today, all.at(-1)!].sort()[0]
+
+  return {
+    year,
+    anchor: anchor < last ? last : anchor,
+    focus: last,
+    months: Array.from({ length: 12 }, (_, m) => {
+      const first = `${year}-${String(m + 1).padStart(2, "0")}-01`
+      return { name: pretty(first, { month: "short" }), column: column(first) }
+    }),
+    cells: all.map((day) => {
+      const info = days.get(day)
+      const counts: Partial<Record<Source, number>> = {}
+      for (const r of info?.records ?? []) counts[r.source] = (counts[r.source] ?? 0) + r.count
+      return {
+        day,
+        date: pretty(day, { month: "short", day: "numeric", year: "numeric" }),
+        total: info?.total ?? 0,
+        counts,
+        records: info ? rowsOf(info.records) : [],
+        place: `grid-column:${column(day)};grid-row:${weekday(day) + 2}`,
+      }
+    }),
+    sources: (Object.keys(SOURCES) as Source[]).filter((source) =>
+      records.some((r) => r.source === source && r.day.startsWith(`${year}-`)),
+    ),
+    published: records.some((r) => r.kind === "published" && r.day.startsWith(`${year}-`)),
+    total: active.length,
+  }
+})
+
+const label = (date: string, total: number, published?: number) =>
+  `${date}: ${total ? plural(total, "activity", "activities") : "no activity"}${published ? ", write-up published" : ""}`
+---
+
+{calendar.length > 0 && (
+  <section>
+    <activity-calendar>
+      <div class="section-heading">
+        <h2>activity</h2>
+        <div class="years">
+          {calendar.length === 1 ? (
+            <span>{calendar[0].year}</span>
+          ) : (
+            calendar.map(({ year }, i) => (
+              <button type="button" data-year={year} aria-pressed={i === 0 ? "true" : "false"}>{year}</button>
+            ))
+          )}
+        </div>
+      </div>
+
+      {calendar.map((y, i) => (
+        <div class="year" data-panel={y.year} data-anchor={y.anchor} hidden={i > 0}>
+          <div class="scroller">
+            <div class="weeks" role="group" aria-label={`activity in ${y.year}, arrow keys move between days`}>
+              {y.months.map((m) => (
+                <span class="month" style={`grid-column:${m.column} / span 3`} aria-hidden="true">{m.name}</span>
+              ))}
+              {y.cells.map((c) =>
+                c.day > today ? (
+                  <span class="day future" style={c.place} aria-hidden="true" />
+                ) : (
+                  <button
+                    type="button"
+                    class="day"
+                    style={c.place}
+                    data-day={c.day}
+                    data-date={c.date}
+                    data-counts={JSON.stringify(c.counts)}
+                    data-level={levelOf(c.total)}
+                    data-published={c.counts.writeups ? "" : undefined}
+                    aria-label={label(c.date, c.total, c.counts.writeups)}
+                    aria-expanded={c.total ? "false" : undefined}
+                    tabindex={c.day === y.focus ? 0 : -1}
+                  />
+                ),
+              )}
+            </div>
+          </div>
+
+          <div class="caption">
+            <span class="stat">{plural(y.total, "active day")} in {y.year}</span>
+            {y.published && (
+              <span class="key"><i class="day" data-level="2" data-published aria-hidden="true" />write-up published</span>
+            )}
+            <span class="key" aria-label="darker means fewer activities, brighter means more">
+              less
+              {[0, 1, 2, 3, 4].map((level) => <i class="day" data-level={level} aria-hidden="true" />)}
+              more
+            </span>
+          </div>
+
+          {y.sources.length > 1 && (
+            <div class="sources" role="group" aria-label="filter by platform">
+              <button type="button" data-source="all" aria-pressed="true">all</button>
+              {y.sources.map((source) => (
+                <button type="button" data-source={source} aria-pressed="false">{SOURCES[source]}</button>
+              ))}
+            </div>
+          )}
+
+          {y.cells.filter((c) => c.total && c.day <= today).map((c) => (
+            <div class="detail" id={`activity-${c.day}`} data-detail={c.day} hidden>
+              <div class="detail-head">
+                <p>{c.date}</p>
+                <button type="button" data-step="-1" aria-label="previous active day">‹</button>
+                <button type="button" data-step="1" aria-label="next active day">›</button>
+              </div>
+              <ul>
+                {c.records.map((r, i) => (
+                  <li data-source={r.source}>
+                    <span>
+                      {r.title ? (
+                        <>
+                          {VERB[r.kind]} {r.href ? <a href={r.href}>{r.title}</a> : r.title}
+                        </>
+                      ) : (
+                        countText(r)
+                      )}
+                      {(r.category || (r.event && r.kind !== "event")) && (
+                        <small>
+                          {[r.category && (CATEGORIES[r.category as Category] ?? r.category), r.kind !== "event" && r.event]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </small>
+                      )}
+                      {hasSolvedList && r.source === "picoctf" && c.records.findIndex((o) => o.source === "picoctf") === i && (
+                        <a class="solved-link" href="/solved/picoctf/">view solved challenges ↗</a>
+                      )}
+                    </span>
+                    <span class="platform">{SOURCES[r.source]}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ))}
+
+      <div class="tip" aria-hidden="true" hidden />
+    </activity-calendar>
+  </section>
+)}
+
+<style is:global>
+  activity-calendar {
+    --cell: 11px;
+    --gap: 2px;
+    --l0: light-dark(#ebe8ef, #211f27);
+    --l1: light-dark(#ded0f3, #3b3150);
+    --l2: light-dark(#bfa6e6, #5b4a7c);
+    --l3: light-dark(#9b7bd0, #8b6fc0);
+    --l4: light-dark(#6c4a9c, #d0b8f4);
+
+    display: block;
+    font-size: 0.8rem;
+    line-height: 1.6;
+
+    button {
+      border: 0;
+      padding: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--foreground);
+      outline-offset: 1px;
+    }
+
+    .section-heading {
+      margin-block-end: 0.5rem;
+    }
+
+    .years,
+    .sources {
+      display: flex;
+      flex-wrap: wrap;
+      column-gap: 0.8rem;
+    }
+
+    .years button,
+    .sources button {
+      padding-block: 0.15rem;
+      border-block-end: 2px solid transparent;
+
+      &:hover {
+        color: var(--foreground);
+      }
+
+      &[aria-pressed="true"] {
+        color: var(--foreground);
+        border-color: var(--l3);
+      }
+    }
+
+    /* faded edges show that there is more to scroll to */
+    .scroller {
+      --fade-left: 0px;
+      --fade-right: 0px;
+
+      position: relative;
+      overflow-x: auto;
+      padding-block: 2px 4px;
+      scrollbar-width: thin;
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 var(--fade-left),
+        #000 calc(100% - var(--fade-right)),
+        transparent
+      );
+
+      &[data-more-left] {
+        --fade-left: 2.5rem;
+      }
+
+      &[data-more-right] {
+        --fade-right: 2.5rem;
+      }
+    }
+
+    .weeks {
+      display: grid;
+      grid-template-rows: 1.2rem repeat(7, var(--cell));
+      grid-auto-columns: var(--cell);
+      gap: var(--gap);
+      width: max-content;
+      padding-inline: 2px;
+    }
+
+    .month {
+      grid-row: 1;
+      font: 0.7rem/1.2rem var(--font-mono);
+      white-space: nowrap;
+    }
+
+    .day {
+      --spark: light-dark(#2b2140, #fff);
+
+      position: relative;
+      display: inline-block;
+      width: var(--cell);
+      height: var(--cell);
+      flex-shrink: 0;
+      background: var(--l0);
+      font-style: normal;
+    }
+
+    button.day {
+      background: var(--l0);
+
+      &[aria-expanded="true"] {
+        outline: 2px solid var(--foreground);
+        outline-offset: 1px;
+      }
+
+      &:not([aria-expanded]) {
+        cursor: default;
+      }
+    }
+
+    .day[data-level="1"] {
+      background: var(--l1);
+    }
+
+    .day[data-level="2"] {
+      background: var(--l2);
+    }
+
+    .day[data-level="3"] {
+      --spark: light-dark(#fff, #17121f);
+      background: var(--l3);
+    }
+
+    .day[data-level="4"] {
+      --spark: light-dark(#fff, #17121f);
+      background: var(--l4);
+    }
+
+    .future {
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--l0);
+    }
+
+    /* a pixel sparkle: told apart by shape, not only colour */
+    .day[data-published]::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: 7px;
+      height: 7px;
+      background: var(--spark);
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h1v2h1v1h2v1H5v1H4v2H3V5H2V4H0V3h2V2h1z'/%3E%3C/svg%3E")
+        center / contain no-repeat;
+    }
+
+    .caption {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.3rem 1rem;
+      margin-block-start: 0.3rem;
+
+      .stat {
+        margin-inline-end: auto;
+      }
+
+      .key {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .day {
+        width: 11px;
+        height: 11px;
+      }
+
+      .day::after {
+        width: 7px;
+        height: 7px;
+      }
+    }
+
+    .sources {
+      margin-block-start: 0.5rem;
+    }
+
+    .detail {
+      margin-block-start: 0.7rem;
+      padding-inline-start: 0.8rem;
+      border-inline-start: 2px solid var(--l2);
+
+      p {
+        margin-inline-end: auto;
+        color: var(--foreground);
+        font-weight: 550;
+      }
+
+      .detail-head {
+        display: flex;
+        align-items: center;
+      }
+
+      button[data-step] {
+        width: 2rem;
+        height: 2rem;
+        font-size: 1.1rem;
+
+        &:hover {
+          color: var(--foreground);
+        }
+
+        &:disabled {
+          opacity: 0.3;
+          cursor: default;
+        }
+      }
+
+      ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+
+      li {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        margin: 0;
+
+        > span:first-child {
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+      }
+
+      small {
+        margin-inline-start: 0.5rem;
+        font-size: 0.72rem;
+        opacity: 0.8;
+      }
+
+      .solved-link {
+        display: block;
+        width: fit-content;
+        font-size: 0.72rem;
+        opacity: 0.8;
+      }
+
+      .platform {
+        flex-shrink: 0;
+        color: light-dark(#7956a5, #c4a8ec);
+      }
+    }
+
+    .tip {
+      position: fixed;
+      z-index: 130;
+      pointer-events: none;
+      padding: 0.2rem 0.5rem;
+      white-space: nowrap;
+      font-size: 0.75rem;
+      color: var(--foreground);
+      background: light-dark(#fffdfb, #1d1b21);
+      border: 1px solid light-dark(#e1d9e7, #413949);
+      border-radius: 6px;
+    }
+
+    /* bigger squares for fingers; scroll instead of shrinking */
+    @media (pointer: coarse), (width < 40rem) {
+      --cell: 18px;
+      --gap: 3px;
+
+      button {
+        touch-action: manipulation;
+      }
+
+      .detail button[data-step] {
+        width: 2.75rem;
+        height: 2.75rem;
+      }
+
+      .weeks .day[data-published]::after {
+        width: 14px;
+        height: 14px;
+      }
+    }
+  }
+</style>
+
+<script>
+  import { levelOf } from "@/lib/activity"
+
+  class ActivityCalendar extends HTMLElement {
+    source = "all"
+
+    connectedCallback() {
+      const tip = this.querySelector<HTMLElement>(".tip")!
+      const hideTip = () => (tip.hidden = true)
+
+      const showTip = (cell: HTMLElement) => {
+        tip.textContent = cell.getAttribute("aria-label")
+        tip.hidden = false
+        const box = cell.getBoundingClientRect()
+        const max = document.documentElement.clientWidth - tip.offsetWidth - 8
+        tip.style.left = `${Math.max(8, Math.min(max, box.left + box.width / 2 - tip.offsetWidth / 2))}px`
+        const above = box.top - tip.offsetHeight - 6
+        tip.style.top = `${above > 8 ? above : box.bottom + 6}px`
+      }
+
+      const dayOf = (event: Event) => (event.target as Element).closest<HTMLElement>("button.day")
+
+      this.addEventListener("pointerover", (event) => {
+        const cell = dayOf(event)
+        // on touch the tap opens the details, so no tooltip
+        if (cell && event.pointerType === "mouse") showTip(cell)
+      })
+      this.addEventListener("pointerout", hideTip)
+      this.addEventListener("focusin", (event) => {
+        const cell = dayOf(event)
+        if (!cell) return
+        // the whole year stays a single tab stop: the day last focused
+        for (const other of cell.parentElement!.querySelectorAll<HTMLElement>('[tabindex="0"]')) {
+          other.tabIndex = -1
+        }
+        cell.tabIndex = 0
+        if (cell.matches(":focus-visible")) showTip(cell)
+      })
+      this.addEventListener("focusout", hideTip)
+      window.addEventListener("scroll", hideTip, { passive: true })
+
+      this.addEventListener("click", (event) => {
+        let target = (event.target as Element).closest<HTMLElement>("button")
+        // a finger that lands beside an active day still opens it
+        if (
+          matchMedia("(pointer: coarse)").matches &&
+          (event.target as Element).closest(".weeks") &&
+          !target?.hasAttribute("aria-expanded")
+        ) {
+          target = this.nearest(event.clientX, event.clientY) ?? target
+        }
+        if (!target) return
+        if (target.dataset.step) return this.step(Number(target.dataset.step))
+        if (target.dataset.year) this.showYear(target.dataset.year)
+        else if (target.dataset.source) this.filter(target.dataset.source)
+        else if (target.hasAttribute("aria-expanded")) {
+          this.select(target.getAttribute("aria-expanded") === "true" ? null : target)
+        } else if (target.dataset.day) this.select(null)
+      })
+
+      this.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          hideTip()
+          this.select(null)
+          return
+        }
+        const cell = dayOf(event)
+        // weeks are columns: sideways moves seven days
+        const step = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }[event.key]
+        if (!cell || (step === undefined && event.key !== "Home" && event.key !== "End")) return
+        event.preventDefault()
+        const cells = [...cell.parentElement!.querySelectorAll<HTMLElement>("button.day")]
+        const from = cells.indexOf(cell)
+        const to =
+          event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? cells.length - 1
+              : Math.max(0, Math.min(cells.length - 1, from + step!))
+        cells[to].focus()
+        showTip(cells[to])
+      })
+
+      for (const scroller of this.querySelectorAll<HTMLElement>(".scroller")) {
+        scroller.addEventListener("scroll", () => {
+          hideTip()
+          this.edges(scroller)
+        }, { passive: true })
+        new ResizeObserver(() => this.edges(scroller)).observe(scroller)
+      }
+
+      this.scrollToRecent(this.panel()!)
+    }
+
+    activeCells() {
+      return [...this.panel()!.querySelectorAll<HTMLElement>("button.day[aria-expanded]")]
+    }
+
+    /** the closest active day within a fingertip */
+    nearest(x: number, y: number) {
+      let best: HTMLElement | undefined
+      let distance = 24
+      for (const cell of this.activeCells()) {
+        const box = cell.getBoundingClientRect()
+        const d = Math.hypot(x - box.x - box.width / 2, y - box.y - box.height / 2)
+        if (d < distance) [best, distance] = [cell, d]
+      }
+      return best
+    }
+
+    /** previous or next active day, from the details header */
+    step(by: number) {
+      const cells = this.activeCells()
+      const next = cells[cells.findIndex((c) => c.getAttribute("aria-expanded") === "true") + by]
+      if (!next) return
+      this.select(next)
+      next.scrollIntoView({ block: "nearest", inline: "nearest" })
+      this.panel()!
+        .querySelector<HTMLElement>(`.detail:not([hidden]) [data-step="${by}"]:not(:disabled)`)
+        ?.focus({ preventScroll: true })
+    }
+
+    panel() {
+      return this.querySelector<HTMLElement>("[data-panel]:not([hidden])")
+    }
+
+    edges(scroller: HTMLElement) {
+      const rest = scroller.scrollWidth - scroller.clientWidth - scroller.scrollLeft
+      scroller.toggleAttribute("data-more-left", scroller.scrollLeft > 4)
+      scroller.toggleAttribute("data-more-right", rest > 4)
+    }
+
+    scrollToRecent(panel: HTMLElement) {
+      const scroller = panel.querySelector<HTMLElement>(".scroller")!
+      const anchor = panel.querySelector<HTMLElement>(`[data-day="${panel.dataset.anchor}"]`)
+      if (anchor) {
+        // leave room so the faded right edge never covers the latest days
+        scroller.scrollLeft = anchor.offsetLeft + anchor.offsetWidth + 44 - scroller.clientWidth
+      }
+      this.edges(scroller)
+    }
+
+    showYear(year: string) {
+      this.select(null)
+      for (const panel of this.querySelectorAll<HTMLElement>("[data-panel]")) {
+        panel.hidden = panel.dataset.panel !== year
+      }
+      for (const button of this.querySelectorAll<HTMLElement>("button[data-year]")) {
+        button.setAttribute("aria-pressed", String(button.dataset.year === year))
+      }
+      this.filter("all")
+      this.scrollToRecent(this.panel()!)
+    }
+
+    filter(source: string) {
+      this.source = source
+      const panel = this.panel()!
+      let active = 0
+
+      for (const button of panel.querySelectorAll<HTMLElement>(".sources button")) {
+        button.setAttribute("aria-pressed", String(button.dataset.source === source))
+      }
+      for (const cell of panel.querySelectorAll<HTMLElement>("button.day")) {
+        const counts: Record<string, number> = JSON.parse(cell.dataset.counts!)
+        const total =
+          source === "all"
+            ? Object.values(counts).reduce((sum, n) => sum + n, 0)
+            : (counts[source] ?? 0)
+        const published = (source === "all" || source === "writeups") && !!counts.writeups
+        if (total) active++
+        cell.dataset.level = String(levelOf(total))
+        cell.toggleAttribute("data-published", published)
+        cell.setAttribute(
+          "aria-label",
+          `${cell.dataset.date}: ${total ? `${total} ${total === 1 ? "activity" : "activities"}` : "no activity"}${published ? ", write-up published" : ""}`,
+        )
+        if (total) {
+          if (!cell.hasAttribute("aria-expanded")) cell.setAttribute("aria-expanded", "false")
+        } else {
+          if (cell.getAttribute("aria-expanded") === "true") this.select(null)
+          cell.removeAttribute("aria-expanded")
+        }
+      }
+      for (const row of panel.querySelectorAll<HTMLElement>(".detail li")) {
+        row.hidden = source !== "all" && row.dataset.source !== source
+      }
+      panel.querySelector(".stat")!.textContent =
+        `${active} active ${active === 1 ? "day" : "days"} in ${panel.dataset.panel}`
+    }
+
+    select(cell: HTMLElement | null) {
+      for (const open of this.querySelectorAll<HTMLElement>('button.day[aria-expanded="true"]')) {
+        open.setAttribute("aria-expanded", "false")
+        open.removeAttribute("aria-controls")
+      }
+      for (const detail of this.querySelectorAll<HTMLElement>(".detail")) {
+        detail.hidden = detail.dataset.detail !== cell?.dataset.day
+      }
+      cell?.setAttribute("aria-expanded", "true")
+      cell?.setAttribute("aria-controls", `activity-${cell.dataset.day}`)
+      if (!cell) return
+      const cells = this.activeCells()
+      const at = cells.indexOf(cell)
+      for (const button of this.panel()!.querySelectorAll<HTMLButtonElement>(".detail:not([hidden]) [data-step]")) {
+        button.disabled = !cells[at + Number(button.dataset.step)]
+      }
+    }
+  }
+
+  customElements.define("activity-calendar", ActivityCalendar)
+</script>

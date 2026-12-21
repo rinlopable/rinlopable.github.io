@@ -1,0 +1,263 @@
+[
+  {
+    "id": "pw-0cc766dea562",
+    "day": "2026-07-20",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: What's the password?",
+    "origin": "import"
+  },
+  {
+    "id": "pw-0d244ceac95e",
+    "day": "2026-07-20",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: ... and again!",
+    "origin": "import"
+  },
+  {
+    "id": "pw-39a0f764ed5e",
+    "day": "2026-07-20",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: Reasoning about files",
+    "origin": "import"
+  },
+  {
+    "id": "pw-8d3b867a4fb7",
+    "day": "2026-07-20",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: Newline Troubles",
+    "origin": "import"
+  },
+  {
+    "id": "pw-004bef8dc0e9",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: Binary and Hex Encoding",
+    "origin": "import"
+  },
+  {
+    "id": "pw-03673b0abd21",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: Encoding Base64",
+    "origin": "import"
+  },
+  {
+    "id": "pw-0b9971dd90a2",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: Decoding Hex",
+    "origin": "import"
+  },
+  {
+    "id": "pw-3456c574dc02",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: Hex-encoding ASCII",
+    "origin": "import"
+  },
+  {
+    "id": "pw-3c75c6aab0eb",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "Cryptography: XORing Hex",
+    "origin": "import"
+  },
+  {
+    "id": "pw-3ed76e013411",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: Hex-encoding UTF-8",
+    "origin": "import"
+  },
+  {
+    "id": "pw-4c4a1cd57683",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: Modifying Encoded Data",
+    "origin": "import"
+  },
+  {
+    "id": "pw-518461f2830a",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: Dealing with Obfuscation 2",
+    "origin": "import"
+  },
+  {
+    "id": "pw-7861328303ea",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: Decoding Base64",
+    "origin": "import"
+  },
+  {
+    "id": "pw-84a56dda074b",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: Nested Encoding",
+    "origin": "import"
+  },
+  {
+    "id": "pw-8bfac4147cc2",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: Dealing with Obfuscation",
+    "origin": "import"
+  },
+  {
+    "id": "pw-97647451a0ea",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: UTF Mixups",
+    "origin": "import"
+  },
+  {
+    "id": "pw-979fbb1fa66f",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: Decoding Practice",
+    "origin": "import"
+  },
+  {
+    "id": "pw-a6838b547c9e",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: Specifying Filenames",
+    "origin": "import"
+  },
+  {
+    "id": "pw-bd9cffe00fe7",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "Cryptography: XORing ASCII",
+    "origin": "import"
+  },
+  {
+    "id": "pw-cb7f76e7aa0d",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: More Hex",
+    "origin": "import"
+  },
+  {
+    "id": "pw-fb9bf18550c4",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "Cryptography: XOR",
+    "origin": "import"
+  },
+  {
+    "id": "pw-fe2f4f2e656d",
+    "day": "2026-07-21",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "title": "Dealing with Data: Encoding Practice",
+    "origin": "import"
+  },
+  {
+    "id": "pw-f98b6c9f9c46",
+    "day": "2026-07-22",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "Cryptography: XORing ASCII Strings",
+    "origin": "import"
+  },
+  {
+    "id": "pw-386c09074703",
+    "day": "2026-07-24",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "Cryptography: One-time Pad",
+    "origin": "import"
+  },
+  {
+    "id": "pw-4f660765443f",
+    "day": "2026-07-24",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "Cryptography: One-time Pad Tampering",
+    "origin": "import"
+  },
+  {
+    "id": "pw-71ad7405c5f4",
+    "day": "2026-07-24",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "Cryptography: Many-time Pad",
+    "origin": "import"
+  },
+  {
+    "id": "pw-bf6f851d2206",
+    "day": "2026-08-09",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "Cryptography: AES",
+    "origin": "import"
+  },
+  {
+    "id": "pw-c166c72b9754",
+    "day": "2026-08-09",
+    "source": "pwncollege",
+    "kind": "solve",
+    "count": 1,
+    "category": "crypto",
+    "title": "Cryptography: AES-ECB-CPA",
+    "origin": "import"
+  }
+]

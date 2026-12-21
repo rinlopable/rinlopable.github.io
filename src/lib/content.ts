@@ -1,4 +1,5 @@
 import { SITE } from "@/consts"
+import { collect, dayIn, parseEntries } from "@/lib/activity"
 import type { Category } from "@/lib/categories"
 import { dayOf } from "@/lib/utils"
 import { getCollection, type CollectionEntry } from "astro:content"
@@ -119,27 +120,22 @@ export async function getTags(): Promise<Map<string, Writeup[]>> {
   )
 }
 
-export type Activity = {
-  /** stable key for deduplication */
-  id: string
-  type: "solved" | "published"
-  /** YYYY-MM-DD in SITE.timeZone */
-  day: string
-  href: string
-}
-
-/** Groundwork for the activity calendar. Import dates are deliberately ignored. */
-export async function getActivities(): Promise<Activity[]> {
-  return (await getWriteups()).flatMap(({ id, href, entry }) =>
-    (
-      [
-        ["solved", entry.data.solved],
-        ["published", entry.data.date],
-      ] as const
-    ).flatMap(([type, date]) =>
-      date
-        ? [{ id: `${entry.data.uid ?? id}:${type}`, type, day: dayOf(date), href }]
-        : [],
-    ),
-  )
+/**
+ * Write-ups plus the hand-logged file, each activity counted once. Drafts never
+ * get here, and import dates are deliberately ignored.
+ */
+export async function getActivities() {
+  const writeups = (await getWriteups()).map(({ id, href, title, group, entry }) => ({
+    id,
+    href,
+    title,
+    group,
+    category: entry.data.category,
+    uid: entry.data.uid,
+    solved: entry.data.solved && dayOf(entry.data.solved),
+    published: entry.data.date && dayOf(entry.data.date),
+  }))
+  // the hand-written file and one per synced platform; private/ is not matched
+  const files = import.meta.glob("../../data/activity/*.json", { eager: true, import: "default" })
+  return collect(Object.values(files).flatMap(parseEntries), writeups, dayIn(new Date()))
 }

@@ -1,0 +1,137 @@
+[
+  {
+    "id": "pico-2025-07-06",
+    "day": "2025-07-06",
+    "source": "picoctf",
+    "kind": "solve",
+    "count": 6,
+    "total": true,
+    "origin": "import"
+  },
+  {
+    "id": "pico-2025-07-07",
+    "day": "2025-07-07",
+    "source": "picoctf",
+    "kind": "solve",
+    "count": 3,
+    "total": true,
+    "origin": "import"
+  },
+  {
+    "id": "pico-2025-07-10",
+    "day": "2025-07-10",
+    "source": "picoctf",
+    "kind": "solve",
+    "count": 1,
+    "total": true,
+    "origin": "import"
+  },
+  {
+    "id": "pico-2025-07-11",
+    "day": "2025-07-11",
+    "source": "picoctf",
+    "kind": "solve",
+    "count": 1,
+    "total": true,
+    "origin": "import"
+  },
+  {
+    "id": "pico-2025-07-13",
+    "day": "2025-07-13",
+    "source": "picoctf",
+    "kind": "solve",
+    "count": 8,
+    "total": true,
+    "origin": "import"
+  },
+  {
+    "id": "pico-2025-11-20",
+    "day": "2025-11-20",
+    "source": "picoctf",
+    "kind": "solve",
+    "count": 1,
+    "total": true,
+    "origin": "import"
+  },
+  {
+    "id": "pico-2025-11-21",
+    "day": "2025-11-21",
+    "source": "picoctf",
+    "kind": "solve",
+    "count": 2,
+    "total": true,
+    "origin": "import"
+  },
+  {
+    "id": "pico-2026-02-20",
+    "day": "2026-02-20",
+    "source": "picoctf",
+    "kind": "solve",
+    "count": 3,
+    "total": true,
+    "origin": "import"
+  },
+  {
+    "id": "pico-2026-06-20",
+    "day": "2026-06-20",
+    "source": "picoctf",
+    "kind": "solve",
+    "count": 10,
+    "total": true,
+    "origin": "import"
+  },
+  {
+    "id": "pico-2026-06-29",
+    "day": "2026-06-29",
+    "source": "picoctf",
+    "kind": "solve",
+    "count": 6,
+    "total": true,
+    "origin": "import"
+  },
+  {
+    "id": "pico-2026-06-30",
+    "day": "2026-06-30",
+    "source": "picoctf",
+    "kind": "solve",
+    "count": 6,
+    "total": true,
+    "origin": "import"
+  },
+  {
+    "id": "pico-2026-07-01",
+    "day": "2026-07-01",
+    "source": "picoctf",
+    "kind": "solve",
+    "count": 9,
+    "total": true,
+    "origin": "import"
+  },
+  {
+    "id": "pico-2026-07-07",
+    "day": "2026-07-07",
+    "source": "picoctf",
+    "kind": "solve",
+    "count": 2,
+    "total": true,
+    "origin": "import"
+  },
+  {
+    "id": "pico-2026-07-08",
+    "day": "2026-07-08",
+    "source": "picoctf",
+    "kind": "solve",
+    "count": 10,
+    "total": true,
+    "origin": "import"
+  },
+  {
+    "id": "pico-2026-07-25",
+    "day": "2026-07-25",
+    "source": "picoctf",
+    "kind": "solve",
+    "count": 1,
+    "total": true,
+    "origin": "import"
+  }
+]

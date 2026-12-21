@@ -1,0 +1,112 @@
+---
+// Challenge names with no dates: kept apart from data/activity so nothing is counted twice.
+// The page is only built when data/solved/picoctf.json is there.
+import MetaPage from "@/components/MetaPage.astro"
+import PixelIcon from "@/components/PixelIcon.astro"
+import Layout from "@/layouts/Layout.astro"
+import type { Category } from "@/lib/categories"
+import { DIFFICULTIES, type Solved } from "@/lib/solved"
+
+export function getStaticPaths() {
+  const files = import.meta.glob<Solved[]>("../../../data/solved/picoctf.json", {
+    eager: true,
+    import: "default",
+  })
+  return Object.values(files)
+    .filter((list) => list.length > 0)
+    .map((list) => ({ params: { platform: "picoctf" }, props: { list } }))
+}
+
+const ICONS: Record<string, Category> = {
+  Cryptography: "crypto",
+  Forensics: "forensics",
+  "Reverse Engineering": "rev",
+  "Web Exploitation": "web",
+  "Binary Exploitation": "pwn",
+}
+
+const list = Astro.props.list as Solved[]
+const groups = [...Map.groupBy(list, (c) => c.category)].sort((a, b) => b[1].length - a[1].length)
+const levels = DIFFICULTIES.map((level) => [level, list.filter((c) => c.difficulty === level).length] as const)
+  .filter(([, count]) => count > 0)
+---
+
+<Layout>
+  <MetaPage slot="head" title="picoctf solves" />
+  <h1 class="page-title">picoctf solves</h1>
+  <p>apparently i've solved {list.length} of these?? :D</p>
+  <p class="levels">{levels.map(([level, count]) => `${count} ${level.toLowerCase()}`).join(" · ")}</p>
+
+  {groups.map(([category, challenges]) => (
+    <details>
+      <summary data-pixel-hover>
+        <PixelIcon name={ICONS[category] ?? "misc"} />
+        {category.toLowerCase()} <small>{challenges.length}</small>
+      </summary>
+      <ul>
+        {challenges.map((c) => <li>{c.title} <small>{c.difficulty.toLowerCase()}</small></li>)}
+      </ul>
+    </details>
+  ))}
+
+  <p class="credit">
+    challenges from <a href="https://cylabacademy.org" rel="noopener noreferrer" target="_blank">picoCTF / CyLab Security Academy</a>,
+    Carnegie Mellon University
+  </p>
+  <p><a href="/">← back home</a></p>
+</Layout>
+
+<style>
+  .levels,
+  .credit {
+    font-size: var(--step--1);
+    color: var(--muted-foreground);
+  }
+
+  details {
+    margin-block: var(--space-2xs);
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: fit-content;
+    cursor: pointer;
+    list-style: none;
+    padding-block: 0.35rem;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &::after {
+      content: "+";
+      opacity: 0.55;
+    }
+  }
+
+  details[open] summary::after {
+    content: "−";
+  }
+
+  small {
+    font-size: 0.75em;
+    opacity: 0.65;
+  }
+
+  ul {
+    columns: 14rem;
+    column-gap: 1.5rem;
+    list-style: none;
+    margin: 0.3rem 0 0.8rem;
+    padding-inline-start: 1.5rem;
+    font-size: 0.9em;
+  }
+
+  li {
+    break-inside: avoid;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+</style>

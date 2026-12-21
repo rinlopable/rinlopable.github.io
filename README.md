@@ -46,6 +46,116 @@ don't guess a date. leave it out. for an old PDF with no known date, set only
 
 `.mdx` is not supported.
 
+## activity calendar
+
+the homepage shows a calendar once there is at least one real activity. it is
+built from `data/activity/manual.json` and the `solved` / `date` fields of
+published write-ups. nothing is fetched from any platform.
+
+```sh
+bun run activity:add                        # guided
+bun run activity:add picoctf 3              # three solves today
+bun run activity:add htb 1 2026-03-14       # backfill
+bun run activity:list                       # ids for the two below
+bun run activity:edit <id>
+bun run activity:remove <id>
+```
+
+type `q` at any question to cancel. nothing is written until you confirm. then
+check the site locally, commit and push.
+
+### syncing
+
+```sh
+bun run activity:setup               # usernames, saved only on this computer
+bun run activity:sync                # every enabled platform
+bun run activity:sync cryptohack     # one platform
+bun run activity:setup pwncollege add <dojo id or url>
+bun run activity:setup pwncollege remove <dojo id or url>
+bun run activity:sync --review       # answer the duplicate questions again
+bun run activity:sync --fresh        # ignore the one-hour reply cache
+```
+
+usernames and raw replies live in `data/activity/private/`, which git ignores.
+synced solves are written to `data/activity/<platform>.json` after a preview and
+a yes. records are only ever added; an empty or failed reply changes nothing.
+
+when synced solves meet an unnamed count you typed for the same day, sync asks
+whether they are already included, additional, or to be reviewed later.
+
+supported:
+
+- cryptohack, through the api documented in its
+  [faq](https://cryptohack.org/faq/).
+- pwn.college, per configured dojo, through an endpoint that is public but
+  undocumented (see [its source](https://github.com/pwncollege/dojo)). no rule
+  was found that allows or forbids this, so it stays off until you enable it.
+  removing a dojo keeps what was already imported. the same solve in two dojos
+  counts once, using `data/activity/private/pwncollege-ledger.json`; back that
+  file up if you move computers.
+
+### picoctf
+
+CyLab Security Academy offers no export, but your own profile's week view shows
+solves per day. only those dates and numbers are imported, never names.
+
+1. get `picoctf.json`: run `scripts/picoctf-snippet.js` in the browser console
+   on your profile page, or write it yourself as `{ "2026-07-08": 10 }`.
+2. move it to `data/activity/private/exports/`.
+3. `bun run activity:import picoctf`
+
+importing again adds new days and raises changed ones; a day is never lowered
+or removed. a day's number already includes manual entries and write-ups for
+that day.
+
+the others are manual for now.
+
+solved challenge names have no dates, so they live in `data/solved/picoctf.json`
+(shown at `/solved/picoctf/`) and are never counted on the calendar. rebuild it from the
+private list with `bun run activity:solved`: only title, category and difficulty are copied.
+the folder is gitignored: the platform's terms don't clearly allow republishing challenge
+names, so the page and its link only exist on this machine.
+
+### data format
+
+```json
+{
+  "id": "m4k2q",
+  "day": "2026-03-14",
+  "source": "picoctf",
+  "kind": "solve",
+  "count": 3
+}
+```
+
+| field      | meaning |
+| ---------- | ------- |
+| `day`      | local date (Asia/Makassar), stored as is |
+| `source`   | `picoctf` `pwncollege` `cryptohack` `tryhackme` `htb` `rootme` `portswigger` `ctf` `other` |
+| `kind`     | `solve`, `room`, `event` |
+| `count`    | how many activities this record stands for |
+| `title`, `category`, `event` | optional, shown publicly |
+| `uid`      | optional stable name such as `htb:machine`, used to merge the same solve |
+| `writeup`  | optional `<group>/<challenge>` of the write-up about it |
+
+this repo is public: no tokens, account ids, timestamps or flags. the build
+rejects unknown fields and anything that looks like a flag. keep raw account
+exports in `data/activity/private/` (ignored by git). only name retired hack
+the box content.
+
+### counting rules
+
+- a solve and publishing its write-up are two activities.
+- records with the same `uid` or `writeup` are one solve; the earliest day wins.
+- an unnamed count (`3 solves`) already includes solves that day which are known
+  from write-ups or imports for the same platform, so it is never added twice.
+- matching titles are never merged; the build prints a `[activity]` warning.
+- a write-up without `solved` adds no solve, and `imported` dates never count.
+
+cell levels are set by `LEVELS` in `src/lib/activity.ts` (1, 2, 3–4, 5+).
+
+`bun test` runs the counting and command tests.
+
 ## pixel art
 
 category icons are drawn as text grids in `src/lib/pixel-art.ts` (one character,
@@ -58,7 +168,9 @@ the local content cache.
 
 ## roadmap
 
-- activity calendar (solves and publications, from `getActivities()`)
+- activity sync: importers for picoctf and ctfd exports next (each verified
+  first)
+- activity calendar, later: maybe a scheduled sync with github actions
 - custom open graph images
 - more mascot moments: magnifier cat for empty search results, sleeping cat on
   an empty projects page

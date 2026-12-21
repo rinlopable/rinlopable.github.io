@@ -9,7 +9,7 @@ const tags = await getTags()
 <Layout>
   <MetaPage slot="head" title="tags" noindex />
   <h1 class="page-title">tags</h1>
-  {tags.size === 0 && <p class="empty-state">no tags yet.</p>}
+  {tags.size === 0 && <p class="empty-state">no tags yet!</p>}
   <ul>
     {[...tags].map(([tag, posts]) => (
         <li>
