@@ -50,7 +50,8 @@ don't guess a date. leave it out. for an old PDF with no known date, set only
 
 the homepage shows a calendar once there is at least one real activity. it is
 built from `data/activity/manual.json` and the `solved` / `date` fields of
-published write-ups. nothing is fetched from any platform.
+published write-ups, plus the files written by the commands below. the site itself
+fetches nothing; only `activity:sync` talks to a platform, and only when you run it.
 
 ```sh
 bun run activity:add                        # guided
@@ -63,6 +64,47 @@ bun run activity:remove <id>
 
 type `q` at any question to cancel. nothing is written until you confirm. then
 check the site locally, commit and push.
+
+### cheat sheet
+
+run these from the repo root. `q` cancels any question; nothing is saved until you confirm.
+`bun run` is left out of the middle column.
+
+| i want to | command (`bun run …`) | notes |
+| --- | --- | --- |
+| **sync** cryptohack / pwn.college | `activity:sync cryptohack`, `activity:sync pwncollege` | `--fresh` refetches, `--review` asks about duplicates again |
+| first-time setup | `activity:setup`, `activity:setup pwncollege add <dojo>` | `remove <dojo>` keeps history |
+| **import** picoctf heatmap | `activity:import picoctf` | needs `private/exports/picoctf.json` |
+| **add** solves (stats + calendar) | `activity:solved add <platform>` | `picoctf` `portswigger` `tryhackme` `htb` |
+| **edit** / **remove** a solve | `activity:solved edit <platform>`, `… remove <platform>` | found by name |
+| list solves | `activity:solved list <platform>` | shows private names |
+| rebuild their public files | `activity:solved` | |
+| **import** a ctf | `activity:ctfd import <file>.json` | see ctf competitions below |
+| list ctf solves and ids | `activity:ctfd list` | |
+| publish / hide a ctf's names | `activity:ctfd names "<event>"` | check the event's rules first |
+| **remove** a ctf | `activity:ctfd remove "<event>"` | |
+| after writing a ctf write-up | `activity:ctfd` | links it to its solve |
+| log something by hand (calendar only) | `activity:add [platform] [count] [date]` | names typed here are public |
+| list / edit / remove those | `activity:list`, `activity:edit <id>`, `activity:remove <id>` | |
+| check everything | `test`, then `build` | |
+
+to fix a date or name on a ctf solve, `remove` the event and import it again (an import never
+replaces a saved date).
+
+**backup** (`data/activity/private/` is not in git; it holds your username and private names, so
+keep the zip outside the repo):
+
+```powershell
+Compress-Archive -Path data/activity/private -DestinationPath "$HOME/Documents/rinverse-private-$(Get-Date -Format yyyy-MM-dd).zip"
+```
+
+**restore** on a new computer, from the repo root (overwrites files of the same name):
+
+```powershell
+Expand-Archive -Path "$HOME/Documents/rinverse-private-<date>.zip" -DestinationPath data/activity -Force
+```
+
+if a command says a list "is missing solves", restore the newest backup rather than starting over.
 
 ### syncing
 
@@ -108,8 +150,6 @@ importing again adds new days and raises changed ones; a day is never lowered
 or removed. a day's number already includes manual entries and write-ups for
 that day.
 
-the others are manual for now.
-
 picoctf and portswigger don't give a date per solve, so you add it yourself. names stay in
 `data/activity/private/<platform>-solved.json`, and only counts go to `data/solved/`
 (shown at `/solved/<platform>/`).
@@ -125,6 +165,29 @@ bun run activity:solved remove picoctf
 bun run activity:solved list picoctf
 bun run activity:solved                     # just rebuild counts and calendar
 ```
+
+`tryhackme` and `htb` work the same way: `bun run activity:solved add tryhackme` (or `htb`).
+
+### ctf competitions (CTFd)
+
+1. log in to the event, open `https://<event>/api/v1/users/me/solves` and save the page as
+   `data/activity/private/exports/<event>.json`. do it soon, events get taken down.
+2. if that shows a login page or an error, make an access token in the event's settings and
+   run this in your own terminal (never paste the token anywhere else):
+
+   ```powershell
+   curl.exe -H "Authorization: Token <token>" -H "Content-Type: application/json" https://<event>/api/v1/users/me/solves -o data/activity/private/exports/<event>.json
+   ```
+3. `bun run activity:ctfd import <event>.json`, type the event name, check the preview, confirm.
+
+use your own solves, not the team list. times are turned into WITA days. challenge names stay
+private; after checking the event's rules, `bun run activity:ctfd names "<event>"` publishes
+them for that event (run it again to hide them). also `list`, `remove "<event>"`.
+
+for a write-up about one of these, put it in `src/content/writeups/<event-name-in-kebab-case>/`,
+give it the challenge name as `title` (or `uid: ctfd:<event-folder>/<id>`, ids from
+`activity:ctfd list`), set `solved`, and run `bun run activity:ctfd`. it then counts as that solve,
+not an extra one. the build warns about a write-up that is not linked.
 
 ### data format
 
@@ -161,6 +224,13 @@ the box content.
   from write-ups or imports for the same platform, so it is never added twice.
 - matching titles are never merged; the build prints a `[activity]` warning.
 - a write-up without `solved` adds no solve, and `imported` dates never count.
+
+the two views count different things on purpose:
+
+- **calendar**: activities per day. dated solves, rooms, picoctf's daily totals (which can
+  include things that are not solves), hand-logged entries and published write-ups.
+- **`/solved`**: unique challenges, rooms and labs, dated or not. it leaves out hand-logged
+  `activity:add` entries and write-ups. practice platforms and competitions are listed apart.
 
 cell levels are set by `LEVELS` in `src/lib/activity.ts` (1, 2, 3–4, 5+).
 

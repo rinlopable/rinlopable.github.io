@@ -38,7 +38,7 @@ describe("the public solve counts", () => {
 test("the committed counts match the private lists, where those exist", () => {
   for (const platform of Object.keys(LEVELS) as (keyof typeof LEVELS)[]) {
     const list = new URL(`../data/activity/private/${platform}-solved.json`, import.meta.url)
-    if (!existsSync(list)) continue
+    if (!existsSync(list) || !JSON.parse(readFileSync(list, "utf8")).length) continue
     const committed = new URL(`../data/solved/${platform}.json`, import.meta.url)
     expect(JSON.parse(readFileSync(committed, "utf8"))).toEqual(
       summarize(JSON.parse(readFileSync(list, "utf8")), LEVELS[platform]),

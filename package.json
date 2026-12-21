@@ -16,6 +16,7 @@
     "activity:setup": "bun scripts/setup.ts",
     "activity:sync": "bun scripts/sync.ts",
     "activity:import": "bun scripts/sync.ts",
+    "activity:ctfd": "bun scripts/ctfd.ts",
     "activity:solved": "bun scripts/solved.ts",
     "activity:add": "bun scripts/activity.ts add",
     "activity:list": "bun scripts/activity.ts list",

@@ -9,6 +9,7 @@
   data/activity/<platform>-solved.json gets nameless dated records. Both are
   rebuilt from the private list, so edits and removals carry over. No network, no git.
 */
+import { rmSync } from "node:fs"
 import { join } from "node:path"
 import { dayIn, parseDay, parseEntries } from "../src/lib/activity"
 import {
@@ -28,6 +29,18 @@ const PUBLIC = process.env.SOLVED_DIR ?? join(ROOT, "data/solved")
 const platforms = Object.keys(LEVELS) as SolvedPlatform[]
 const listFile = (p: SolvedPlatform) => join(PRIVATE, `${p}-solved.json`)
 const load = (p: SolvedPlatform) => readJson<Item[]>(listFile(p), [])
+
+/** a list shorter than what is published was lost or is old: build nothing on it */
+function guard(p: SolvedPlatform, items: Item[]) {
+  const have = items.length ? summarize(items, LEVELS[p]).total : 0
+  const published = readJson<Stats | null>(join(PUBLIC, `${p}.json`), null)
+  if (published && published.total > have) {
+    throw new Error(
+      `${listFile(p)} has ${have} solves, fewer than the published ${published.total}. restore it first`,
+    )
+  }
+  return have
+}
 
 const today = dayIn(new Date())
 const show = (i: Item) => `${i.day ?? "date unknown"}  ${i.name}  ${i.category}  ${i.difficulty}`
@@ -89,14 +102,7 @@ const askDay = (fallback: string) =>
 
 async function add(p: SolvedPlatform) {
   const existing = load(p)
-  const before = existing.length ? summarize(existing, LEVELS[p]).total : 0
-  // a shorter list than what is published means it was lost or started over
-  const published = readJson<Stats | null>(join(PUBLIC, `${p}.json`), null)
-  if (published && published.total > before) {
-    throw new Error(
-      `${listFile(p)} has ${before} solves, fewer than the published ${published.total}. restore it first`,
-    )
-  }
+  const before = guard(p, existing)
   const added: Item[] = []
   let category = ""
   let difficulty = ""
@@ -142,6 +148,7 @@ async function choose(p: SolvedPlatform, items: Item[], question: string) {
 
 async function edit(p: SolvedPlatform) {
   const items = load(p)
+  if (items.length) guard(p, items)
   const old = await choose(p, items, "name to edit")
   if (!old) return
   say(`  ${show(old)}`)
@@ -164,12 +171,18 @@ async function edit(p: SolvedPlatform) {
 
 async function remove(p: SolvedPlatform) {
   const items = load(p)
+  if (items.length) guard(p, items)
   const doomed = await choose(p, items, "name to remove")
   if (!doomed) return
-  if (items.length === 1) return say("that would empty the list, so it is kept.")
   say(`  ${show(doomed)}`)
-  if (!(await yes("remove it?", "n"))) throw new Cancel()
-  save(p, items.filter((i) => i !== doomed))
+  const last = items.length === 1
+  if (!(await yes(last ? "remove it? this empties the list" : "remove it?", "n"))) throw new Cancel()
+  if (!last) return save(p, items.filter((i) => i !== doomed))
+  requireIgnored()
+  writeJson(listFile(p), [])
+  writeJson(join(DATA, `${p}-solved.json`), [])
+  rmSync(join(PUBLIC, `${p}.json`), { force: true })
+  say(`${p}: nothing counted now`)
 }
 
 const list = (p: SolvedPlatform) => {
@@ -180,7 +193,12 @@ const commands = { add, edit, remove, list }
 const [name, platform] = process.argv.slice(2)
 
 await run(async () => {
-  if (!name) return platforms.forEach(publish)
+  if (!name) {
+    return platforms.forEach((p) => {
+      if (load(p).length) guard(p, load(p))
+      publish(p)
+    })
+  }
   const command = commands[name as keyof typeof commands]
   if (!command || !platforms.includes(platform as SolvedPlatform)) {
     return say(`usage: bun run activity:solved [add|edit|remove|list <${platforms.join("|")}>]`)

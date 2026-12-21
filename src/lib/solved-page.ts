@@ -1,8 +1,9 @@
 /* Shapes the /solved page. Named lists only for platforms that allow it. */
-import type { Entry } from "./activity"
+import { eventSlug, type Entry } from "./activity"
+import type { PublicEvent } from "./ctfd"
 import type { Stats } from "./solved"
 
-export type Solve = { name: string; day: string; href?: string }
+export type Solve = { name: string; day?: string; href?: string }
 export type Group = { label: string; count: number; solves: Solve[] }
 
 const naturally = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true })
@@ -40,7 +41,24 @@ export const pwncollegeGroups = (records: Entry[]) =>
 export const countedGroups = ({ categories }: Stats): Group[] =>
   categories.map(([label, count]) => ({ label: label.toLowerCase(), count, solves: [] }))
 
-export const sumOf = (items: { count: number }[]) => items.reduce((sum, i) => sum + i.count, 0)
+/** one competition: category counts, with names only where they were published */
+export function eventRow(event: PublicEvent, writeups = new Map<string, string>()) {
+  const groups: Group[] = event.categories.map(([category, count]) => ({
+    label: category,
+    count,
+    solves: (event.solves ?? [])
+      .filter((s) => s.category === category)
+      .sort((a, b) => (a.day ?? "~").localeCompare(b.day ?? "~") || naturally(a.name, b.name))
+      .map((s) => ({
+        name: s.name,
+        day: s.day,
+        href: writeups.get(`${eventSlug(event.name)}/${s.name.toLowerCase()}`),
+      })),
+  }))
+  return { label: event.name, icon: "trophy" as const, groups, total: event.total }
+}
+
+export const sumOf =(items: { count: number }[]) => items.reduce((sum, i) => sum + i.count, 0)
 
 const MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ")
 

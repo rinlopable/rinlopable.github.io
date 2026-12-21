@@ -12,10 +12,16 @@ export type Platform = {
   note?: string
   more?: string
 }
-type Props = { platforms: Platform[] }
+type Props = { platforms: Platform[]; competitions?: Platform[] }
 
-const { platforms } = Astro.props
-const total = sumOf(platforms.map((p) => ({ count: p.total })))
+const { platforms, competitions = [] } = Astro.props
+const totalOf = (list: Platform[]) => sumOf(list.map((p) => ({ count: p.total })))
+const total = totalOf([...platforms, ...competitions])
+// headings appear only once there is something to tell apart
+const sections = [
+  { title: "practice", rows: platforms },
+  { title: "competitions", rows: competitions },
+].filter((s) => s.rows.length)
 // long lists fold by group, so a platform opens to something scannable
 const FOLD_OVER = 40
 ---
@@ -26,8 +32,11 @@ const FOLD_OVER = 40
   <span>{total} challenges and labs so far ^^</span>
 </p>
 
+{sections.map((section) => (
+<>
+{competitions.length > 0 && <h2 class="section">{section.title} <small>{totalOf(section.rows)}</small></h2>}
 <div class="index">
-  {platforms.map((p) => {
+  {section.rows.map((p) => {
     const folds = p.total > FOLD_OVER && p.groups.some((g) => g.solves.length)
     return (
       <details class="platform">
@@ -49,7 +58,7 @@ const FOLD_OVER = 40
                     {g.solves.map((s) => (
                       <li>
                         <span class="challenge">{s.href ? <a href={s.href}>{s.name}</a> : s.name}</span>
-                        <time datetime={s.day}>{shortDay(s.day)}</time>
+                        {s.day && <time datetime={s.day}>{shortDay(s.day)}</time>}
                       </li>
                     ))}
                   </ul>
@@ -63,8 +72,19 @@ const FOLD_OVER = 40
     )
   })}
 </div>
+</>
+))}
 
 <style>
+  .section {
+    margin-block: var(--space-m) 0;
+    font-size: var(--step-0);
+  }
+
+  .section + .index {
+    margin-block-start: var(--space-s);
+  }
+
   .total {
     display: flex;
     align-items: center;

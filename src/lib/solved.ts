@@ -4,6 +4,8 @@ import { addDays, isDay, type Entry } from "./activity"
 export const LEVELS = {
   picoctf: ["Easy", "Medium", "Hard"],
   portswigger: ["Apprentice", "Practitioner", "Expert"],
+  tryhackme: ["Info", "Easy", "Medium", "Hard", "Insane"],
+  htb: ["Very Easy", "Easy", "Medium", "Hard", "Insane"],
 } as const
 
 export type SolvedPlatform = keyof typeof LEVELS
@@ -25,7 +27,8 @@ export function calendarEntries(platform: SolvedPlatform, input: { day?: string 
       seen.set(day, nth)
       // count 1 each, so a number typed with activity:add on the same day absorbs them
       const id = `${platform}-solved-${day}-${nth}`
-      return { id, day, source: platform, kind: "solve", count: 1, origin: "import" }
+      const kind = platform === "tryhackme" ? "room" : "solve"
+      return { id, day, source: platform, kind, count: 1, origin: "import" }
     })
 }
 

@@ -4,8 +4,9 @@ import SolvedIndex, { type Platform } from "@/components/SolvedIndex.astro"
 import Layout from "@/layouts/Layout.astro"
 import { parseEntries } from "@/lib/activity"
 import { getWriteups } from "@/lib/content"
+import type { PublicEvent } from "@/lib/ctfd"
 import type { Stats } from "@/lib/solved"
-import { countedGroups, cryptohackGroups, pwncollegeGroups, sumOf } from "@/lib/solved-page"
+import { countedGroups, cryptohackGroups, eventRow, pwncollegeGroups, sumOf } from "@/lib/solved-page"
 
 // globs, so the site still builds when a platform has no data
 const records = import.meta.glob("../../../data/activity/{cryptohack,pwncollege}.json", { eager: true, import: "default" })
@@ -39,10 +40,20 @@ const platforms: Platform[] = [
   { label: "pwn.college", icon: "pwn" as const, note: `from ${modules} module${modules === 1 ? "" : "s"} so far`, ...college },
   { label: "picoctf", icon: "trophy" as const, ...aggregate("picoctf") },
   { label: "portswigger", icon: "web" as const, ...aggregate("portswigger") },
+  { label: "tryhackme", icon: "misc" as const, ...aggregate("tryhackme") },
+  { label: "hack the box", icon: "rev" as const, ...aggregate("htb"), more: "/solved/htb/" },
 ].filter((p) => p.total > 0)
+
+const imported = import.meta.glob<PublicEvent[]>("../../../data/competitions.json", { eager: true, import: "default" })
+const events = Object.values(imported)[0] ?? []
+// by event folder and challenge name, for the events whose names are published
+const written = new Map(
+  (await getWriteups()).map((w) => [`${w.id.split("/")[0]}/${w.title.toLowerCase()}`, w.href]),
+)
+const competitions = events.map((e) => eventRow(e, written))
 ---
 
 <Layout>
   <MetaPage slot="head" title="solved" />
-  <SolvedIndex platforms={platforms} />
+  <SolvedIndex platforms={platforms} competitions={competitions} />
 </Layout>

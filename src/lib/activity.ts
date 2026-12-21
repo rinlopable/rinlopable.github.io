@@ -110,7 +110,11 @@ const FIELDS = [
   "title", "category", "event", "uid", "writeup", "origin", "overlap", "total",
 ]
 
-export const looksLikeFlag = (text: string) => /[\w-]{2,}\{[^}]*\}/.test(text)
+/** matches an event name to its write-up folder: "Demo CTF 2026" is demo-ctf-2026 */
+export const eventSlug = (name: string) =>
+  name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+
+export const looksLikeFlag =(text: string) => /[\w-]{2,}\{[^}]*\}/.test(text)
 
 /** why an entry may not go into the public data file */
 export function problemWith(entry: Record<string, unknown>): string | undefined {
@@ -216,14 +220,34 @@ export function collect(entries: Entry[], writeups: WriteupSource[], today: stri
       for (const key of keys) seen.set(key, copy)
       continue
     }
+    // the event's own timestamp beats a date typed into a write-up
+    const fromEvent = record.origin === "import" && record.source === "ctf"
     if (kept.day !== record.day) {
-      warnings.push(`same solve on two days, kept the earliest: ${describeRecord(kept)} / ${record.day}`)
-      if (record.day < kept.day) kept.day = record.day
+      const rule = fromEvent ? "used the event's time" : "kept the earliest"
+      warnings.push(`same solve on two days, ${rule}: ${describeRecord(kept)} / ${record.day}`)
+      if (fromEvent || record.day < kept.day) kept.day = record.day
+    }
+    if (fromEvent) {
+      kept.source = "ctf"
+      kept.event ??= record.event
     }
     kept.href ??= record.href
     kept.title ??= record.title
     kept.overlap ??= record.overlap
     for (const key of keys) seen.set(key, kept)
+  }
+
+  // a write-up about a competition you imported should have been linked by
+  // `activity:ctfd`; point it out when it was not, as it may count twice
+  const linked = new Set(entries.map((e) => e.writeup))
+  const imported = new Set(
+    entries.filter((e) => e.source === "ctf" && e.origin === "import").map((e) => eventSlug(e.event ?? "")),
+  )
+  for (const r of records) {
+    if (r.origin === "writeup" && r.kind === "solve" && r.writeup && !linked.has(r.writeup) &&
+        imported.has(r.writeup.split("/")[0])) {
+      warnings.push(`write-up not linked to an imported solve, run \`bun run activity:ctfd\`: ${r.writeup}`)
+    }
   }
 
   // 2. an unnamed count already includes dated solves known from elsewhere

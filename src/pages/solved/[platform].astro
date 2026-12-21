@@ -33,6 +33,22 @@ const PLATFORMS = {
     // their terms allow links to the home page only
     url: "https://portswigger.net",
   },
+  tryhackme: {
+    title: "tryhackme rooms",
+    icon: "misc" as Category,
+    line: ({ total }: Stats) => `${total} ${total === 1 ? "room" : "rooms"} down ^^`,
+    from: "rooms from",
+    name: "TryHackMe",
+    url: "https://tryhackme.com",
+  },
+  htb: {
+    title: "hack the box",
+    icon: "rev" as Category,
+    line: ({ total }: Stats) => `${total} solved so far :D`,
+    from: "content from",
+    name: "Hack The Box",
+    url: "https://www.hackthebox.com",
+  },
 }
 
 const ICONS: Record<string, Category> = {
