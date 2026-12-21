@@ -46,8 +46,18 @@
 }
 
 .writeup-list .category {
+  display: flex;
+  align-self: center;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
   color: var(--rin-accent);
-  text-align: end;
+}
+
+/* the heading above already shows this icon */
+.writeup-list .same-category .pixel-icon,
+.notes-group .writeup-list .pixel-notes {
+  visibility: hidden;
 }
 
 @media (width < 40rem) {

@@ -1,8 +1,9 @@
 ---
 import MetaPage from "@/components/MetaPage.astro"
+import PixelIcon from "@/components/PixelIcon.astro"
 import WriteupList from "@/components/WriteupList.astro"
 import Layout from "@/layouts/Layout.astro"
-import { getWriteups, type Writeup } from "@/lib/content"
+import { byHappened, getWriteups, type Writeup } from "@/lib/content"
 import { formatDate } from "@/lib/utils"
 
 export async function getStaticPaths() {
@@ -25,17 +26,29 @@ const [{ group }] = items
     title={group.name}
     description={`write-ups from ${group.name}.`}
   />
-  <h1 class="page-title">{group.name}</h1>
+  <h1 class="page-title with-icon" data-pixel-hover>
+    {group.kind === "competition" && <PixelIcon name="trophy" size={24} />}
+    {group.kind === "independent" && <PixelIcon name="notes" size={24} />}
+    {group.name}
+  </h1>
   {(group.start || group.url) && (
       <p class="about">
         {group.start && <time datetime={group.start.toISOString()}>{formatDate(group.start)}</time>}
         {group.url && <a href={group.url} rel="noreferrer noopener" target="_blank">{group.kind} site ↗</a>}
       </p>
     )}
-  <WriteupList items={items} />
+  <div class={group.kind === "independent" ? "notes-group" : undefined}>
+    <WriteupList items={[...items].sort(byHappened)} by="event" />
+  </div>
 </Layout>
 
 <style>
+  .with-icon {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2xs);
+  }
+
   .about {
     display: flex;
     gap: var(--space-xs);

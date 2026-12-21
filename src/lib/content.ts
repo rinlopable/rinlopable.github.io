@@ -21,9 +21,9 @@ export type Writeup = {
   title: string
   categories: Category[]
   tags: string[]
-  /** solved, else published, else imported. Not shown when only imported. */
-  date: Date
-  dateKind: "solved" | "published" | "imported"
+  /** independent of each other; an old import may have neither */
+  published?: Date
+  solved?: Date
   minutes: number
 }
 
@@ -44,7 +44,6 @@ export async function getWriteups(): Promise<Writeup[]> {
       const group: Group = event
         ? { slug, ...event }
         : { slug, name: slug.replaceAll("-", " "), kind: "independent" }
-      const date = (data.solved ?? data.date ?? data.imported)!
 
       return {
         id,
@@ -54,8 +53,8 @@ export async function getWriteups(): Promise<Writeup[]> {
         title: data.title,
         categories: [...new Set([data.category, ...(data.also ?? [])])],
         tags: data.tags ?? [],
-        date,
-        dateKind: data.solved ? "solved" : data.date ? "published" : "imported",
+        published: data.date,
+        solved: data.solved,
         minutes: Math.max(
           1,
           Math.ceil((entry.body ?? "").split(/\s+/).filter(Boolean).length / 200),
@@ -64,32 +63,44 @@ export async function getWriteups(): Promise<Writeup[]> {
     })
     .sort(
       (a, b) =>
-        // write-ups with no known date go last
-        Number(a.dateKind === "imported") - Number(b.dateKind === "imported") ||
-        b.date.getTime() - a.date.getTime() ||
+        // by publication date; write-ups without one go last
+        (b.published?.getTime() ?? -Infinity) - (a.published?.getTime() ?? -Infinity) ||
         a.title.localeCompare(b.title),
     )
 }
 
-/** 0 means the original date is unknown; the import date is never passed off */
-export const yearOf = ({ date, dateKind }: Writeup) =>
-  dateKind === "imported" ? 0 : Number(dayOf(date).slice(0, 4))
+/** when it happened, for event listings */
+export const happened = (item: Writeup) => item.solved ?? item.published
+
+/** 0 means unknown; the import date is never passed off as the real one */
+export const yearOf = (date?: Date) =>
+  date ? Number(dayOf(date).slice(0, 4)) : 0
+
+export const byHappened = (a: Writeup, b: Writeup) =>
+  (happened(b)?.getTime() ?? -Infinity) - (happened(a)?.getTime() ?? -Infinity)
+
+const groupTime = (list: Writeup[]) =>
+  (list[0].group.kind === "competition" && list[0].group.start) ||
+  happened(list[0])
 
 /**
- * Year, then group. A competition stays under the year it was held; platform
+ * Year, then group. A competition is placed by the date it was held; platform
  * and personal groups appear under every year they have write-ups in.
  */
 export function groupByYear(items: Writeup[]) {
-  const years = Map.groupBy(items, (item) =>
-    item.group.kind === "competition" && item.group.start
-      ? Number(dayOf(item.group.start).slice(0, 4))
-      : yearOf(item),
+  const years = Map.groupBy([...items].sort(byHappened), (item) =>
+    yearOf(
+      (item.group.kind === "competition" && item.group.start) || happened(item),
+    ),
   )
   return [...years]
     .sort(([a], [b]) => b - a)
     .map(([year, list]) => ({
       year,
-      groups: [...Map.groupBy(list, (item) => item.group.slug).values()],
+      groups: [...Map.groupBy(list, (item) => item.group.slug).values()].sort(
+        (a, b) =>
+          (groupTime(b)?.getTime() ?? 0) - (groupTime(a)?.getTime() ?? 0),
+      ),
     }))
 }
 

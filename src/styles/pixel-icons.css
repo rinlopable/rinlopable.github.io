@@ -1,0 +1,54 @@
+/* Hovering anything marked data-pixel-hover gives its icon one small move. */
+
+.pixel-icon {
+  flex-shrink: 0;
+  transition: rotate 200ms ease-out, translate 200ms ease-out;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  [data-pixel-hover]:hover {
+    .pixel-crypto {
+      rotate: -12deg;
+    }
+
+    .pixel-misc {
+      rotate: 12deg;
+    }
+
+    .pixel-notes {
+      rotate: -7deg;
+    }
+
+    .pixel-forensics {
+      translate: -1px -1px;
+    }
+
+    /* cursor, chip light, fuse spark and trophy glint */
+    .pixel-web [data-c="k"] {
+      animation: pixel-cursor 500ms steps(2) 1;
+    }
+
+    .pixel-rev [data-c="y"],
+    .pixel-pwn :is([data-c="y"], [data-c="g"]),
+    .pixel-trophy :is([data-c="w"], [data-c="y"]) {
+      animation: pixel-blink 500ms steps(1) 1;
+    }
+  }
+}
+
+@keyframes pixel-cursor {
+  50% {
+    transform: translate(1px, -1px);
+  }
+}
+
+@keyframes pixel-blink {
+  25%,
+  75% {
+    opacity: 0.15;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}

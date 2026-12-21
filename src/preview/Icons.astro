@@ -1,0 +1,113 @@
+---
+import CatArt from "@/components/CatArt.astro"
+import PixelIcon from "@/components/PixelIcon.astro"
+import { SET_A } from "@/lib/pixel-art"
+
+const names = Object.keys(SET_A) as (keyof typeof SET_A)[]
+const directions = [
+  { name: "A · 16×16, rows and filters", row: 16 },
+  { name: "B · 24×24, headings", row: 24 },
+] as const
+
+---
+
+{directions.map((direction) => (
+  <section>
+    <h2>{direction.name}</h2>
+    {["dark", "light"].map((theme) => (
+      <div class="panel" style={`color-scheme: ${theme}`}>
+        <div class="compare">
+          <span class="cat"><CatArt /></span>
+          {names.map((name) => (
+            <figure data-pixel-hover>
+              <span class="big"><PixelIcon name={name} size={direction.row} /></span>
+              <figcaption>{name}</figcaption>
+            </figure>
+          ))}
+        </div>
+        <p class="note">actual size ({direction.row}px)</p>
+        <div class="actual">
+          {names.map((name) => <PixelIcon name={name} size={direction.row} />)}
+        </div>
+      </div>
+    ))}
+  </section>
+))}
+
+<style is:global>
+  .panel {
+    margin-block-end: 0.75rem;
+    padding: 1rem;
+    background: var(--background);
+    color: var(--foreground);
+    border: 1px solid var(--border);
+  }
+
+  .panel :is(.compare, .actual) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 1rem;
+  }
+
+  .panel .cat svg {
+    display: block;
+    width: 132px;
+    height: 143px;
+  }
+
+  .panel :is(.cat-happy-eyes, .cat-heart) {
+    opacity: 0;
+  }
+
+  .panel figure {
+    display: grid;
+    justify-items: center;
+    gap: 0.25rem;
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+  }
+
+  .panel .big svg {
+    width: 72px;
+    height: 72px;
+  }
+
+  .panel .note {
+    margin-block: 1rem 0.4rem;
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+  }
+
+  .panel ul {
+    margin-block-start: 1rem;
+  }
+
+  .panel li {
+    display: grid;
+    grid-template-columns: 4rem 1fr auto;
+    align-items: center;
+    padding-block: 0.25rem;
+  }
+
+  .panel time {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: var(--muted-foreground);
+  }
+
+  .panel .category {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: var(--step--1);
+    color: var(--rin-accent);
+  }
+
+  h2 {
+    margin-block: 1.5rem 0.5rem;
+    font-size: var(--step-0);
+    font-weight: var(--font-weight-medium);
+  }
+</style>

@@ -1,0 +1,211 @@
+---
+import CatArt from "@/components/CatArt.astro"
+---
+
+<lost-cat>
+  <button type="button" aria-label="confused cat">
+    <CatArt>
+      {/* drawn over the face, so it tilts with the head */}
+      <g slot="face" class="confused-face">
+        <path fill="#f8f6fd" d="M19 25h6v2h-6z" />
+        <path fill="#79677e" d="M20 26h1v1h-1zM21 25.5h2v1h-2zM23 26h1v1h-1z" />
+        <path fill="#857a9b" d="M13 19h4v1h-4zM27 17h2v1h-2zM29 18h2v1h-2z" />
+      </g>
+      <g slot="above" class="question">
+        <path
+          fill="#b492e8"
+          d="M22-4h1v-1h4v1h1v3h-1v1h-1v1h-2V0h1v-1h1v-2h-2v1h-2zM24 2h2v2h-2z"
+        />
+        <path fill="#e6d7ff" d="M23-5h2v1h-2z" />
+      </g>
+    </CatArt>
+  </button>
+
+  <p class="flag" role="status"></p>
+
+  <h1>404</h1>
+  <p>wrong path. no flag here :P</p>
+  <a href="/">← take me home</a>
+</lost-cat>
+
+<style is:global>
+  lost-cat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-block: var(--space-xl);
+    text-align: center;
+
+    button {
+      border: 0;
+      padding: 0;
+      background: none;
+      cursor: pointer;
+      user-select: none;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button svg {
+      display: block;
+      width: 168px;
+      height: 182px;
+      overflow: visible;
+    }
+
+    .cat-heart,
+    .cat-happy-eyes {
+      opacity: 0;
+    }
+
+    .cat-head {
+      transform-box: fill-box;
+      transform-origin: center bottom;
+      rotate: -7deg;
+      transition: rotate 200ms ease-out;
+    }
+
+    .cat-tail {
+      transform-box: fill-box;
+      transform-origin: 10% 90%;
+      animation: lost-tail 4s ease-in-out infinite;
+    }
+
+    .cat-eyes {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: lost-blink 6s infinite;
+    }
+
+    .question {
+      animation: lost-float 2.4s ease-in-out infinite;
+    }
+
+    /* one small nod per click */
+    button[data-nudge] .cat-head {
+      animation: lost-nudge 260ms ease-out;
+    }
+
+    button.happy {
+      .cat-head {
+        rotate: 0deg;
+      }
+
+      .cat-happy-eyes,
+      .cat-heart {
+        opacity: 1;
+      }
+
+      .cat-eyes,
+      .confused-face,
+      .question {
+        visibility: hidden;
+      }
+
+      .cat-tail {
+        animation-duration: 0.7s;
+      }
+    }
+
+    .flag {
+      /* space is reserved so nothing below jumps */
+      height: 2.5rem;
+      margin-block: 0.25rem 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.95rem;
+      line-height: 2.5rem;
+      color: var(--rin-accent);
+      user-select: all;
+
+      &:not(:empty)::before,
+      &:not(:empty)::after {
+        content: "✦";
+        content: "✦" / "";
+        display: inline-block;
+        margin-inline: 0.6em;
+        font-size: 0.7em;
+        user-select: none;
+        animation: lost-sparkle 700ms ease-out both;
+      }
+    }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 600;
+      letter-spacing: -0.055em;
+    }
+
+    h1 + p {
+      margin-block: 0.25rem 1.5rem;
+      color: var(--muted-foreground);
+    }
+
+    a {
+      display: inline-block;
+      padding-block: 0.5rem;
+
+      &:hover {
+        color: var(--rin-accent);
+      }
+    }
+  }
+
+  @keyframes lost-tail {
+    0%, 100% { transform: rotate(-4deg); }
+    50% { transform: rotate(7deg); }
+  }
+
+  @keyframes lost-blink {
+    0%, 46%, 50%, 100% { transform: scaleY(1); }
+    48% { transform: scaleY(0.08); }
+  }
+
+  @keyframes lost-float {
+    0%, 100% { translate: 0 0; }
+    50% { translate: 0 -1.5px; }
+  }
+
+  @keyframes lost-nudge {
+    40% { translate: 0 1.5px; }
+  }
+
+  @keyframes lost-sparkle {
+    from { opacity: 0; scale: 0.3; }
+    50% { opacity: 1; scale: 1.3; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    lost-cat *,
+    lost-cat *::before,
+    lost-cat *::after {
+      animation: none !important;
+      transition: none;
+    }
+  }
+</style>
+
+<script>
+  class LostCat extends HTMLElement {
+    connectedCallback() {
+      const cat = this.querySelector("button")!
+      const flag = this.querySelector(".flag")!
+      let clicks = 0
+      let calm: number | undefined
+
+      cat.addEventListener("click", () => {
+        cat.removeAttribute("data-nudge")
+        void cat.offsetWidth // restart the nod
+        cat.setAttribute("data-nudge", "")
+
+        // nothing is stored, so a reload starts over
+        if (++clicks < 5) return
+        clearTimeout(calm)
+        cat.classList.add("happy")
+        calm = window.setTimeout(() => cat.classList.remove("happy"), 3000)
+        if (!flag.textContent) flag.textContent = "rinverse{nice_try_hehe}"
+      })
+    }
+  }
+
+  customElements.define("lost-cat", LostCat)
+</script>

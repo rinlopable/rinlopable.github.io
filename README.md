@@ -45,3 +45,20 @@ don't guess a date. leave it out. for an old PDF with no known date, set only
 - footnotes: `text[^1]` and `[^1]: note`
 
 `.mdx` is not supported.
+
+## pixel art
+
+category icons are drawn as text grids in `src/lib/pixel-art.ts` (one character,
+one pixel). a new category needs a line in `src/lib/categories.ts` plus a 16x16
+and a 24x24 drawing; the build fails until both exist. check them at
+`http://localhost:4321/preview/icons` (local only).
+
+`bun run build` passes `--force` to astro, so deleted write-ups can't linger in
+the local content cache.
+
+## roadmap
+
+- activity calendar (solves and publications, from `getActivities()`)
+- custom open graph images
+- more mascot moments: magnifier cat for empty search results, sleeping cat on
+  an empty projects page

@@ -1,0 +1,14 @@
+---
+// Local art sheet for drawing new icons. No route is generated in a production build.
+import Icons from "@/preview/Icons.astro"
+import Layout from "@/layouts/Layout.astro"
+
+export function getStaticPaths() {
+  return import.meta.env.DEV ? [{ params: { page: "icons" } }] : []
+}
+---
+
+<Layout>
+  <title slot="head">preview: icons</title>
+  <Icons />
+</Layout>

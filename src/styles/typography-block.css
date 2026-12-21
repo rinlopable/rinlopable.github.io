@@ -82,3 +82,28 @@ prose-content {
     }
   }
 }
+
+/*
+  Touch screens show the copy button all the time, so it gets its own row
+  between the title and the code instead of floating over the first lines.
+*/
+@media (hover: none) {
+  prose-content .expressive-code figure.frame {
+    display: flex;
+    flex-direction: column;
+
+    > figcaption {
+      order: -2;
+    }
+
+    > .copy {
+      order: -1;
+      position: static;
+      display: flex;
+      justify-content: flex-end;
+      margin: 0;
+      padding: 0.25rem;
+      background: var(--ec-frm-edBg, var(--ec-codeBg));
+    }
+  }
+}
