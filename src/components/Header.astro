@@ -1,0 +1,174 @@
+---
+import ThemeToggle from "@/components/ThemeToggle.astro"
+import { NAVIGATION } from "@/consts"
+import { normalizePath } from "@/lib/utils"
+
+const pathname = normalizePath(Astro.url.pathname) || "/"
+
+const current = (href: string) => {
+  if (pathname === href) return "page"
+  return pathname.startsWith(`${href}/`) ? "true" : undefined
+}
+---
+
+<header class="rinverse-header">
+  <a href="/" class="rinverse-logo" aria-label="rinverse home">
+    r<sup>−1</sup>
+  </a>
+
+  <div class="rinverse-header-end">
+    <nav class="rinverse-nav" aria-label="Main navigation">
+      {NAVIGATION.map(({ href, label }) => (
+        <a href={href} aria-current={current(href)}>{label}</a>
+      ))}
+    </nav>
+
+    <ThemeToggle />
+  </div>
+</header>
+
+<style is:global>
+  .rinverse-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+
+    padding-top: 3rem;
+    padding-bottom: 3.8rem;
+  }
+
+  /* Logo */
+
+  .rinverse-logo {
+    display: inline-flex;
+    align-items: flex-start;
+
+    font-family: Georgia, serif;
+    font-size: 1.9rem;
+    font-weight: 500;
+    font-style: italic;
+    line-height: 1;
+
+    color: var(--foreground);
+    text-decoration: none;
+
+    transition: color 0.25s ease;
+  }
+
+  .rinverse-logo sup {
+    font-family: monospace;
+    font-size: 0.76rem;
+    font-weight: 400;
+    font-style: normal;
+    line-height: 1;
+    top: 0;
+
+    margin-left: 0.12rem;
+    margin-top: 0.08rem;
+
+    color: var(--rin-accent);
+  }
+
+  .rinverse-logo:hover {
+    color: var(--rin-accent);
+  }
+
+  /* Navigation */
+
+  .rinverse-header-end {
+    display: flex;
+    align-items: center;
+    gap: 1.3rem;
+  }
+
+  .rinverse-nav {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+
+    gap: 1.65rem;
+  }
+
+  .rinverse-nav a {
+    position: relative;
+
+    font-size: 0.92rem;
+    font-weight: 400;
+
+    color: var(--muted-foreground);
+    text-decoration: none;
+
+    transition: color 0.2s ease;
+  }
+
+  .rinverse-nav a:hover,
+  .rinverse-nav a:focus-visible {
+    color: var(--rin-accent);
+  }
+
+  .rinverse-nav a[aria-current] {
+    color: var(--foreground);
+  }
+
+  .rinverse-nav a::after {
+    content: "";
+
+    position: absolute;
+    bottom: -4px;
+    left: 0;
+
+    width: 100%;
+    height: 1px;
+
+    background: var(--rin-accent);
+
+    transform: scaleX(0);
+    transform-origin: left;
+
+    transition: transform 0.25s ease;
+  }
+
+  .rinverse-nav a:hover::after,
+  .rinverse-nav a:focus-visible::after,
+  .rinverse-nav a[aria-current]::after {
+    transform: scaleX(1);
+  }
+
+  /* Theme toggle: keeps the header the same height, icon flush with the edge */
+
+  .rinverse-header [data-icon-button] {
+    flex-shrink: 0;
+    margin-block: -0.375rem;
+    margin-inline-end: -0.5rem;
+    color: var(--muted-foreground);
+  }
+
+  .rinverse-header [data-icon-button]:hover {
+    color: var(--rin-accent);
+  }
+
+  @media (max-width: 640px) {
+    .rinverse-header {
+      padding-top: 2rem;
+      padding-bottom: 2.8rem;
+    }
+
+    .rinverse-header-end {
+      gap: 0.75rem;
+    }
+
+    .rinverse-nav {
+      gap: 1rem;
+    }
+
+    .rinverse-nav a {
+      font-size: 0.85rem;
+    }
+
+    .rinverse-logo {
+      font-size: 1.65rem;
+    }
+  }
+</style>

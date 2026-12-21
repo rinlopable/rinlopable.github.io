@@ -11,7 +11,9 @@ const projects = (await getCollection("projects")).sort(
 ---
 
 <Layout>
-  <MetaPage slot="head" title="Projects" />
+  <MetaPage slot="head" title="projects" />
+  <h1 class="page-title">projects</h1>
+  {projects.length === 0 && <p class="empty-state">no projects listed yet.</p>}
   <ul>
     {projects.map((project) => <ProjectCard project={project} />)}
   </ul>

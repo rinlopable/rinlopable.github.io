@@ -6,13 +6,13 @@ export const SITE = {
   title: "rinverse",
   description: "a lil bit of everything? mostly ctf write-ups, cryptography, and things i find interesting :)",
   locale: "en-US",
+  timeZone: "Asia/Makassar",
+  author: "regina",
   dir: "ltr",
-  defaultPageImage: "/static/opengraph-image.png",
-  defaultPostImage: "/static/1200x630.png",
 } as const
 
 export const NAVIGATION = [
-  { href: "/blog", label: "writeups" },
+  { href: "/writeups", label: "writeups" },
   { href: "/projects", label: "projects" },
   { href: "/tags", label: "tags" },
 ]

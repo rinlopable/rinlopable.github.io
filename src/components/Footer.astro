@@ -1,31 +1,71 @@
 ---
-import SocialIcons from "@/components/SocialIcons.astro"
 import { SITE, SOCIALS } from "@/consts"
 ---
 
-<footer>
-  <p>
-    &copy; {new Date().getFullYear()}
-    {SITE.title}
-  </p>
-  <SocialIcons links={SOCIALS} />
+<footer class="rinverse-footer">
+  <div class="footer-credit">
+    © {new Date().getFullYear()} {SITE.title}
+  </div>
+
+  <div class="footer-links">
+    {SOCIALS.map(({ href, label }, i) => {
+      const external = href.startsWith("http")
+      return (
+        <>
+          {i > 0 && <span aria-hidden="true">·</span>}
+          <a
+            href={href}
+            target={external ? "_blank" : undefined}
+            rel={external ? "noopener noreferrer" : undefined}
+          >
+            {label.toLowerCase()}{external && " ↗"}
+          </a>
+        </>
+      )
+    })}
+  </div>
 </footer>
 
-<style>
-  footer {
+<style is:global>
+  .rinverse-footer {
     display: flex;
-    flex-direction: column;
     align-items: center;
-    margin-block: var(--space-xs) var(--page-offset-bottom);
+    justify-content: space-between;
+    flex-wrap: wrap;
 
-    @media (width >= 40rem) {
-      flex-direction: row;
-      justify-content: space-between;
-    }
+    gap: 1rem;
 
-    p {
-      font-size: var(--step--1);
-      color: var(--muted-foreground);
+    margin-top: 5rem;
+    padding-top: 1.5rem;
+    padding-bottom: 2.5rem;
+
+    border-top: 1px solid var(--border);
+
+    color: var(--muted-foreground);
+    font-size: 0.82rem;
+  }
+
+  .rinverse-footer .footer-links {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+  }
+
+  .rinverse-footer a {
+    color: var(--muted-foreground);
+    text-decoration: none;
+
+    transition: color 0.2s ease;
+  }
+
+  .rinverse-footer a:hover {
+    color: var(--rin-accent);
+  }
+
+  @media (max-width: 640px) {
+    .rinverse-footer {
+      margin-top: 3rem;
+      padding-bottom: 2rem;
     }
   }
 </style>

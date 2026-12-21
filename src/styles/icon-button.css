@@ -6,6 +6,11 @@
   height: 2rem;
   border-radius: var(--radius-md);
   cursor: pointer;
+  transition: transform 0.15s cubic-bezier(0.23, 1, 0.32, 1);
+
+  &:active {
+    transform: scale(0.97);
+  }
 
   &:hover {
     background-color: color-mix(in oklab, var(--muted) 50%, transparent);

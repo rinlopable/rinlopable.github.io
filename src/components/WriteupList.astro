@@ -1,0 +1,31 @@
+---
+import { CATEGORIES } from "@/lib/categories"
+import type { Writeup } from "@/lib/content"
+import { dayOf, formatShortDate } from "@/lib/utils"
+
+type Props = { items: Writeup[]; showGroup?: boolean }
+
+const { items, showGroup = false } = Astro.props
+---
+
+<ul class:list={["writeup-list", { "with-group": showGroup }]}>
+  {items.map((item) => (
+    <li
+      data-row
+      data-categories={item.categories.join(" ")}
+      data-tags={item.tags.join(" ")}
+      data-search={`${item.title} ${item.group.name}`.toLowerCase()}
+    >
+      {item.dateKind === "imported" ? (
+          <time title="original date unknown">—</time>
+        ) : (
+          <time datetime={dayOf(item.date)} title={`${item.dateKind} ${dayOf(item.date)}`}
+            >{formatShortDate(item.date)}</time
+          >
+        )}
+      <a href={item.href}>{item.title}</a>
+      {showGroup && <span class="group">{item.group.name}</span>}
+      <span class="category">{CATEGORIES[item.categories[0]]}</span>
+    </li>
+  ))}
+</ul>

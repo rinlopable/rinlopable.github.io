@@ -1,0 +1,57 @@
+---
+type Props = {
+  trail: { label: string; href: string }[]
+  current?: boolean
+  label?: string
+}
+
+const { trail, current = true, label = "Breadcrumb" } = Astro.props
+---
+
+<nav class="breadcrumbs" aria-label={label}>
+  <ol>
+    {trail.map((crumb, i) => (
+      <li>
+        <a
+          href={crumb.href}
+          aria-current={current && i === trail.length - 1 ? "page" : undefined}
+        >{crumb.label}</a>
+      </li>
+    ))}
+  </ol>
+</nav>
+
+<style>
+  ol {
+    display: flex;
+    margin-block-end: var(--space-s);
+    font-size: var(--step--1);
+    color: var(--muted-foreground);
+    white-space: nowrap;
+  }
+
+  li {
+    display: flex;
+    min-width: 0;
+
+    &:first-child {
+      flex-shrink: 0;
+    }
+
+    & + li::before {
+      content: "/";
+      content: "/" / "";
+      padding-inline: 0.6em;
+      opacity: 0.5;
+    }
+  }
+
+  a {
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    &:hover {
+      color: var(--rin-accent);
+    }
+  }
+</style>

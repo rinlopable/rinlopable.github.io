@@ -1,15 +1,20 @@
-export function formatDate(date: Date): string {
-  return new Intl.DateTimeFormat("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
+import { SITE } from "@/consts"
+
+const format = (date: Date, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-US", {
+    timeZone: SITE.timeZone,
+    ...options,
   }).format(date)
-}
 
-export const isSubpost = (id: string) => id.includes("/")
+export const formatDate = (date: Date) =>
+  format(date, { year: "numeric", month: "short", day: "numeric" })
 
-export const subpostSlug = (id: string) => id.split("/")[1]
+export const formatShortDate = (date: Date) =>
+  format(date, { month: "short", day: "2-digit" })
+
+/** YYYY-MM-DD */
+export const dayOf = (date: Date) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: SITE.timeZone }).format(date)
 
 export const normalizePath = (pathname: string) => {
   try {

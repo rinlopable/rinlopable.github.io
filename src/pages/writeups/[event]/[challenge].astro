@@ -1,0 +1,185 @@
+---
+import Breadcrumbs from "@/components/Breadcrumbs.astro"
+import MetaPost from "@/components/MetaPost.astro"
+import PostActions from "@/components/PostActions.astro"
+import ScrollToTop from "@/components/ScrollToTop.astro"
+import TableOfContents from "@/components/TableOfContents.astro"
+import { NAVIGATION } from "@/consts"
+import Layout from "@/layouts/Layout.astro"
+import { CATEGORIES } from "@/lib/categories"
+import { getWriteups, type Writeup } from "@/lib/content"
+import { formatDate } from "@/lib/utils"
+import { Image } from "astro:assets"
+import { render } from "astro:content"
+
+export async function getStaticPaths() {
+  const items = await getWriteups()
+  return items.map((item) => {
+    // previous and next stay inside the same group, in the order solved
+    const siblings = items
+      .filter((other) => other.group.slug === item.group.slug)
+      .reverse()
+    const at = siblings.indexOf(item)
+    const [event, challenge] = item.id.split("/")
+    return {
+      params: { event, challenge },
+      props: { item, prev: siblings[at - 1], next: siblings[at + 1] },
+    }
+  })
+}
+
+type Props = { item: Writeup; prev?: Writeup; next?: Writeup }
+
+const { item, prev, next } = Astro.props
+const { data } = item.entry
+const { group } = item
+const { Content, headings } = await render(item.entry)
+const toc = headings.filter(
+  ({ depth, text }) => depth >= 2 && depth <= 4 && text.trim(),
+)
+const link = (other?: Writeup) =>
+  other && { href: other.href, title: other.title }
+
+const dates = (
+  [
+    ["solved", data.solved],
+    ["published", data.date],
+    ["imported", data.imported],
+    ["updated", data.updated],
+  ] as const
+).flatMap(([label, date]) => (date ? [{ label, date }] : []))
+
+const extra = [
+  data.difficulty,
+  data.points !== undefined && `${data.points} pts`,
+  data.challengeAuthor && `challenge by ${data.challengeAuthor}`,
+].filter(Boolean)
+---
+
+<Layout>
+  <MetaPost slot="head" item={item} />
+  {toc.length > 0 && (
+      <TableOfContents
+        slot="toc"
+        title={item.title}
+        sections={[{ label: item.title, open: true, headings: toc }]}
+      />
+    )}
+  <ScrollToTop />
+  <article>
+    <Breadcrumbs
+      trail={[
+        NAVIGATION[0],
+        { label: group.name, href: `/writeups/${group.slug}` },
+        { label: item.title, href: item.href },
+      ]}
+    />
+    <header>
+      <h1>{item.title}</h1>
+      <post-meta>
+        <span>
+          {item.categories.map((key, i) => (
+            <>{i > 0 && " + "}<a href={`/writeups?category=${key}`}>{CATEGORIES[key]}</a></>
+          ))}
+        </span>
+        <span><a href={`/writeups/${group.slug}`}>{group.name}</a></span>
+        {dates.map(({ label, date }) => (
+          <span>{label} <time datetime={date.toISOString()}>{formatDate(date)}</time></span>
+        ))}
+        <span>{item.minutes} min read</span>
+      </post-meta>
+      {(extra.length > 0 || item.tags.length > 0) && (
+          <post-meta class="extra">
+            {extra.map((text) => <span>{text}</span>)}
+            {item.tags.length > 0 && (
+              <post-tags>
+                {item.tags.map((tag) => <a href={`/tags/${tag}`}>#{tag}</a>)}
+              </post-tags>
+            )}
+          </post-meta>
+        )}
+      {data.description && <p>{data.description}</p>}
+    </header>
+    {data.cover && (
+        <post-banner>
+          <Image src={data.cover} alt={data.coverAlt ?? ""} width={1200} priority />
+        </post-banner>
+      )}
+    <prose-content>
+      <Content />
+    </prose-content>
+  </article>
+  <PostActions prev={link(prev)} next={link(next)} />
+</Layout>
+
+<style>
+  header {
+    margin-block-end: var(--space-m);
+
+    h1 {
+      font-size: var(--step-3);
+      line-height: 1.3;
+      font-weight: 600;
+      letter-spacing: -0.035em;
+      color: var(--foreground);
+    }
+
+    post-meta {
+      --underline: var(--muted-foreground);
+
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-3xs);
+      margin-block-start: var(--space-3xs);
+      font-size: var(--step--1);
+      color: var(--muted-foreground);
+
+      > :not(:last-child)::after {
+        content: "·";
+        content: "·" / "";
+        margin-inline-start: var(--space-3xs);
+      }
+
+      post-tags {
+        --underline: transparent;
+
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-3xs);
+
+        a {
+          color: var(--muted-foreground);
+
+          &:hover {
+            color: var(--rin-accent);
+          }
+        }
+      }
+
+      a {
+        color: var(--foreground);
+      }
+    }
+
+    > p {
+      margin-block-start: var(--space-2xs);
+      font-size: var(--step--1);
+      color: var(--muted-foreground);
+    }
+  }
+
+  .extra {
+    margin-block-start: var(--space-3xs);
+  }
+
+  post-banner {
+    display: block;
+    margin-block-end: var(--space-m);
+
+    :global(img) {
+      inline-size: 100%;
+      block-size: auto;
+    }
+  }
+</style>

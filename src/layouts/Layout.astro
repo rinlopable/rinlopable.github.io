@@ -14,20 +14,28 @@ import "@/styles/layout.css"
 import "@/styles/icon-button.css"
 import "@/styles/bar.css"
 import "@/styles/shape.css"
+import "@/styles/site.css"
+import "@/styles/writeups.css"
 
+import Breadcrumbs from "@/components/Breadcrumbs.astro"
 import Footer from "@/components/Footer.astro"
+import Header from "@/components/Header.astro"
 import MetaHead from "@/components/MetaHead.astro"
-import Sidebar from "@/components/Sidebar.astro"
-import { SITE, NAVIGATION } from "@/consts"
+import { NAVIGATION, SITE } from "@/consts"
+import { normalizePath } from "@/lib/utils"
 
 type Props = {
   crumbs?: { label: string; href: string }[]
 }
 
-const { crumbs } = Astro.props
+const { crumbs = [] } = Astro.props
 
-const isHome = Astro.url.pathname === "/"
-const year = new Date().getFullYear()
+const pathname = normalizePath(Astro.url.pathname) || "/"
+const section = NAVIGATION.find(({ href }) => pathname.startsWith(`${href}/`))
+const trail =
+  section && crumbs.length > 0 && crumbs[0].href !== section.href
+    ? [section, ...crumbs]
+    : crumbs
 ---
 
 <html lang={SITE.locale} dir={SITE.dir}>
@@ -36,275 +44,99 @@ const year = new Date().getFullYear()
   </MetaHead>
 
   <body>
-    {
-      isHome ? (
-        <div class="rinverse-shell">
-          <header class="rinverse-header">
-            <a
-              href="/"
-              class="rinverse-logo"
-              aria-label="rinverse home"
-            >
-              r<sup>−1</sup>
-            </a>
+    <div class="rinverse-shell">
+      <a class="skip-link" href="#content">skip to content</a>
 
-            <nav class="rinverse-nav" aria-label="Main navigation">
-              {
-                NAVIGATION.map(({ href, label }) => (
-                  <a href={href}>{label}</a>
-                ))
-              }
-            </nav>
-          </header>
+      <Header />
 
-          <main class="rinverse-main">
-            <slot />
-          </main>
+      <div class="rinverse-body">
+        {Astro.slots.has("toc") && (
+          <page-toc>
+            <slot name="toc" />
+          </page-toc>
+        )}
 
-          <footer class="rinverse-footer">
-            <div class="footer-credit">
-              © {year} rinverse
-            </div>
+        <main class="rinverse-main" id="content">
+          {trail.length > 1 && <Breadcrumbs trail={trail} />}
+          <slot />
+        </main>
+      </div>
 
-            <div class="footer-links">
-              <a
-                href="https://github.com/rinlopable"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                github ↗
-              </a>
-
-              <span>·</span>
-
-              <a href="/rss.xml">
-                rss
-              </a>
-            </div>
-          </footer>
-        </div>
-      ) : (
-        <page-grid>
-          <page-header>
-            <page-nav>
-              <Sidebar crumbs={crumbs}>
-                <slot name="actions" slot="actions" />
-              </Sidebar>
-            </page-nav>
-
-            {Astro.slots.has("toc") && (
-              <page-toc>
-                <slot name="toc" />
-              </page-toc>
-            )}
-          </page-header>
-
-          <page-content>
-            <main>
-              <slot />
-            </main>
-
-            <page-footer>
-              <Footer />
-            </page-footer>
-          </page-content>
-        </page-grid>
-      )
-    }
+      <Footer />
+    </div>
   </body>
 </html>
 
-<style is:inline>
-  /* ==========================================
-     RINVERSE — HOMEPAGE
-  ========================================== */
+<style is:global>
+  /*
+    780px is the homepage measure (716px of content). Pages with a table of
+    contents widen to fit it beside an article column of that same 716px.
+  */
 
   .rinverse-shell {
-    --rin-accent: light-dark(#7956a5, #c4a8ec);
+    --shell-pad: 2rem;
+    --shell-width: 780px;
 
     display: flex;
     flex-direction: column;
 
     width: 100%;
-    max-width: 780px;
+    max-width: var(--shell-width);
     min-height: 100svh;
 
     margin-inline: auto;
-    padding-inline: 2rem;
-
-    box-sizing: border-box;
+    padding-inline: var(--shell-pad);
   }
 
-  /* Header */
-
-  .rinverse-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-
-    padding-top: 3rem;
-    padding-bottom: 3.8rem;
+  .rinverse-shell:has(page-toc nav) {
+    --shell-width: 1052px;
   }
 
-  /* Logo */
-
-  .rinverse-logo {
-    display: inline-flex;
-    align-items: flex-start;
-
-    font-family: Georgia, serif;
-    font-size: 1.9rem;
-    font-weight: 500;
-    font-style: italic;
-    line-height: 1;
-
-    color: var(--foreground);
-    text-decoration: none;
-
-    transition: color 0.25s ease;
+  .rinverse-body {
+    flex: 1;
+    min-width: 0;
   }
-
-  .rinverse-logo sup {
-    font-family: monospace;
-    font-size: 0.76rem;
-    font-weight: 400;
-    font-style: normal;
-
-    margin-left: 0.12rem;
-    margin-top: 0.08rem;
-    line-height: 1;
-    top: 0;
-
-    color: var(--rin-accent);
-  }
-
-  .rinverse-logo:hover {
-    color: var(--rin-accent);
-  }
-
-  /* Navigation */
-
-  .rinverse-nav {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-
-    gap: 1.65rem;
-  }
-
-  .rinverse-nav a {
-    position: relative;
-
-    font-size: 0.92rem;
-    font-weight: 400;
-
-    color: var(--muted-foreground);
-    text-decoration: none;
-
-    transition: color 0.2s ease;
-  }
-
-  .rinverse-nav a:hover,
-  .rinverse-nav a:focus-visible {
-    color: var(--rin-accent);
-  }
-
-  .rinverse-nav a::after {
-    content: "";
-
-    position: absolute;
-    bottom: -4px;
-    left: 0;
-
-    width: 100%;
-    height: 1px;
-
-    background: var(--rin-accent);
-
-    transform: scaleX(0);
-    transform-origin: left;
-
-    transition: transform 0.25s ease;
-  }
-
-  .rinverse-nav a:hover::after,
-  .rinverse-nav a:focus-visible::after {
-    transform: scaleX(1);
-  }
-
-  /* Main content */
 
   .rinverse-main {
-    flex: 1;
     width: 100%;
     min-width: 0;
   }
 
-  /* Footer */
-
-  .rinverse-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-
-    gap: 1rem;
-
-    margin-top: 5rem;
-    padding-top: 1.5rem;
-    padding-bottom: 2.5rem;
-
-    border-top: 1px solid var(--border);
-
-    color: var(--muted-foreground);
-    font-size: 0.82rem;
+  page-toc {
+    display: block;
+    min-width: 0;
   }
 
-  .rinverse-footer .footer-links {
-    display: flex;
-    align-items: center;
-    gap: 0.8rem;
+  @media (width >= 64rem) {
+    .rinverse-body:has(page-toc nav) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 14rem;
+      column-gap: 3rem;
+    }
+
+    .rinverse-body:has(page-toc nav) > page-toc {
+      grid-area: 1 / 2;
+    }
+
+    .rinverse-body:has(page-toc nav) > .rinverse-main {
+      grid-area: 1 / 1;
+    }
   }
 
-  .rinverse-footer a {
-    color: var(--muted-foreground);
-    text-decoration: none;
+  @media (width < 64rem) {
+    page-toc {
+      position: sticky;
+      top: 0;
+      z-index: 10;
 
-    transition: color 0.2s ease;
+      margin-inline: calc(-1 * var(--shell-pad));
+      margin-block-end: var(--space-m);
+    }
   }
-
-  .rinverse-footer a:hover {
-    color: var(--rin-accent);
-  }
-
-  /* Mobile layout */
 
   @media (max-width: 640px) {
     .rinverse-shell {
-      padding-inline: 1.4rem;
-    }
-
-    .rinverse-header {
-      padding-top: 2rem;
-      padding-bottom: 2.8rem;
-    }
-
-    .rinverse-nav {
-      gap: 1rem;
-    }
-
-    .rinverse-nav a {
-      font-size: 0.85rem;
-    }
-
-    .rinverse-logo {
-      font-size: 1.65rem;
-    }
-
-    .rinverse-footer {
-      margin-top: 3rem;
-      padding-bottom: 2rem;
+      --shell-pad: 1.4rem;
     }
   }
 
@@ -312,126 +144,6 @@ const year = new Date().getFullYear()
     .rinverse-shell *,
     .rinverse-shell *::after {
       transition: none;
-    }
-  }
-
-  /* ==========================================
-     ORIGINAL ARTICLE LAYOUT
-  ========================================== */
-
-  page-grid {
-    position: relative;
-    isolation: isolate;
-    display: grid;
-
-    grid-template-columns:
-      repeat(var(--grid-columns), minmax(0, 1fr));
-
-    gap: var(--grid-gutter);
-    max-width: var(--grid-max-width);
-    min-height: 100svh;
-
-    margin-inline: auto;
-    padding-inline: var(--grid-gutter);
-    padding-block-start: var(--page-offset-top);
-  }
-
-  page-header {
-    display: contents;
-  }
-
-  page-nav {
-    display: block;
-    min-width: 0;
-
-    grid-column: 1 / 3;
-    grid-row: 1;
-  }
-
-  page-toc {
-    display: block;
-    min-width: 0;
-
-    grid-column: 10 / 13;
-    grid-row: 1;
-  }
-
-  page-content {
-    display: flex;
-    flex-direction: column;
-
-    grid-column: 3 / 10;
-    grid-row: 1;
-
-    min-width: 0;
-    margin-block-start: -0.1em;
-  }
-
-  page-content main {
-    flex: 1;
-  }
-
-  page-footer {
-    display: block;
-    margin-block-start: var(--space-xl);
-  }
-
-  @media screen and (min-width: 64rem) {
-    page-nav {
-      position: fixed;
-      inset-block:
-        var(--page-offset-top)
-        var(--page-offset-bottom);
-
-      inset-inline-start: var(--grid-edge);
-
-      width: calc(
-        2 * var(--grid-column-width)
-        + var(--grid-gutter)
-      );
-    }
-
-    page-toc {
-      position: fixed;
-      inset-block:
-        var(--page-offset-top)
-        var(--page-offset-bottom);
-
-      inset-inline-end: var(--grid-edge);
-
-      width: calc(
-        3 * var(--grid-column-width)
-        + 2 * var(--grid-gutter)
-      );
-    }
-  }
-
-  @media (width < 64rem) {
-    page-grid {
-      grid-template-columns: 1fr;
-      grid-template-rows: auto 1fr;
-      padding-block-start: 0;
-    }
-
-    page-header {
-      display: block;
-      grid-column: 1 / -1;
-
-      position: sticky;
-      top: 0;
-      z-index: 10;
-
-      min-width: 0;
-      margin-inline: calc(-1 * var(--grid-gutter));
-    }
-
-    page-content {
-      grid-column: 1 / -1;
-      grid-row: auto;
-
-      inline-size: 100%;
-      max-inline-size: var(--measure);
-      margin-inline: auto;
     }
   }
 </style>

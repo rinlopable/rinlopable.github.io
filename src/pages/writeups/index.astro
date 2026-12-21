@@ -1,0 +1,18 @@
+---
+import MetaPage from "@/components/MetaPage.astro"
+import WriteupArchive from "@/components/WriteupArchive.astro"
+import Layout from "@/layouts/Layout.astro"
+import { getWriteups } from "@/lib/content"
+
+const items = await getWriteups()
+---
+
+<Layout>
+  <MetaPage slot="head" title="writeups" />
+  <h1 class="page-title">writeups</h1>
+  {items.length > 0 ? (
+      <WriteupArchive items={items} />
+    ) : (
+      <p class="empty-state">no write-ups published yet.</p>
+    )}
+</Layout>

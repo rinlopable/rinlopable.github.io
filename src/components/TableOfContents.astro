@@ -126,7 +126,7 @@ const { title, sections } = Astro.props
           &:last-child {
             --circumference: calc(2 * pi * 6.5px);
 
-            stroke: var(--muted-foreground);
+            stroke: var(--rin-accent);
             stroke-dasharray: var(--circumference);
             stroke-dashoffset: calc(
               var(--circumference) *
@@ -183,7 +183,8 @@ const { title, sections } = Astro.props
       position: absolute;
       inset-block-start: 100%;
       inset-inline: 0;
-      max-block-size: 30svh;
+      max-block-size: 50svh;
+      background-color: var(--background);
     }
   }
 
@@ -201,9 +202,12 @@ const { title, sections } = Astro.props
     a {
       color: var(--muted-foreground);
 
-      &:hover,
-      &[data-active] {
+      &:hover {
         color: var(--foreground);
+      }
+
+      &[data-active] {
+        color: var(--rin-accent);
       }
     }
 
@@ -371,6 +375,17 @@ const { title, sections } = Astro.props
 
     toggle?.addEventListener("change", () => {
       if (toggle.checked) center()
+    })
+    const close = () => {
+      if (toggle) toggle.checked = false
+    }
+    nav.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !toggle?.checked) return
+      close()
+      toggle.focus()
+    })
+    document.addEventListener("pointerdown", (event) => {
+      if (!nav.contains(event.target as Node)) close()
     })
     list.addEventListener("click", (event) => {
       if (toggle && (event.target as Element).closest?.("a")) {

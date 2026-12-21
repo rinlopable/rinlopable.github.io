@@ -6,8 +6,10 @@ import { getTags } from "@/lib/content"
 const tags = await getTags()
 ---
 
-<Layout crumbs={[{ label: "Tags", href: "/tags" }]}>
-  <MetaPage slot="head" title="Tags" noindex />
+<Layout>
+  <MetaPage slot="head" title="tags" noindex />
+  <h1 class="page-title">tags</h1>
+  {tags.size === 0 && <p class="empty-state">no tags yet.</p>}
   <ul>
     {[...tags].map(([tag, posts]) => (
         <li>
@@ -33,7 +35,7 @@ const tags = await getTags()
       text-decoration-line: none;
 
       &:hover {
-        color: var(--foreground);
+        color: var(--rin-accent);
       }
 
       tag-count {

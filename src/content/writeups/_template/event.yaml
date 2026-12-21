@@ -1,0 +1,6 @@
+# Copy into src/content/writeups/<group>/event.yaml
+# Skip this file for your own notes: the folder name is used instead.
+name: Name of the competition or platform
+kind: competition # or: platform (picoCTF, CryptoHack, HTB, ...)
+start: 2026-01-31 # competitions only, optional
+url: https://ctftime.org/ # optional

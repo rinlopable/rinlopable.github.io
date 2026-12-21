@@ -8,19 +8,16 @@ import {
 import { temmlMath } from "./src/lib/math"
 import { calloutDirective } from "./src/lib/callout"
 import { externalLinks } from "./src/lib/external-links"
-import { headingNamespace } from "./src/lib/heading-namespace"
 import { headingAnchors } from "./src/lib/heading-anchors"
 
 export default defineConfig({
   site: "https://rinlopable.github.io",
   compressHTML: true,
+  redirects: { "/blog": "/writeups" },
   prefetch: { prefetchAll: true },
   integrations: [
     sitemap({
-      filter: (page) =>
-        !/\/blog\/[^/]+\/[^/]+\/?$/.test(page) &&
-        !/\/authors\/[^/]+\/?$/.test(page) &&
-        !page.includes("/tags/"),
+      filter: (page) => !page.includes("/tags") && !/\/blog\/?$/.test(page),
     }),
   ],
   markdown: {
@@ -31,7 +28,6 @@ export default defineConfig({
       hastPlugins: [
         externalLinks,
         blockExpressiveCode,
-        headingNamespace,
         headingAnchors,
       ],
     }),

@@ -1,9 +1,8 @@
 ---
-import BlogCard from "@/components/BlogCard.astro"
 import MetaPage from "@/components/MetaPage.astro"
+import WriteupList from "@/components/WriteupList.astro"
 import Layout from "@/layouts/Layout.astro"
-import { getTags } from "@/lib/content"
-import type { CollectionEntry } from "astro:content"
+import { getTags, type Writeup } from "@/lib/content"
 
 export async function getStaticPaths() {
   const tags = await getTags()
@@ -13,32 +12,23 @@ export async function getStaticPaths() {
   }))
 }
 
-type Props = { tag: string; posts: CollectionEntry<"blog">[] }
+type Props = { tag: string; posts: Writeup[] }
 
 const { tag, posts } = Astro.props
 ---
 
 <Layout
   crumbs={[
-    { label: "Tags", href: "/tags" },
+    { label: "tags", href: "/tags" },
     { label: `#${tag}`, href: `/tags/${tag}` },
   ]}
 >
   <MetaPage
     slot="head"
-    title={`Posts tagged "${tag}"`}
-    description={`A collection of posts tagged with ${tag}.`}
+    title={`#${tag}`}
+    description={`write-ups tagged ${tag}.`}
     noindex
   />
-  <ul>
-    {posts.map((post) => <BlogCard post={post} />)}
-  </ul>
+  <h1 class="page-title">#{tag}</h1>
+  <WriteupList items={posts} showGroup />
 </Layout>
-
-<style>
-  ul {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-m);
-  }
-</style>

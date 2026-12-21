@@ -1,0 +1,46 @@
+---
+import MetaPage from "@/components/MetaPage.astro"
+import WriteupList from "@/components/WriteupList.astro"
+import Layout from "@/layouts/Layout.astro"
+import { getWriteups, type Writeup } from "@/lib/content"
+import { formatDate } from "@/lib/utils"
+
+export async function getStaticPaths() {
+  const groups = Map.groupBy(await getWriteups(), (item) => item.group.slug)
+  return [...groups].map(([event, items]) => ({
+    params: { event },
+    props: { items },
+  }))
+}
+
+type Props = { items: Writeup[] }
+
+const { items } = Astro.props
+const [{ group }] = items
+---
+
+<Layout crumbs={[{ label: group.name, href: `/writeups/${group.slug}` }]}>
+  <MetaPage
+    slot="head"
+    title={group.name}
+    description={`write-ups from ${group.name}.`}
+  />
+  <h1 class="page-title">{group.name}</h1>
+  {(group.start || group.url) && (
+      <p class="about">
+        {group.start && <time datetime={group.start.toISOString()}>{formatDate(group.start)}</time>}
+        {group.url && <a href={group.url} rel="noreferrer noopener" target="_blank">{group.kind} site ↗</a>}
+      </p>
+    )}
+  <WriteupList items={items} />
+</Layout>
+
+<style>
+  .about {
+    display: flex;
+    gap: var(--space-xs);
+    margin-block: -1.25rem var(--space-m);
+    font-size: var(--step--1);
+    color: var(--muted-foreground);
+  }
+</style>
