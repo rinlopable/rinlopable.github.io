@@ -1,0 +1,23 @@
+{
+  "total": 17,
+  "categories": [
+    [
+      "SQL injection",
+      16
+    ],
+    [
+      "Path traversal",
+      1
+    ]
+  ],
+  "difficulty": [
+    [
+      "Apprentice",
+      2
+    ],
+    [
+      "Practitioner",
+      15
+    ]
+  ]
+}

@@ -1,4 +1,4 @@
-/* Hovering anything marked data-pixel-hover gives its icon one small move. */
+/* Hovering or focusing anything marked data-pixel-hover gives its icon one small move. */
 
 .pixel-icon {
   flex-shrink: 0;
@@ -6,7 +6,7 @@
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  [data-pixel-hover]:hover {
+  [data-pixel-hover]:is(:hover, :focus-visible) {
     .pixel-crypto {
       rotate: -12deg;
     }

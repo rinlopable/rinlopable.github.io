@@ -1,0 +1,241 @@
+---
+// One quiet row per platform, closed until asked. Any number can be open.
+import PixelIcon from "@/components/PixelIcon.astro"
+import type { Category } from "@/lib/categories"
+import { shortDay, sumOf, type Group } from "@/lib/solved-page"
+
+export type Platform = {
+  label: string
+  icon: Category | "trophy"
+  groups: Group[]
+  total: number
+  note?: string
+  more?: string
+}
+type Props = { platforms: Platform[] }
+
+const { platforms } = Astro.props
+const total = sumOf(platforms.map((p) => ({ count: p.total })))
+// long lists fold by group, so a platform opens to something scannable
+const FOLD_OVER = 40
+---
+
+<h1 class="page-title">solved</h1>
+<p class="total" data-pixel-hover>
+  <PixelIcon name="trophy" size={24} />
+  <span>{total} challenges and labs so far ^^</span>
+</p>
+
+<div class="index">
+  {platforms.map((p) => {
+    const folds = p.total > FOLD_OVER && p.groups.some((g) => g.solves.length)
+    return (
+      <details class="platform">
+        <summary data-pixel-hover>
+          <PixelIcon name={p.icon} size={24} />
+          <span class="label">{p.label}</span>
+          <span class="n">{p.total}</span>
+        </summary>
+        <div class="body">
+          {p.note && <p class="note">{p.note}</p>}
+          {p.groups.map((g) => {
+            const Block = folds ? "details" : "div"
+            const Head = folds ? "summary" : "p"
+            return (
+              <Block class:list={["group", { counted: !g.solves.length }]}>
+                <Head class="name">{g.label} <small>{g.count}</small></Head>
+                {g.solves.length > 0 && (
+                  <ul>
+                    {g.solves.map((s) => (
+                      <li>
+                        <span class="challenge">{s.href ? <a href={s.href}>{s.name}</a> : s.name}</span>
+                        <time datetime={s.day}>{shortDay(s.day)}</time>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Block>
+            )
+          })}
+          {p.more && <p class="more"><a href={p.more}>{p.label} breakdown →</a></p>}
+        </div>
+      </details>
+    )
+  })}
+</div>
+
+<style>
+  .total {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .index {
+    margin-block-start: var(--space-m);
+  }
+
+  .platform {
+    border-block-start: 1px solid var(--border);
+
+    &:last-child {
+      border-block-end: 1px solid var(--border);
+    }
+  }
+
+  summary {
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &::after {
+      content: "+";
+      width: 1ch;
+      opacity: 0.55;
+    }
+
+    &:hover {
+      color: var(--rin-accent);
+    }
+  }
+
+  details[open] > summary::after {
+    content: "−";
+  }
+
+  .platform > summary {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 44px;
+    padding-block: 0.7rem;
+  }
+
+  .label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .n {
+    margin-inline-start: auto;
+    color: var(--rin-accent);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .body {
+    padding-block: 0.25rem 1rem;
+    padding-inline-start: calc(24px + 0.75rem);
+    font-size: 0.9em;
+  }
+
+  .note,
+  time,
+  small {
+    color: var(--muted-foreground);
+  }
+
+  small {
+    margin-inline-start: 0.35rem;
+  }
+
+  .note {
+    margin-block-end: 0.6rem;
+  }
+
+  details.group {
+    margin-block-end: 0;
+  }
+
+  .group {
+    margin-block-end: 0.9rem;
+  }
+
+  .name {
+    margin: 0 0 0.25rem;
+    color: var(--rin-accent);
+  }
+
+  /* a folded group header */
+  summary.name {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0;
+    padding-block: 0.3rem;
+  }
+
+  .counted {
+    margin-block-end: 0.15rem;
+
+    .name {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      max-width: 18rem;
+      margin: 0;
+    }
+  }
+
+  ul {
+    columns: 2;
+    column-gap: 2rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin: 0;
+    padding-block: 0.15rem;
+    break-inside: avoid;
+  }
+
+  .challenge {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  time {
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: 0.8em;
+  }
+
+  .more {
+    margin-block-start: 0.75rem;
+  }
+
+  @media (max-width: 640px) {
+    ul {
+      columns: 1;
+    }
+
+    .body {
+      padding-inline-start: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .index {
+      interpolate-size: allow-keywords;
+    }
+
+    details::details-content {
+      block-size: 0;
+      overflow-y: clip;
+      transition: block-size 200ms ease-out, content-visibility 200ms allow-discrete;
+    }
+
+    details[open]::details-content {
+      block-size: auto;
+    }
+  }
+</style>

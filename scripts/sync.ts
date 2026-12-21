@@ -8,6 +8,7 @@ import { join } from "node:path"
 import { collect, dayIn, type Entry, type Overlap } from "../src/lib/activity"
 import { parseDailyCounts } from "../src/lib/picoctf"
 import { parseModules, parseSolves, pwnEntries, type Names } from "../src/lib/pwncollege"
+import { datesToCheck } from "../src/lib/solved"
 import { decide, mergeImported, overlapsOf, parseCryptoHack, sameNameAs } from "../src/lib/sync"
 import { Cancel, run, say, until, yes } from "./prompt"
 import {
@@ -157,6 +158,12 @@ const picoctf: Importer = async (_account, _fresh, saved) => {
   const notes = incoming
     .filter((e) => before.has(e.id) && before.get(e.id) !== e.count)
     .map((e) => `${e.day}: ${before.get(e.id)} → ${e.count}`)
+  for (const { day, dated, shown } of datesToCheck(readEntries("picoctf-solved.json"), incoming)) {
+    notes.push(
+      `check ${day}: ${dated} solve(s) dated by you, picoCTF shows ${shown}. ` +
+        "if the date is off: bun run activity:solved edit picoctf",
+    )
+  }
   return { incoming, commit: () => {}, notes }
 }
 
@@ -246,8 +253,10 @@ async function sync(platform: Platform, account: Account, fresh: boolean, review
     fetched.commit()
     return say("\nalready up to date.")
   }
+  // solves you dated with activity:solved are already part of picoCTF's daily totals
+  const dated = platform === "picoctf" ? readEntries("picoctf-solved.json") : []
   const count = (list: Entry[]) =>
-    collect([...manual, ...list], [], today).records
+    collect([...manual, ...dated, ...list], [], today).records
       .filter((r) => r.source === platform)
       .reduce((sum, r) => sum + r.count, 0)
   say(`\n${platform} activities on the calendar: ${count(saved)} → ${count(entries)}`)

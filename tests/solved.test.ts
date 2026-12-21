@@ -1,34 +1,49 @@
 import { describe, expect, test } from "bun:test"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import activity from "../data/activity/picoctf.json"
-import { sanitize } from "../src/lib/solved"
+import { LEVELS, summarize, type Stats } from "../src/lib/solved"
 
-const item = { id: 1, name: "a", category: "Cryptography", difficulty: "Easy" }
+const item = { id: 1, name: "secret name", category: "Cryptography", difficulty: "Easy" }
+const levels = LEVELS.picoctf
 
-describe("the public solved list", () => {
-  test("keeps the approved fields only", () => {
-    const [out] = sanitize([{ ...item, username: "x", event: "e", flag: "f", solved: "2025-07-06" }])
-    expect(out).toEqual({ title: "a", category: "Cryptography", difficulty: "Easy" })
+describe("the public solve counts", () => {
+  test("carry no names, ids or other private fields", () => {
+    const out = summarize([{ ...item, username: "x", flag: "f" }], levels)
+    expect(out).toEqual({ total: 1, categories: [["Cryptography", 1]], difficulty: [["Easy", 1]] })
   })
 
-  test("counts a challenge once, and running it again changes nothing", () => {
-    const once = sanitize([item, item, { ...item, id: 2, name: "b" }])
-    expect(once.map((c) => c.title)).toEqual(["a", "b"])
-    expect(sanitize(once)).toEqual(once)
+  test("count a challenge once", () => {
+    const again = { ...item, id: 2, name: "Secret Name" }
+    expect(summarize([item, item, again, { ...item, name: "other" }], levels).total).toBe(2)
   })
 
-  test("refuses entries it cannot vouch for", () => {
-    expect(() => sanitize([{ ...item, difficulty: "?" }])).toThrow()
-    expect(() => sanitize([{ ...item, name: "" }])).toThrow()
-    expect(() => sanitize({})).toThrow()
+  test("refuse entries they cannot vouch for", () => {
+    expect(() => summarize([{ ...item, difficulty: "?" }], levels)).toThrow()
+    expect(() => summarize([{ ...item, name: "" }], levels)).toThrow()
+    expect(() => summarize({}, levels)).toThrow()
   })
 
-  // the file is gitignored for now, so a fresh clone does not have it
-  const file = new URL("../data/solved/picoctf.json", import.meta.url)
-  test.skipIf(!existsSync(file))("the generated file is already clean", () => {
-    const list = JSON.parse(readFileSync(file, "utf8"))
-    expect(sanitize(list)).toEqual(list)
+  test("the committed files hold counts that add up, and nothing else", () => {
+    const folder = new URL("../data/solved/", import.meta.url)
+    for (const file of readdirSync(folder)) {
+      const stats = JSON.parse(readFileSync(new URL(file, folder), "utf8")) as Stats
+      expect(Object.keys(stats).sort()).toEqual(["categories", "difficulty", "total"])
+      for (const part of [stats.categories, stats.difficulty]) {
+        expect(part.reduce((sum, [, n]) => sum + n, 0)).toBe(stats.total)
+      }
+    }
   })
+})
+
+test("the committed counts match the private lists, where those exist", () => {
+  for (const platform of Object.keys(LEVELS) as (keyof typeof LEVELS)[]) {
+    const list = new URL(`../data/activity/private/${platform}-solved.json`, import.meta.url)
+    if (!existsSync(list)) continue
+    const committed = new URL(`../data/solved/${platform}.json`, import.meta.url)
+    expect(JSON.parse(readFileSync(committed, "utf8"))).toEqual(
+      summarize(JSON.parse(readFileSync(list, "utf8")), LEVELS[platform]),
+    )
+  }
 })
 
 test("the calendar data carries daily counts and no challenge names", () => {

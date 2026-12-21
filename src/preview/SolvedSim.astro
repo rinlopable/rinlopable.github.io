@@ -1,0 +1,27 @@
+---
+// Stress data for /solved. Dev only: the preview route is not generated in a build.
+import SolvedIndex, { type Platform } from "@/components/SolvedIndex.astro"
+import type { Entry } from "@/lib/activity"
+import { cryptohackGroups, pwncollegeGroups, sumOf } from "@/lib/solved-page"
+
+const day = (i: number) => new Date(Date.UTC(2025, 0, 1 + (i % 600))).toISOString().slice(0, 10)
+const long = "a really unreasonably long challenge name that keeps going and going, then ends in supercalifragilisticexpialidocious_xor_oracle_padding_revenge_v2"
+const fake = (count: number, make: (i: number) => Partial<Entry>): Entry[] =>
+  Array.from({ length: count }, (_, i) => ({ id: `sim-${i}`, day: day(i), source: "other", kind: "solve", count: 1, ...make(i) }))
+
+const groups = [
+  cryptohackGroups(fake(320, (i) => ({
+    uid: `cryptohack:${["introduction", "general", "symmetric-ciphers", "rsa", "diffie-hellman"][i % 5]}/sim-${i}`,
+    title: i % 17 === 0 ? long : `simulated puzzle ${i + 1}`,
+  }))),
+  pwncollegeGroups(fake(240, (i) => ({ title: `Simulated Module ${1 + (i % 8)}: level ${i + 1}` }))),
+]
+const platforms: Platform[] = [
+  { label: "cryptohack", icon: "crypto", note: "crypto puzzles ^^", groups: groups[0], total: sumOf(groups[0]) },
+  { label: "pwn.college", icon: "pwn", note: "from 8 modules so far", groups: groups[1], total: sumOf(groups[1]) },
+  { label: "picoctf", icon: "trophy", note: "900 easy · 99 medium", groups: [{ label: "general skills", count: 999, solves: [] }], total: 999, more: "/solved/picoctf/" },
+  { label: "portswigger", icon: "web", note: "2 apprentice · 250 practitioner", groups: [{ label: "sql injection", count: 252, solves: [] }], total: 252, more: "/solved/portswigger/" },
+]
+---
+
+<SolvedIndex platforms={platforms} />

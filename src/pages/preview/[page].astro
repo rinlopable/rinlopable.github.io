@@ -1,14 +1,17 @@
 ---
-// Local art sheet for drawing new icons. No route is generated in a production build.
+// Local art sheet and stress pages. No route is generated in a production build.
 import Icons from "@/preview/Icons.astro"
+import SolvedSim from "@/preview/SolvedSim.astro"
 import Layout from "@/layouts/Layout.astro"
 
 export function getStaticPaths() {
-  return import.meta.env.DEV ? [{ params: { page: "icons" } }] : []
+  const pages = ["icons", "solved-sim"]
+  return import.meta.env.DEV ? pages.map((page) => ({ params: { page } })) : []
 }
 ---
 
 <Layout>
-  <title slot="head">preview: icons</title>
-  <Icons />
+  <title slot="head">preview: {Astro.params.page}</title>
+  {Astro.params.page === "icons" && <Icons />}
+  {Astro.params.page === "solved-sim" && <SolvedSim />}
 </Layout>

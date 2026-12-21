@@ -169,6 +169,10 @@ async function askBatch(args: string[], taken: Entry[], last: Source) {
     `at most ${count} name(s)`,
   )
   if (source === "htb" && names.length) say("  note: only name retired hack the box content")
+  if ((source === "picoctf" || source === "portswigger") && names.length) {
+    say("  note: names typed here show up on the public calendar. leave them empty to keep them private,")
+    say(`  or use: bun run activity:solved add ${source} (updates the statistics too)`)
+  }
 
   const base = { day, source, kind }
   const batch: Entry[] = names.map((title) => ({ id: "", ...base, count: 1, title }))

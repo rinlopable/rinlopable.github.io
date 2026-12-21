@@ -1,20 +1,38 @@
 ---
-// Challenge names with no dates: kept apart from data/activity so nothing is counted twice.
-// The page is only built when data/solved/picoctf.json is there.
+// Counts only. Kept apart from data/activity so nothing is counted twice.
 import MetaPage from "@/components/MetaPage.astro"
 import PixelIcon from "@/components/PixelIcon.astro"
 import Layout from "@/layouts/Layout.astro"
 import type { Category } from "@/lib/categories"
-import { DIFFICULTIES, type Solved } from "@/lib/solved"
+import type { SolvedPlatform, Stats } from "@/lib/solved"
 
 export function getStaticPaths() {
-  const files = import.meta.glob<Solved[]>("../../../data/solved/picoctf.json", {
-    eager: true,
-    import: "default",
-  })
-  return Object.values(files)
-    .filter((list) => list.length > 0)
-    .map((list) => ({ params: { platform: "picoctf" }, props: { list } }))
+  const files = import.meta.glob<Stats>("../../../data/solved/*.json", { eager: true, import: "default" })
+  return Object.entries(files).map(([path, stats]) => ({
+    params: { platform: path.split("/").pop()!.replace(".json", "") },
+    props: { stats },
+  }))
+}
+
+// a new platform needs an entry here and its counts in data/solved/
+const PLATFORMS = {
+  picoctf: {
+    title: "picoctf solves",
+    icon: "misc" as Category,
+    line: ({ total }: Stats) => `apparently i've solved ${total} of these?? :D`,
+    from: "challenges from",
+    name: "picoCTF / CyLab Security Academy, Carnegie Mellon University",
+    url: "https://cylabacademy.org",
+  },
+  portswigger: {
+    title: "portswigger labs",
+    icon: "web" as Category,
+    line: ({ total }: Stats) => `${total} labs down, more to go! :D`,
+    from: "labs from",
+    name: "PortSwigger Web Security Academy",
+    // their terms allow links to the home page only
+    url: "https://portswigger.net",
+  },
 }
 
 const ICONS: Record<string, Category> = {
@@ -23,90 +41,60 @@ const ICONS: Record<string, Category> = {
   "Reverse Engineering": "rev",
   "Web Exploitation": "web",
   "Binary Exploitation": "pwn",
+  "SQL injection": "web",
+  "Path traversal": "web",
 }
 
-const list = Astro.props.list as Solved[]
-const groups = [...Map.groupBy(list, (c) => c.category)].sort((a, b) => b[1].length - a[1].length)
-const levels = DIFFICULTIES.map((level) => [level, list.filter((c) => c.difficulty === level).length] as const)
-  .filter(([, count]) => count > 0)
+const platform = PLATFORMS[Astro.params.platform as SolvedPlatform]
+const stats = Astro.props.stats as Stats
 ---
 
 <Layout>
-  <MetaPage slot="head" title="picoctf solves" />
-  <h1 class="page-title">picoctf solves</h1>
-  <p>apparently i've solved {list.length} of these?? :D</p>
-  <p class="levels">{levels.map(([level, count]) => `${count} ${level.toLowerCase()}`).join(" · ")}</p>
+  <MetaPage slot="head" title={platform.title} />
+  <h1 class="page-title">{platform.title}</h1>
+  <p>{platform.line(stats)}</p>
+  <p class="quiet">{stats.difficulty.map(([level, count]) => `${count} ${level.toLowerCase()}`).join(" · ")}</p>
 
-  {groups.map(([category, challenges]) => (
-    <details>
-      <summary data-pixel-hover>
-        <PixelIcon name={ICONS[category] ?? "misc"} />
-        {category.toLowerCase()} <small>{challenges.length}</small>
-      </summary>
-      <ul>
-        {challenges.map((c) => <li>{c.title} <small>{c.difficulty.toLowerCase()}</small></li>)}
-      </ul>
-    </details>
-  ))}
+  <ul>
+    {stats.categories.map(([category, count]) => (
+      <li data-pixel-hover>
+        <PixelIcon name={ICONS[category] ?? platform.icon} />
+        <span>{category.toLowerCase()}</span>
+        <span class="count">{count}</span>
+      </li>
+    ))}
+  </ul>
 
-  <p class="credit">
-    challenges from <a href="https://cylabacademy.org" rel="noopener noreferrer" target="_blank">picoCTF / CyLab Security Academy</a>,
-    Carnegie Mellon University
+  <p class="quiet">
+    {platform.from} <a href={platform.url} rel="noopener noreferrer" target="_blank">{platform.name}</a>
   </p>
-  <p><a href="/">← back home</a></p>
+  <p><a href="/solved/">← all solves</a></p>
 </Layout>
 
 <style>
-  .levels,
-  .credit {
+  .quiet {
     font-size: var(--step--1);
     color: var(--muted-foreground);
   }
 
-  details {
-    margin-block: var(--space-2xs);
-  }
-
-  summary {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    width: fit-content;
-    cursor: pointer;
-    list-style: none;
-    padding-block: 0.35rem;
-
-    &::-webkit-details-marker {
-      display: none;
-    }
-
-    &::after {
-      content: "+";
-      opacity: 0.55;
-    }
-  }
-
-  details[open] summary::after {
-    content: "−";
-  }
-
-  small {
-    font-size: 0.75em;
-    opacity: 0.65;
-  }
-
   ul {
-    columns: 14rem;
-    column-gap: 1.5rem;
     list-style: none;
-    margin: 0.3rem 0 0.8rem;
-    padding-inline-start: 1.5rem;
-    font-size: 0.9em;
+    margin-block: var(--space-s);
+    padding: 0;
+    max-width: 20rem;
   }
 
   li {
-    break-inside: avoid;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
     margin: 0;
-    overflow-wrap: anywhere;
+    padding-block: 0.3rem;
+  }
+
+  .count {
+    margin-inline-start: auto;
+    color: var(--rin-accent);
+    font-variant-numeric: tabular-nums;
   }
 </style>

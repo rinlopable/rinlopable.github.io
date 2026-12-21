@@ -1,0 +1,35 @@
+{
+  "total": 68,
+  "categories": [
+    [
+      "General Skills",
+      50
+    ],
+    [
+      "Cryptography",
+      9
+    ],
+    [
+      "Forensics",
+      6
+    ],
+    [
+      "Reverse Engineering",
+      2
+    ],
+    [
+      "Web Exploitation",
+      1
+    ]
+  ],
+  "difficulty": [
+    [
+      "Easy",
+      55
+    ],
+    [
+      "Medium",
+      13
+    ]
+  ]
+}

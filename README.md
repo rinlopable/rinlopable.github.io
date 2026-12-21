@@ -110,11 +110,21 @@ that day.
 
 the others are manual for now.
 
-solved challenge names have no dates, so they live in `data/solved/picoctf.json`
-(shown at `/solved/picoctf/`) and are never counted on the calendar. rebuild it from the
-private list with `bun run activity:solved`: only title, category and difficulty are copied.
-the folder is gitignored: the platform's terms don't clearly allow republishing challenge
-names, so the page and its link only exist on this machine.
+picoctf and portswigger don't give a date per solve, so you add it yourself. names stay in
+`data/activity/private/<platform>-solved.json`, and only counts go to `data/solved/`
+(shown at `/solved/<platform>/`).
+
+`add` also asks when you solved it (enter for today, a date, or `u` for unknown). dated solves
+appear on the calendar as nameless counts in `data/activity/<platform>-solved.json`, and are part
+of, not on top of, picoCTF's daily totals. undated ones are only counted in the statistics.
+
+```sh
+bun run activity:solved add picoctf         # or portswigger
+bun run activity:solved edit picoctf
+bun run activity:solved remove picoctf
+bun run activity:solved list picoctf
+bun run activity:solved                     # just rebuild counts and calendar
+```
 
 ### data format
 

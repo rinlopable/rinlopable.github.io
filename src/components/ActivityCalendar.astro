@@ -205,12 +205,20 @@ const label = (date: string, total: number, published?: number) =>
         </div>
       ))}
 
+      <p class="all-solves"><a href="/solved/">view all solves →</a></p>
+
       <div class="tip" aria-hidden="true" hidden />
     </activity-calendar>
   </section>
 )}
 
 <style is:global>
+  .all-solves {
+    margin-block: var(--space-s) 0;
+    font-size: var(--step--1);
+    text-align: end;
+  }
+
   activity-calendar {
     --cell: 11px;
     --gap: 2px;

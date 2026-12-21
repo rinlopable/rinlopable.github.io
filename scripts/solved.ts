@@ -1,15 +1,189 @@
-/* Rebuilds data/solved/<platform>.json from the private list. No network, no git. */
+/*
+  bun run activity:solved                      rebuild the public counts and calendar
+  bun run activity:solved add <platform>       add solves, one by one, with a date
+  bun run activity:solved edit <platform>      fix a name, category, difficulty or date
+  bun run activity:solved remove <platform>    take one back
+  bun run activity:solved list <platform>      show the private list
+
+  Names go to data/activity/private/ only. data/solved/ gets counts and
+  data/activity/<platform>-solved.json gets nameless dated records. Both are
+  rebuilt from the private list, so edits and removals carry over. No network, no git.
+*/
 import { join } from "node:path"
-import { sanitize } from "../src/lib/solved"
-import { PRIVATE, readJson, ROOT, writeJson } from "./store"
+import { dayIn, parseDay, parseEntries } from "../src/lib/activity"
+import {
+  calendarEntries,
+  LEVELS,
+  solveKey,
+  summarize,
+  type SolvedPlatform,
+  type Stats,
+} from "../src/lib/solved"
+import { ask, Cancel, run, say, until, yes } from "./prompt"
+import { DATA, PRIVATE, readJson, requireIgnored, ROOT, writeJson } from "./store"
 
-const platform = "picoctf"
-const source = join(PRIVATE, `${platform}-solved.json`)
-const list = sanitize(readJson<unknown>(source, []))
+type Item = { name: string; category: string; difficulty: string; day?: string }
 
-if (!list.length) {
-  console.log(`nothing to do: ${source} is missing or empty, the public list is left alone`)
-} else {
-  writeJson(join(ROOT, "data/solved", `${platform}.json`), list)
-  console.log(`wrote ${list.length} challenges to data/solved/${platform}.json`)
+const PUBLIC = process.env.SOLVED_DIR ?? join(ROOT, "data/solved")
+const platforms = Object.keys(LEVELS) as SolvedPlatform[]
+const listFile = (p: SolvedPlatform) => join(PRIVATE, `${p}-solved.json`)
+const load = (p: SolvedPlatform) => readJson<Item[]>(listFile(p), [])
+
+const today = dayIn(new Date())
+const show = (i: Item) => `${i.day ?? "date unknown"}  ${i.name}  ${i.category}  ${i.difficulty}`
+const categoriesOf = (items: Item[]) => [...new Set(items.map((i) => i.category))].sort()
+
+/** writes counts and calendar for one list; an empty or missing list leaves them alone */
+function publish(p: SolvedPlatform) {
+  const items = load(p)
+  const stats = summarize(items, LEVELS[p])
+  if (!stats.total) return say(`${p}: no private list, the public files are left alone`)
+  const dated = parseEntries(calendarEntries(p, items))
+  writeJson(join(PUBLIC, `${p}.json`), stats)
+  writeJson(join(DATA, `${p}-solved.json`), dated)
+  say(`${p}: ${stats.total} counted, ${dated.length} dated on the calendar`)
 }
+
+function save(p: SolvedPlatform, items: Item[]) {
+  requireIgnored()
+  // refuse to save a list the public files could not be built from
+  summarize(items, LEVELS[p])
+  calendarEntries(p, items)
+  writeJson(listFile(p), items)
+  publish(p)
+}
+
+async function askCategory(known: string[], fallback: string) {
+  known.forEach((c, i) => say(`  ${i + 1}. ${c}`))
+  for (;;) {
+    const answer = await ask("category (number or name)", fallback)
+    const found =
+      known[Number(answer) - 1] ?? known.find((c) => c.toLowerCase() === answer.toLowerCase())
+    if (found) return found
+    if (answer && !/^\d+$/.test(answer) && (await yes(`  new category "${answer}"?`, "n"))) {
+      return answer
+    }
+  }
+}
+
+const askDifficulty = (p: SolvedPlatform, fallback: string) =>
+  until(
+    `difficulty (${LEVELS[p].join(" / ")})`,
+    fallback,
+    (a) =>
+      a ? LEVELS[p].find((level) => level.toLowerCase().startsWith(a.toLowerCase())) : undefined,
+    "pick one of those",
+  )
+
+const askDay = (fallback: string) =>
+  until(
+    "completion date (YYYY-MM-DD, yesterday, -3, u for unknown)",
+    fallback,
+    (a) => {
+      if (/^(u|unknown)$/i.test(a)) return { day: undefined }
+      const day = parseDay(a, today)
+      return day ? { day } : undefined
+    },
+    "a past or present date, or u",
+  )
+
+async function add(p: SolvedPlatform) {
+  const existing = load(p)
+  const before = existing.length ? summarize(existing, LEVELS[p]).total : 0
+  // a shorter list than what is published means it was lost or started over
+  const published = readJson<Stats | null>(join(PUBLIC, `${p}.json`), null)
+  if (published && published.total > before) {
+    throw new Error(
+      `${listFile(p)} has ${before} solves, fewer than the published ${published.total}. restore it first`,
+    )
+  }
+  const added: Item[] = []
+  let category = ""
+  let difficulty = ""
+
+  for (;;) {
+    const name = await ask("name (enter when done)")
+    if (!name) break
+    const all = [...existing, ...added]
+    const same = all.find((i) => i.name.toLowerCase() === name.toLowerCase())
+    if (same) {
+      say(`  already listed: ${show(same)}  (to change it: activity:solved edit ${p})`)
+      if (!(await yes("  a different one with the same name?", "n"))) continue
+    }
+
+    category = await askCategory(categoriesOf(all), category)
+    difficulty = await askDifficulty(p, difficulty)
+    if (all.some((i) => solveKey(i.name, i.category) === solveKey(name, category))) {
+      say("  already counted, skipped")
+      continue
+    }
+    const { day } = await askDay("today")
+    added.push({ name, category, difficulty, ...(day && { day }) })
+  }
+
+  if (!added.length) return say("nothing to add.")
+  say("\nabout to add:")
+  for (const i of added) say(`  ${show(i)}`)
+  say(`total: ${before} → ${summarize([...existing, ...added], LEVELS[p]).total}`)
+  say(`dated, so also on the calendar: ${added.filter((i) => i.day).length}`)
+  if (!(await yes("save?", "y"))) throw new Cancel()
+  save(p, [...existing, ...added])
+}
+
+/** finds one entry by name, asking which when several share it */
+async function choose(p: SolvedPlatform, items: Item[], question: string) {
+  const wanted = (await ask(question)).toLowerCase()
+  const matches = items.filter((i) => i.name.toLowerCase() === wanted)
+  if (!matches.length) return say(`nothing matches. see: bun run activity:solved list ${p}`)
+  if (matches.length === 1) return matches[0]
+  matches.forEach((i, n) => say(`  ${n + 1}. ${show(i)}`))
+  return until("which one (number)", "", (a) => matches[Number(a) - 1], "pick a number")
+}
+
+async function edit(p: SolvedPlatform) {
+  const items = load(p)
+  const old = await choose(p, items, "name to edit")
+  if (!old) return
+  say(`  ${show(old)}`)
+
+  const name = await ask("name", old.name)
+  const category = await askCategory(categoriesOf(items), old.category)
+  const difficulty = await askDifficulty(p, old.difficulty)
+  const { day } = await askDay(old.day ?? "u")
+  const { day: _, ...kept } = old
+  const next = { ...kept, name, category, difficulty, ...(day && { day }) }
+
+  const taken = items.some(
+    (i) => i !== old && solveKey(i.name, i.category) === solveKey(name, category),
+  )
+  if (taken) return say("not saved: that challenge is already listed.")
+  say(`\nbefore: ${show(old)}\nafter:  ${show(next)}`)
+  if (!(await yes("save?", "y"))) throw new Cancel()
+  save(p, items.map((i) => (i === old ? next : i)))
+}
+
+async function remove(p: SolvedPlatform) {
+  const items = load(p)
+  const doomed = await choose(p, items, "name to remove")
+  if (!doomed) return
+  if (items.length === 1) return say("that would empty the list, so it is kept.")
+  say(`  ${show(doomed)}`)
+  if (!(await yes("remove it?", "n"))) throw new Cancel()
+  save(p, items.filter((i) => i !== doomed))
+}
+
+const list = (p: SolvedPlatform) => {
+  for (const i of load(p)) say(show(i))
+}
+
+const commands = { add, edit, remove, list }
+const [name, platform] = process.argv.slice(2)
+
+await run(async () => {
+  if (!name) return platforms.forEach(publish)
+  const command = commands[name as keyof typeof commands]
+  if (!command || !platforms.includes(platform as SolvedPlatform)) {
+    return say(`usage: bun run activity:solved [add|edit|remove|list <${platforms.join("|")}>]`)
+  }
+  await command(platform as SolvedPlatform)
+})
