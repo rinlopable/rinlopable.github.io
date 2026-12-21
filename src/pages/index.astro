@@ -5,104 +5,1308 @@ import Layout from "@/layouts/Layout.astro"
 
 <Layout>
   <MetaPage slot="head" />
-  <dictionary-entry>
-    <h1>er·u·dite</h1>
-    <etymology-span>
-      <ipa-span>/ˈer(y)əˌdīt/</ipa-span>
-      adj. [L. <i>ēruditus</i>, instructed, pp. of <i>ērudīre</i> to instruct,
-      polish, lit. to free from roughness, f. ē- out + <i>rudis</i> rough,
-      untrained]
-    </etymology-span>
-    <ol>
-      <li>
-        having or showing deep, wide-ranging knowledge acquired through study;
-        learned (<i>an erudite scholar</i>).
-      </li>
-      <li>
-        (of writing, speech, or argument) reflecting such knowledge; scholarly (<i
-          >an erudite footnote</i
-        >).
-      </li>
-    </ol>
-    <hr>
-    <prose-content>
-      <p>
-        astro-erudite is
-        <a href="https://enscribe.dev" target="_blank" rel="noopener noreferrer"
-          >enscribe</a
-        >'s opinionated, unstyled static blogging template built with
-        <a href="https://astro.build" target="_blank" rel="noopener noreferrer"
-          >Astro</a
+
+  <div class="home">
+    <header class="intro">
+      <h1>rinverse<span class="star">✧</span></h1>
+
+      <details class="definition">
+        <summary>rin · verse</summary>
+        <p>rin + universe. or inverse, if you're into math.</p>
+      </details>
+    </header>
+
+    <div class="profile">
+      <div class="bio">
+        <p class="rin-line">
+          hi! i'm
+          <span class="rin-hint">
+            <button
+              type="button"
+              class="rin-word"
+              aria-controls="rin-me"
+              aria-expanded="false"
+            >regina</button>
+
+            <span
+              id="rin-me"
+              class="rin-card"
+              role="group"
+              aria-label="About Regina"
+              hidden
+            >
+              <span class="rin-row">
+                <span class="rin-avatar" aria-hidden="true">
+                  r<sup>−1</sup>
+                  <img
+                    src="https://github.com/rinlopable.png?size=112"
+                    width="48"
+                    height="48"
+                    alt=""
+                    loading="lazy"
+                    referrerpolicy="no-referrer"
+                  />
+                </span>
+
+                <span>
+                  <b>regina</b>
+                  <a
+                    href="https://github.com/rinlopable"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >@rinlopable ↗</a>
+                </span>
+              </span>
+
+              <span class="rin-note">
+                try clicking the cat :P
+              </span>
+            </span>
+          </span>, a cs student at
+          <span class="rin-hint">
+            <button
+              type="button"
+              class="rin-word"
+              aria-controls="rin-ugm"
+              aria-expanded="false"
+            >ugm</button>
+
+            <span
+              id="rin-ugm"
+              class="rin-card"
+              role="group"
+              aria-label="University"
+              hidden
+            >
+              <svg
+                viewBox="0 0 224 60"
+                class="rin-campus"
+                aria-hidden="true"
+                shape-rendering="crispEdges"
+              >
+                <path fill="#302941" d="M0 0h224v60H0z" />
+                <path fill="#514365" d="M0 30h224v30H0z" />
+                <path fill="#78628c" d="M0 41h224v19H0z" />
+
+                <circle fill="#ffdaac" cx="169" cy="30" r="13" />
+
+                <path
+                  stroke="#fff2db"
+                  d="M28 10v6m-3-3h6m46-6v4m-2-2h4m119 5v5m-2-3h4M51 21h2m95-10h2"
+                />
+
+                <path
+                  fill="#342b49"
+                  d="M0 38h9v-7h7v-4h5v6h6v11h12v-4h18v10h111V40h13v-5h9v8h10v-9h6v-6h8v5h10v27H0z"
+                />
+
+                <path
+                  fill="#d1b7dc"
+                  d="M44 42h136v13H44zM84 32h56v23H84z"
+                />
+
+                <path
+                  fill="#322639"
+                  d="M34 43l14-10h128l14 10z"
+                />
+
+                <path
+                  fill="#eaa98e"
+                  d="M72 33l40-13 40 13zM94 24l18-9 18 9z"
+                />
+
+                <path stroke="#edc3c8" d="M112 20V6" />
+                <path fill="#ff9695" d="M112 6h10v2h-10z" />
+                <path fill="#fff3eb" d="M112 8h10v2h-10z" />
+
+                <path fill="#f4d4bd" d="M83 34h58v21H83z" />
+
+                <path
+                  stroke="#584063"
+                  stroke-width="5"
+                  stroke-dasharray="4 5"
+                  d="M48 48h32m65 0h32M88 38h49M88 46h49"
+                />
+
+                <path fill="#392e45" d="M108 44h8v11h-8z" />
+
+                <path
+                  stroke="#a38ebf"
+                  stroke-width="2"
+                  d="M38 55h148m-88 2h28"
+                />
+              </svg>
+
+              <b>universitas gadjah mada</b>
+              <span>computer science · iup '25</span>
+
+              <a
+                href="https://ugm.ac.id/en/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >yogyakarta, indonesia ↗</a>
+            </span>
+          </span>.
+          i play
+          <span class="rin-hint">
+            <button
+              type="button"
+              class="rin-word"
+              aria-controls="rin-ctf"
+              aria-expanded="false"
+            >ctfs</button>
+
+            <span
+              id="rin-ctf"
+              class="rin-card"
+              role="group"
+              aria-label="Capture the flag"
+              hidden
+            >
+              <span class="rin-row">
+                <svg
+                  width="32"
+                  height="32"
+                  viewBox="0 0 16 16"
+                  shape-rendering="crispEdges"
+                  aria-hidden="true"
+                >
+                  <path
+                    fill="currentColor"
+                    d="M3 1h1v13h3v1H1v-1h2z"
+                  />
+
+                  <path
+                    fill="var(--accent)"
+                    d="M4 2h5v1h5v6h-4V8H4z"
+                  />
+
+                  <path
+                    fill="#fff1d8"
+                    d="M5 3h2v2H5zm2 2h2v2H7zm3-1h2v2h-2zm2 2h2v2h-2z"
+                  />
+                </svg>
+
+                <span>
+                  <b>capture the flag</b>
+                  <span class="rin-mono">
+                    crypto · web · forensics
+                  </span>
+                </span>
+              </span>
+
+              <a href="/blog">my writeups →</a>
+            </span>
+          </span>
+          and mostly do
+          <span class="rin-hint">
+            <button
+              type="button"
+              class="rin-word accent"
+              aria-controls="rin-math"
+              aria-expanded="false"
+            >crypto</button>
+
+            <span
+              id="rin-math"
+              class="rin-card"
+              role="group"
+              aria-label="Modular inverse"
+              hidden
+            >
+              <b>why r⁻¹?</b>
+
+              <span>
+                the little logo is a modular inverse.
+              </span>
+
+              <span class="rin-eq" aria-live="polite">
+                3 × 5 ≡ 1 (mod 7)
+              </span>
+
+              <button type="button" class="rin-next">
+                another example ↻
+              </button>
+            </span>
+          </span>.
+        </p>
+
+        <p>
+          figured i'd put my write-ups here instead of
+          letting them rot in my folders :D
+        </p>
+      </div>
+
+      <!-- little resident of rinverse -->
+
+      <button
+        class="cat"
+        id="rin-cat"
+        type="button"
+        aria-label="Pet the cat"
+        title="pspsps..."
+      >
+        <svg
+          viewBox="0 -5 48 52"
+          xmlns="http://www.w3.org/2000/svg"
+          shape-rendering="crispEdges"
+          aria-hidden="true"
         >
-        and native CSS. astro-erudite uses no UI or CSS framework and contains
-        minimal dependencies.
-      </p>
-      <p>
-        To use this template, check out the
-        <a
-          href="https://github.com/jktrn/astro-erudite"
-          target="_blank"
-          rel="noopener noreferrer"
-          >GitHub</a
-        >
-        repository. To learn more about why this template exists, read this blog
-        post: <a href="/blog/introducing-v2">Introducing astro-erudite v2</a>.
-      </p>
-    </prose-content>
-  </dictionary-entry>
+          <!-- Pixel heart -->
+
+          <g transform="translate(0 -7)">
+            <g class="cat-heart">
+              <path
+                fill="#e9a5cd"
+                d="M20 2h3v2h2V2h3v1h2v4h-2v2h-2v2h-4V9h-2V7h-2V3h2z"
+              />
+              <path
+                fill="#fff1fa"
+                d="M20 3h2v2h-2z"
+              />
+            </g>
+          </g>
+
+          <!-- Shadow -->
+
+          <path
+            fill="#9d88c5"
+            opacity=".17"
+            d="M8 42h30v2H8zM12 44h22v1H12z"
+          />
+
+          <!-- Tail -->
+
+          <g class="cat-tail">
+            <path
+              fill="#9e95b0"
+              d="M30 36h6v-2h3v-5h-2v-4h2v-2h4v2h2v9h-2v4h-4v2h-9z"
+            />
+
+            <path
+              fill="#f5f2fc"
+              d="M31 37h6v-2h3v-7h-2v-2h2v-2h2v2h2v7h-2v4h-4v2h-7z"
+            />
+
+            <path
+              fill="#d8d0e9"
+              d="M39 31h5v2h-5z"
+            />
+          </g>
+
+          <!-- Body outline -->
+
+          <path
+            fill="#a39ab7"
+            d="M13 24H31V29H33V33H35V37H36V41H34V43H10V41H8V37H9V33H11V29H13Z"
+          />
+
+          <!-- Body -->
+
+          <path
+            fill="#f4f1fa"
+            d="M14 25H30V30H32V34H34V38H35V40H33V42H11V40H9V38H10V34H12V30H14Z"
+          />
+
+          <!-- Body shading -->
+
+          <path
+            fill="#ddd6ed"
+            d="M29 30H32V34H34V38H35V40H31V37H30V34H29Z"
+          />
+
+          <!-- Paws -->
+
+          <path
+            fill="#c7bddc"
+            d="M16 35h1v6h-1zM27 35h1v6h-1zM21 37h1v5h-1z"
+          />
+
+          <path
+            fill="#fffaff"
+            d="M12 39h4v2h-4zM27 39h5v2h-5z"
+          />
+
+          <!-- Collar -->
+
+          <path
+            fill="#b59adf"
+            d="M13 28h18v3H13z"
+          />
+
+          <path
+            fill="#e5d6ff"
+            d="M14 29h16v1H14z"
+          />
+
+          <!-- Bell -->
+
+          <path
+            fill="#e9c783"
+            d="M20 30h4v4h-4z"
+          />
+
+          <path
+            fill="#fff1bb"
+            d="M21 30h2v2h-2z"
+          />
+
+          <!-- Head -->
+
+          <g transform="translate(0 -4)">
+            <g class="cat-head">
+
+              <path
+                fill="#a39ab7"
+                d="
+                  M8 7h3v2h3v2h3v2h10v-2h3v-2h3v-2h3
+                  v15h2v6h-2v3h-4v2H12v-2H8v-3H6v-6h2z
+                "
+              />
+
+              <path
+                fill="#f8f6fd"
+                d="
+                  M9 9h2v2h3v2h3v1h10v-1h3v-2h3v-2h2
+                  v14h2v4h-2v3h-4v2H13v-2H9v-3H7v-4h2z
+                "
+              />
+
+              <!-- Inner ears -->
+
+              <path
+                fill="#efc3d8"
+                d="M10 12h2v2h2v3h-4zM32 12h2v5h-4v-3h2z"
+              />
+
+              <!-- Fur shading -->
+
+              <path
+                fill="#e1dcef"
+                d="M8 26h2v3h4v2h16v-1h4v-3h2v2h-1v2h-4v1H13v-2H9z"
+              />
+
+              <g transform="translate(0 -1)">
+
+                <!-- Blush -->
+
+                <path
+                  fill="#efbfd5"
+                  d="M10 26h4v2h-4zM30 26h4v2h-4z"
+                />
+
+                <!-- Eyes -->
+
+                <g class="cat-eyes">
+                  <g id="cat-pupils">
+                    <path
+                      fill="#40394e"
+                      d="M14 22h3v4h-3zM27 22h3v4h-3z"
+                    />
+
+                    <path
+                      fill="#ffffff"
+                      d="M14 22h1v1h-1zM27 22h1v1h-1z"
+                    />
+                  </g>
+                </g>
+
+                <!-- Happy eyes -->
+
+                <g class="cat-happy-eyes">
+                  <path
+                    fill="#40394e"
+                    d="
+                      M13 24h1v-1h3v1h1v1h-1v-1h-3v1h-1z
+                      M26 24h1v-1h3v1h1v1h-1v-1h-3v1h-1z
+                    "
+                  />
+                </g>
+
+                <!-- Nose -->
+
+                <path
+                  fill="#d48faa"
+                  d="M21 25h2v1h-2z"
+                />
+
+                <!-- Mouth -->
+
+                <path
+                  fill="#79677e"
+                  d="M21 26h2v1h-2zM19 27h2v1h-2zM23 27h2v1h-2z"
+                />
+
+                <!-- Whiskers -->
+
+                <path
+                  fill="#b7abc9"
+                  d="
+                    M3 24h6v1H3zM2 27h6v1H2z
+                    M35 24h6v1h-6zM36 27h6v1h-6z
+                  "
+                />
+              </g>
+
+              <!-- Lavender bow -->
+
+              <g class="cat-bow" transform="translate(0 -3)">
+                <path
+                  fill="#9779c7"
+                  d="
+                    M27 13h3v1h2v1h2v-1h2v-1h3v2h1v5h-2v1h-3v-1h-4v1h-3v-1h-2v-5h1z
+                  "
+                />
+
+                <path
+                  fill="#cdb5f3"
+                  d="
+                    M28 14h2v1h2v4h-2v1h-2z
+                    M36 14h2v1h1v4h-2v1h-2v-5h1z
+                  "
+                />
+
+                <path
+                  fill="#e6d7ff"
+                  d="M28 15h2v1h-2zM36 15h2v1h-2z"
+                />
+
+                <path
+                  fill="#b492e8"
+                  d="M32 16h3v3h-3z"
+                />
+              </g>
+            </g>
+          </g>
+        </svg>
+      </button>
+    </div>
+
+    <nav class="quick-links">
+      <a href="/blog">writeups</a>
+      <span>·</span>
+      <a href="/projects">projects</a>
+      <span>·</span>
+      <a
+        href="https://github.com/rinlopable"
+        target="_blank"
+        rel="noopener noreferrer"
+      >github ↗</a>
+    </nav>
+
+    <hr />
+
+    <section>
+      <div class="section-heading">
+        <h2>recent writeups</h2>
+        <a href="/blog">view all →</a>
+      </div>
+
+      <p class="empty">coming soon :)</p>
+    </section>
+  </div>
 </Layout>
 
-<style>
-  dictionary-entry {
-    display: block;
+<style is:inline>
+  /* GENERAL */
+
+  .home {
+    --accent: light-dark(#7956a5, #c4a8ec);
+
     font-size: var(--step-0);
     color: var(--muted-foreground);
+    line-height: 1.75;
+  }
 
-    @media (width >= 64rem) {
-      margin-block-start: -0.2em;
+  .home .intro {
+    margin-bottom: 2rem;
+  }
+
+  .home h1 {
+    font-size: 2rem;
+    font-weight: 600;
+    letter-spacing: -0.055em;
+    color: var(--foreground);
+    line-height: 1.3;
+  }
+
+  .home .star {
+    display: inline-block;
+    color: var(--accent);
+    font-size: 0.72em;
+    margin-left: 0.22rem;
+    transition: transform 0.5s ease;
+  }
+
+  .home .intro:hover .star {
+    transform: rotate(90deg);
+  }
+
+  /* DEFINITION */
+
+  .home .definition {
+    margin-top: 0.35rem;
+    font-size: 0.9em;
+  }
+
+  .home .definition summary {
+    width: fit-content;
+    cursor: pointer;
+    list-style: none;
+    font-family: monospace;
+    letter-spacing: 0.04em;
+    transition: color 0.2s;
+  }
+
+  .home .definition summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .home .definition summary::after {
+    content: " +";
+    opacity: 0.55;
+  }
+
+  .home .definition[open] summary::after {
+    content: " −";
+  }
+
+  .home .definition summary:hover {
+    color: var(--accent);
+  }
+
+  .home .definition p {
+    margin-top: 0.6rem;
+    font-size: 0.95em;
+    font-style: italic;
+  }
+
+  /* PROFILE */
+
+  .home .profile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 132px;
+    gap: 2rem;
+    align-items: center;
+  }
+
+  .home .bio p {
+    margin-bottom: 1rem;
+  }
+
+  .home .bio p:last-child {
+    margin-bottom: 0;
+  }
+
+  .home strong {
+    color: var(--foreground);
+    font-weight: 550;
+  }
+
+  .home .accent {
+    color: var(--accent);
+  }
+
+  /* INTERACTIVE WORDS */
+
+  .home .rin-line .rin-word,
+  .home .rin-line .rin-next {
+    appearance: none;
+    padding: 0;
+    margin: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    vertical-align: baseline;
+    color: var(--foreground);
+    cursor: pointer;
+
+    text-decoration: underline dotted
+      color-mix(in srgb, currentColor 55%, transparent);
+
+    text-underline-offset: 4px;
+    transition: color 0.2s ease;
+  }
+
+  .home .rin-word[aria-controls="rin-me"] {
+    font-weight: 600;
+  }
+
+  .home .rin-line .rin-word:is(
+    .accent,
+    :hover,
+    [aria-expanded="true"]
+  ),
+  .home .rin-line .rin-next {
+    color: var(--accent);
+  }
+
+  .home .rin-hint :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 3px;
+  }
+
+  /* HOVER CARDS */
+
+  .home .rin-card[hidden] {
+    display: none !important;
+  }
+
+  .home .rin-card {
+    display: grid;
+    gap: 7px;
+    position: fixed;
+    z-index: 120;
+
+    box-sizing: border-box;
+    width: min(268px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+
+    background: light-dark(#fffdfb, #1d1b21);
+    color: var(--muted-foreground);
+
+    border: 1px solid light-dark(#e1d9e7, #413949);
+    border-radius: 13px;
+
+    box-shadow:
+      0 10px 32px #0002,
+      0 3px 7px #0001;
+
+    font-size: 14px;
+    text-align: left;
+    line-height: 1.48;
+
+    padding: 15px;
+
+    animation: rin-in 0.13s ease-out;
+  }
+
+  .home .rin-card b {
+    display: block;
+    color: var(--foreground);
+    font-weight: 600;
+    font-size: 15px;
+  }
+
+  .home .rin-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .home .rin-avatar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+
+    border-radius: 50%;
+    background: #433557;
+    color: #f5eaff;
+
+    font: italic 24px Georgia, serif;
+    overflow: hidden;
+  }
+
+  .home .rin-avatar sup {
+    font: 12px monospace;
+    align-self: flex-start;
+    padding-top: 8px;
+  }
+
+  .home .rin-avatar img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .home .rin-note {
+    border-top: 1px solid var(--border);
+    margin-top: 4px;
+    padding-top: 9px;
+  }
+
+  .home .rin-campus {
+    width: 100%;
+    height: auto;
+    border-radius: 6px;
+    margin-bottom: 4px;
+  }
+
+  .home .rin-card a,
+  .home .rin-line .rin-next {
+    color: var(--accent);
+    text-decoration: none;
+    justify-self: start;
+  }
+
+  .home .rin-card a:hover,
+  .home .rin-line .rin-next:hover {
+    text-decoration: underline;
+  }
+
+  .home .rin-mono {
+    font: 12px/1.6 monospace;
+  }
+
+  .home .rin-eq {
+    background: #ad90d622;
+    padding: 12px 4px;
+    color: var(--foreground);
+    border-radius: 7px;
+    text-align: center;
+    font: 15px/1.4 monospace;
+  }
+
+  @keyframes rin-in {
+    from {
+      opacity: 0;
+      transform: translateY(3px);
     }
 
-    ipa-span {
-      opacity: 0.6;
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* PIXEL CAT */
+
+  .home .cat {
+    display: block;
+    position: relative;
+
+    width: 132px;
+    height: 143px;
+
+    margin: 0;
+    padding: 0;
+
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+
+    cursor: pointer;
+    user-select: none;
+    touch-action: manipulation;
+
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .home .cat:focus-visible {
+    outline: 1px dashed var(--accent);
+    outline-offset: 4px;
+  }
+
+  .home .cat svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    image-rendering: pixelated;
+  }
+
+  .home .cat-tail {
+    transform-box: fill-box;
+    transform-origin: 10% 90%;
+    animation: rin-tail 3.5s ease-in-out infinite;
+  }
+
+  .home .cat-head {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    transition: transform 0.25s ease;
+  }
+
+  .home .cat:hover .cat-head {
+    transform: translateY(-1px);
+  }
+
+  .home .cat-eyes {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: rin-blink 5s infinite;
+  }
+
+  .home .cat-happy-eyes {
+    opacity: 0;
+  }
+
+  .home .cat-heart {
+    opacity: 0;
+    transform-origin: center;
+    transform-box: fill-box;
+  }
+
+  .home .cat.petted .cat-eyes {
+    opacity: 0;
+  }
+
+  .home .cat.petted .cat-happy-eyes {
+    opacity: 1;
+  }
+
+  .home .cat.petted .cat-heart {
+    animation: rin-heart 1.2s ease-out forwards;
+  }
+
+  .home .cat.petted .cat-head {
+    animation: rin-pet 0.45s ease;
+  }
+
+  .home .cat.petted .cat-tail {
+    animation-duration: 0.65s;
+  }
+
+  @keyframes rin-tail {
+    0%, 100% {
+      transform: rotate(-5deg);
     }
 
-    h1 {
-      font-size: var(--step-2);
-      line-height: calc(var(--leading-offset) + 1em);
-      font-weight: var(--font-weight-medium);
-      color: var(--foreground);
-      margin-block-end: var(--space-2xs);
+    50% {
+      transform: rotate(10deg);
+    }
+  }
+
+  @keyframes rin-blink {
+    0%, 44%, 48%, 90%, 94%, 100% {
+      transform: scaleY(1);
     }
 
-    ol {
-      margin-block-start: var(--space-xs);
-      list-style: none;
+    46%, 92% {
+      transform: scaleY(0.08);
+    }
+  }
 
-      li {
-        padding-inline-start: 1em;
-        text-indent: -1em;
-
-        &::before {
-          content: counter(list-item);
-          display: inline-block;
-          inline-size: 1em;
-          text-indent: 0;
-          font-weight: var(--font-weight-medium);
-        }
-
-        + li {
-          margin-block-start: var(--space-3xs);
-        }
-      }
+  @keyframes rin-pet {
+    0%, 100% {
+      transform: translateY(0);
     }
 
-    hr {
-      margin-block: var(--space-m);
-      border-block-start: 2px solid var(--border);
+    40% {
+      transform: translateY(1.5px);
     }
 
-    prose-content {
-      margin-block-start: var(--space-xs);
+    70% {
+      transform: translateY(-1px);
+    }
+  }
+
+  @keyframes rin-heart {
+    0% {
+      opacity: 0;
+      transform: translateY(3px) scale(0.5);
+    }
+
+    25% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    70% {
+      opacity: 1;
+      transform: translateY(-3px) scale(1);
+    }
+
+    100% {
+      opacity: 0;
+      transform: translateY(-7px) scale(0.8);
+    }
+  }
+
+  /* LINKS */
+
+  .home a {
+    color: var(--foreground);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-color: var(--muted-foreground);
+    transition: color 0.2s;
+  }
+
+  .home a:hover {
+    color: var(--accent);
+    text-decoration-color: var(--accent);
+  }
+
+  .home .quick-links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.8rem;
+    margin-top: 1.6rem;
+    font-size: 0.92em;
+  }
+
+  /* RECENT WRITEUPS */
+
+  .home hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 2.5rem 0;
+  }
+
+  .home section {
+    margin-bottom: 2.5rem;
+  }
+
+  .home h2 {
+    font-size: 1.05rem;
+    font-weight: 550;
+    letter-spacing: -0.025em;
+    color: var(--foreground);
+  }
+
+  .home .section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .home .section-heading a {
+    font-size: 0.82em;
+    text-decoration: none;
+    color: var(--muted-foreground);
+  }
+
+  .home .section-heading a:hover {
+    color: var(--accent);
+  }
+
+  .home .empty {
+    margin-top: 0.8rem;
+    font-size: 0.9em;
+    font-style: italic;
+    opacity: 0.75;
+  }
+
+  /* MOBILE */
+
+  @media (max-width: 600px) {
+    .home .profile {
+      grid-template-columns: minmax(0, 1fr) 92px;
+      gap: 0.8rem;
+    }
+
+    .home .cat {
+      width: 92px;
+      height: 99.667px;
+    }
+  }
+
+  @media (max-width: 390px) {
+    .home .profile {
+      grid-template-columns: 1fr;
+      gap: 1rem;
+    }
+
+    .home .cat {
+      grid-row: 1;
+      width: 96px;
+      height: 104px;
+      justify-self: start;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .home *,
+    .home *::before,
+    .home *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+
+    .home .cat.petted .cat-heart {
+      opacity: 1;
     }
   }
 </style>
+
+<script>
+  const cat = document.getElementById("rin-cat")
+  const pupils = document.getElementById("cat-pupils")
+
+  if (cat && pupils) {
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    )
+
+    let petTimer: number | undefined
+
+    // Follow the cursor
+
+    document.addEventListener("pointermove", (event) => {
+      if (reducedMotion.matches) return
+      if (event.pointerType === "touch") return
+
+      const rect = cat.getBoundingClientRect()
+
+      const centerX = rect.left + rect.width * 22 / 48
+      const centerY = rect.top + rect.height * 24 / 52
+
+      const dx = event.clientX - centerX
+      const dy = event.clientY - centerY
+
+      const distance = Math.hypot(dx, dy)
+
+      if (distance < 1) {
+        pupils.removeAttribute("transform")
+        return
+      }
+
+      const strength = Math.min(distance / 140, 1)
+
+      const moveX = (dx / distance) * 1.35 * strength
+      const moveY = (dy / distance) * 0.9 * strength
+
+      pupils.setAttribute(
+        "transform",
+        `translate(${moveX}, ${moveY})`
+      )
+    })
+
+    document.documentElement.addEventListener(
+      "pointerleave",
+      () => {
+        pupils.setAttribute("transform", "translate(0, 0)")
+      }
+    )
+
+    // Pet the cat
+
+    cat.addEventListener("click", () => {
+      window.clearTimeout(petTimer)
+
+      cat.classList.remove("petted")
+
+      void cat.offsetWidth
+
+      cat.classList.add("petted")
+
+      petTimer = window.setTimeout(() => {
+        cat.classList.remove("petted")
+      }, 1200)
+    })
+  }
+</script>
+
+<script is:inline>
+  (() => {
+    const line = document.querySelector(".home .rin-line")
+
+    if (!line || line.dataset.bound) return
+
+    line.dataset.bound = "yes"
+
+    const image = line.querySelector("img")
+
+    image.addEventListener("error", () => image.remove())
+
+    if (image.complete && !image.naturalWidth) {
+      image.remove()
+    }
+
+    let active
+    let pinned = false
+    let timer
+
+    const abort = new AbortController()
+    const options = { signal: abort.signal }
+
+    const cancel = () => clearTimeout(timer)
+
+    function close() {
+      cancel()
+
+      if (!active) return
+
+      active.btn.setAttribute("aria-expanded", "false")
+      active.card.hidden = true
+
+      active = null
+      pinned = false
+    }
+
+    function position() {
+      if (!active) return
+
+      const { btn, card } = active
+      const box = btn.getBoundingClientRect()
+
+      const w = document.documentElement.clientWidth
+      const h = document.documentElement.clientHeight
+
+      if (box.bottom < 0 || box.top > h) {
+        close()
+        return
+      }
+
+      const left = Math.max(
+        12,
+        Math.min(
+          w - card.offsetWidth - 12,
+          box.left + (box.width - card.offsetWidth) / 2
+        )
+      )
+
+      const above = box.top - card.offsetHeight - 10
+
+      const top = above >= 12
+        ? above
+        : box.bottom + 10
+
+      card.style.top =
+        Math.round(
+          Math.max(12, Math.min(top, h - card.offsetHeight - 12))
+        ) + "px"
+
+      card.style.left = Math.round(left) + "px"
+    }
+
+    function open(item) {
+      cancel()
+
+      if (active === item) return
+
+      close()
+
+      active = item
+      item.btn.setAttribute("aria-expanded", "true")
+      item.card.hidden = false
+
+      position()
+    }
+
+    line.querySelectorAll(".rin-hint").forEach((wrap) => {
+      const btn = wrap.querySelector(".rin-word")
+      const card = wrap.querySelector(".rin-card")
+
+      const item = { wrap, btn, card }
+
+      for (const element of [btn, card]) {
+        element.addEventListener("pointerenter", (event) => {
+          if (event.pointerType !== "mouse" || pinned) return
+
+          if (element === btn) open(item)
+
+          cancel()
+        })
+
+        element.addEventListener("pointerleave", (event) => {
+          if (
+            event.pointerType !== "mouse" ||
+            pinned ||
+            active !== item
+          ) return
+
+          cancel()
+
+          timer = setTimeout(() => {
+            if (
+              active === item &&
+              !pinned &&
+              !card.contains(document.activeElement)
+            ) {
+              close()
+            }
+          }, 240)
+        })
+      }
+
+      btn.addEventListener("click", () => {
+        if (active === item && pinned) {
+          close()
+          return
+        }
+
+        open(item)
+        pinned = true
+      })
+    })
+
+    function outside(event) {
+      if (active && !active.wrap.contains(event.target)) {
+        close()
+      }
+    }
+
+    document.addEventListener(
+      "pointerdown",
+      outside,
+      options
+    )
+
+    document.addEventListener(
+      "focusin",
+      outside,
+      options
+    )
+
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key !== "Escape" || !active) return
+
+        const { btn, card } = active
+
+        if (card.contains(document.activeElement)) {
+          btn.focus({ preventScroll: true })
+        }
+
+        close()
+      },
+      options
+    )
+
+    window.addEventListener(
+      "resize",
+      position,
+      options
+    )
+
+    window.addEventListener(
+      "scroll",
+      position,
+      { passive: true, ...options }
+    )
+
+    // Interactive math card
+
+    const examples = [
+      "3 × 5 ≡ 1 (mod 7)",
+      "2 × 6 ≡ 1 (mod 11)",
+      "5 × 8 ≡ 1 (mod 13)",
+      "4 × 13 ≡ 1 (mod 17)"
+    ]
+
+    let n = 0
+
+    line.querySelector(".rin-next").addEventListener(
+      "click",
+      () => {
+        n = (n + 1) % examples.length
+
+        line.querySelector(".rin-eq").textContent =
+          examples[n]
+      }
+    )
+
+    document.addEventListener(
+      "astro:before-swap",
+      () => {
+        close()
+        abort.abort()
+      },
+      { once: true }
+    )
+  })()
+</script>

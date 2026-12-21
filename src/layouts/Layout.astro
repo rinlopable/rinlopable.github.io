@@ -18,119 +18,415 @@ import "@/styles/shape.css"
 import Footer from "@/components/Footer.astro"
 import MetaHead from "@/components/MetaHead.astro"
 import Sidebar from "@/components/Sidebar.astro"
-import { SITE } from "@/consts"
+import { SITE, NAVIGATION } from "@/consts"
 
-type Props = { crumbs?: { label: string; href: string }[] }
+type Props = {
+  crumbs?: { label: string; href: string }[]
+}
 
 const { crumbs } = Astro.props
+
+const isHome = Astro.url.pathname === "/"
+const year = new Date().getFullYear()
 ---
 
 <html lang={SITE.locale} dir={SITE.dir}>
   <MetaHead>
     <slot name="head" />
   </MetaHead>
+
   <body>
-    <page-grid>
-      <page-header>
-        <page-nav>
-          <Sidebar crumbs={crumbs}
-            ><slot name="actions" slot="actions" /></Sidebar
-          >
-        </page-nav>
-        {Astro.slots.has("toc") && (
-            <page-toc><slot name="toc" /></page-toc>
-          )}
-      </page-header>
-      <page-content>
-        <main><slot /></main>
-        <page-footer><Footer /></page-footer>
-      </page-content>
-    </page-grid>
+    {
+      isHome ? (
+        <div class="rinverse-shell">
+          <header class="rinverse-header">
+            <a
+              href="/"
+              class="rinverse-logo"
+              aria-label="rinverse home"
+            >
+              r<sup>−1</sup>
+            </a>
+
+            <nav class="rinverse-nav" aria-label="Main navigation">
+              {
+                NAVIGATION.map(({ href, label }) => (
+                  <a href={href}>{label}</a>
+                ))
+              }
+            </nav>
+          </header>
+
+          <main class="rinverse-main">
+            <slot />
+          </main>
+
+          <footer class="rinverse-footer">
+            <div class="footer-credit">
+              © {year} rinverse
+            </div>
+
+            <div class="footer-links">
+              <a
+                href="https://github.com/rinlopable"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                github ↗
+              </a>
+
+              <span>·</span>
+
+              <a href="/rss.xml">
+                rss
+              </a>
+            </div>
+          </footer>
+        </div>
+      ) : (
+        <page-grid>
+          <page-header>
+            <page-nav>
+              <Sidebar crumbs={crumbs}>
+                <slot name="actions" slot="actions" />
+              </Sidebar>
+            </page-nav>
+
+            {Astro.slots.has("toc") && (
+              <page-toc>
+                <slot name="toc" />
+              </page-toc>
+            )}
+          </page-header>
+
+          <page-content>
+            <main>
+              <slot />
+            </main>
+
+            <page-footer>
+              <Footer />
+            </page-footer>
+          </page-content>
+        </page-grid>
+      )
+    }
   </body>
 </html>
 
-<style>
+<style is:inline>
+  /* ==========================================
+     RINVERSE — HOMEPAGE
+  ========================================== */
+
+  .rinverse-shell {
+    --rin-accent: light-dark(#7956a5, #c4a8ec);
+
+    display: flex;
+    flex-direction: column;
+
+    width: 100%;
+    max-width: 780px;
+    min-height: 100svh;
+
+    margin-inline: auto;
+    padding-inline: 2rem;
+
+    box-sizing: border-box;
+  }
+
+  /* Header */
+
+  .rinverse-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    padding-top: 3rem;
+    padding-bottom: 3.8rem;
+  }
+
+  /* Logo */
+
+  .rinverse-logo {
+    display: inline-flex;
+    align-items: flex-start;
+
+    font-family: Georgia, serif;
+    font-size: 1.9rem;
+    font-weight: 500;
+    font-style: italic;
+    line-height: 1;
+
+    color: var(--foreground);
+    text-decoration: none;
+
+    transition: color 0.25s ease;
+  }
+
+  .rinverse-logo sup {
+    font-family: monospace;
+    font-size: 0.76rem;
+    font-weight: 400;
+    font-style: normal;
+
+    margin-left: 0.12rem;
+    margin-top: 0.08rem;
+
+    color: var(--rin-accent);
+  }
+
+  .rinverse-logo:hover {
+    color: var(--rin-accent);
+  }
+
+  /* Navigation */
+
+  .rinverse-nav {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+
+    gap: 1.65rem;
+  }
+
+  .rinverse-nav a {
+    position: relative;
+
+    font-size: 0.92rem;
+    font-weight: 400;
+
+    color: var(--muted-foreground);
+    text-decoration: none;
+
+    transition: color 0.2s ease;
+  }
+
+  .rinverse-nav a:hover,
+  .rinverse-nav a:focus-visible {
+    color: var(--rin-accent);
+  }
+
+  .rinverse-nav a::after {
+    content: "";
+
+    position: absolute;
+    bottom: -4px;
+    left: 0;
+
+    width: 100%;
+    height: 1px;
+
+    background: var(--rin-accent);
+
+    transform: scaleX(0);
+    transform-origin: left;
+
+    transition: transform 0.25s ease;
+  }
+
+  .rinverse-nav a:hover::after,
+  .rinverse-nav a:focus-visible::after {
+    transform: scaleX(1);
+  }
+
+  /* Main content */
+
+  .rinverse-main {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+  }
+
+  /* Footer */
+
+  .rinverse-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+
+    gap: 1rem;
+
+    margin-top: 5rem;
+    padding-top: 1.5rem;
+    padding-bottom: 2.5rem;
+
+    border-top: 1px solid var(--border);
+
+    color: var(--muted-foreground);
+    font-size: 0.82rem;
+  }
+
+  .rinverse-footer .footer-links {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+  }
+
+  .rinverse-footer a {
+    color: var(--muted-foreground);
+    text-decoration: none;
+
+    transition: color 0.2s ease;
+  }
+
+  .rinverse-footer a:hover {
+    color: var(--rin-accent);
+  }
+
+  /* Mobile layout */
+
+  @media (max-width: 640px) {
+    .rinverse-shell {
+      padding-inline: 1.4rem;
+    }
+
+    .rinverse-header {
+      padding-top: 2rem;
+      padding-bottom: 2.8rem;
+    }
+
+    .rinverse-nav {
+      gap: 1rem;
+    }
+
+    .rinverse-nav a {
+      font-size: 0.85rem;
+    }
+
+    .rinverse-logo {
+      font-size: 1.65rem;
+    }
+
+    .rinverse-footer {
+      margin-top: 3rem;
+      padding-bottom: 2rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rinverse-shell *,
+    .rinverse-shell *::after {
+      transition: none;
+    }
+  }
+
+  /* ==========================================
+     ORIGINAL ARTICLE LAYOUT
+  ========================================== */
+
   page-grid {
     position: relative;
     isolation: isolate;
     display: grid;
-    grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr));
+
+    grid-template-columns:
+      repeat(var(--grid-columns), minmax(0, 1fr));
+
     gap: var(--grid-gutter);
     max-width: var(--grid-max-width);
     min-height: 100svh;
+
     margin-inline: auto;
     padding-inline: var(--grid-gutter);
     padding-block-start: var(--page-offset-top);
-
-    @media (width < 64rem) {
-      grid-template-columns: 1fr;
-      grid-template-rows: auto 1fr;
-      padding-block-start: 0;
-    }
   }
 
   page-header {
     display: contents;
-
-    @media (width < 64rem) {
-      display: block;
-      grid-column: 1 / -1;
-      position: sticky;
-      top: 0;
-      z-index: 10;
-      min-width: 0;
-      margin-inline: calc(-1 * var(--grid-gutter));
-    }
   }
 
   page-nav {
     display: block;
     min-width: 0;
+
     grid-column: 1 / 3;
     grid-row: 1;
-
-    @media screen and (width >= 64rem) {
-      position: fixed;
-      inset-block: var(--page-offset-top) var(--page-offset-bottom);
-      inset-inline-start: var(--grid-edge);
-      width: calc(2 * var(--grid-column-width) + var(--grid-gutter));
-    }
   }
 
   page-toc {
     display: block;
     min-width: 0;
+
     grid-column: 10 / 13;
     grid-row: 1;
-
-    @media screen and (width >= 64rem) {
-      position: fixed;
-      inset-block: var(--page-offset-top) var(--page-offset-bottom);
-      inset-inline-end: var(--grid-edge);
-      width: calc(3 * var(--grid-column-width) + 2 * var(--grid-gutter));
-    }
   }
 
   page-content {
     display: flex;
     flex-direction: column;
+
     grid-column: 3 / 10;
     grid-row: 1;
+
     min-width: 0;
     margin-block-start: -0.1em;
+  }
 
-    main {
-      flex: 1;
+  page-content main {
+    flex: 1;
+  }
+
+  page-footer {
+    display: block;
+    margin-block-start: var(--space-xl);
+  }
+
+  @media screen and (min-width: 64rem) {
+    page-nav {
+      position: fixed;
+      inset-block:
+        var(--page-offset-top)
+        var(--page-offset-bottom);
+
+      inset-inline-start: var(--grid-edge);
+
+      width: calc(
+        2 * var(--grid-column-width)
+        + var(--grid-gutter)
+      );
     }
 
-    page-footer {
+    page-toc {
+      position: fixed;
+      inset-block:
+        var(--page-offset-top)
+        var(--page-offset-bottom);
+
+      inset-inline-end: var(--grid-edge);
+
+      width: calc(
+        3 * var(--grid-column-width)
+        + 2 * var(--grid-gutter)
+      );
+    }
+  }
+
+  @media (width < 64rem) {
+    page-grid {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto 1fr;
+      padding-block-start: 0;
+    }
+
+    page-header {
       display: block;
-      margin-block-start: var(--space-xl);
+      grid-column: 1 / -1;
+
+      position: sticky;
+      top: 0;
+      z-index: 10;
+
+      min-width: 0;
+      margin-inline: calc(-1 * var(--grid-gutter));
     }
 
-    @media (width < 64rem) {
+    page-content {
       grid-column: 1 / -1;
       grid-row: auto;
+
       inline-size: 100%;
       max-inline-size: var(--measure);
       margin-inline: auto;

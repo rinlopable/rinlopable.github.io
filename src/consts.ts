@@ -1,12 +1,10 @@
 import type { SvgComponent } from "astro/types"
-import Email from "@/assets/icons/email.svg"
 import GitHub from "@/assets/icons/github.svg"
 import RSS from "@/assets/icons/rss.svg"
-import Twitter from "@/assets/icons/twitter.svg"
 
 export const SITE = {
-  title: "astro-erudite",
-  description: "An opinionated, unstyled blogging template built with Astro.",
+  title: "rinverse",
+  description: "a lil bit of everything? mostly ctf write-ups, cryptography, and things i find interesting :)",
   locale: "en-US",
   dir: "ltr",
   defaultPageImage: "/static/opengraph-image.png",
@@ -14,14 +12,12 @@ export const SITE = {
 } as const
 
 export const NAVIGATION = [
-  { href: "/blog", label: "Blog" },
-  { href: "/projects", label: "Projects" },
-  { href: "/authors", label: "Authors" },
+  { href: "/blog", label: "writeups" },
+  { href: "/projects", label: "projects" },
+  { href: "/tags", label: "tags" },
 ]
 
 export const SOCIALS: { href: string; label: string; icon: SvgComponent }[] = [
-  { href: "https://github.com/jktrn", label: "GitHub", icon: GitHub },
-  { href: "https://twitter.com/enscrbe", label: "Twitter", icon: Twitter },
-  { href: "mailto:jason@enscribe.dev", label: "Email", icon: Email },
+  { href: "https://github.com/rinlopable", label: "GitHub", icon: GitHub },
   { href: "/rss.xml", label: "RSS", icon: RSS },
 ]
