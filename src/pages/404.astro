@@ -2,9 +2,10 @@
 import LostCat from "@/components/LostCat.astro"
 import MetaPage from "@/components/MetaPage.astro"
 import Layout from "@/layouts/Layout.astro"
+import content from "@/lib/site-content"
 ---
 
 <Layout>
-  <MetaPage slot="head" title="404" description="wrong path. no flag here, just a lost cat :P" noindex />
+  <MetaPage slot="head" title="404" description={content.pages.missing.description} noindex />
   <LostCat />
 </Layout>

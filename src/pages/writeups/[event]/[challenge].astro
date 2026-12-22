@@ -6,7 +6,7 @@ import PostActions from "@/components/PostActions.astro"
 import ProseExtras from "@/components/ProseExtras.astro"
 import ScrollToTop from "@/components/ScrollToTop.astro"
 import TableOfContents from "@/components/TableOfContents.astro"
-import { NAVIGATION } from "@/consts"
+import { SECTION_LINKS } from "@/consts"
 import Layout from "@/layouts/Layout.astro"
 import { CATEGORIES } from "@/lib/categories"
 import { byHappened, getWriteups, inEventOrder, type Writeup } from "@/lib/content"
@@ -78,7 +78,7 @@ const extra = [
   <article>
     <Breadcrumbs
       trail={[
-        NAVIGATION[0],
+        SECTION_LINKS.find((l) => l.href === "/writeups") ?? { href: "/writeups", label: "writeups" },
         { label: group.name, href: `/writeups/${group.slug}` },
         { label: item.title, href: item.href },
       ]}

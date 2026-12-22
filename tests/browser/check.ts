@@ -8,7 +8,7 @@
   CI do not run this. If a step fails, a picture of it is saved next to the project.
 */
 import sharp from "sharp"
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, relative } from "node:path"
 import { startStudio } from "../../studio/server/app"
@@ -105,6 +105,16 @@ const entry = (id: number, name: string, start: string, end: string, onsite = "F
 const feed = `<rss version="2.0"><channel>${entry(11, "Paper Lock CTF", "20261226T030000", "20261227T130000")}${entry(12, "Winter Byte Jam", "20261229T000000", "20261230T000000")}${entry(13, "Cold Start Finals", "20270109T020000", "20270111T020000", "True")}</channel></rss>`
 const fifth = startStudio({ root: ahead, backupDir: join(base, "backups-ahead"), port: 0, now: () => TODAY, net: { get: async () => new Response(feed), bases: { ctftime: "https://feed.example" } } })
 put("new.ics", ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:fig@elsewhere.example", "SUMMARY:Fig Leaf CTF", "DTSTART:20270116T010000Z", "DTEND:20270117T010000Z", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n"))
+// the site page builds real previews, so it gets a copy of what is already public.
+// it sits outside the folder cleared at the end, so clearing never meets the link to node_modules
+const sitep = mkdtempSync(join(tmpdir(), "studio-site-kept-"))
+for (const name of ["src", "public", "data", "astro.config.ts", "package.json", "tsconfig.json"]) {
+  cpSync(join(REPO, name), join(sitep, name), { recursive: true, filter: (from) => !relative(REPO, from).replaceAll("\\", "/").startsWith("data/activity/private") })
+}
+writeFileSync(join(sitep, ".gitignore"), "/drafts/\n/.studio/\ndata/activity/private/\n")
+symlinkSync(join(REPO, "node_modules"), join(sitep, "node_modules"), "junction")
+const eighth = startStudio({ root: sitep, backupDir: join(base, "backups-site"), port: 0, now: () => NOW, build: async () => ({ ok: true, log: "" }) })
+put("cover.png", await terminal(["$ a made up cover", "nothing real in here"]))
 const browser = await openBrowser(join(base, "profile"))
 const DRAFT = `${url}#/edit/demo-ctf-2026/paper-boat`
 const FILE = "drafts/demo-ctf-2026/paper-boat/index.md"
@@ -1480,7 +1490,8 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await whole("st-overview")
 
     await tab.hover(`.radar .vertex[data-axis="crypto"] .hit`)
-    await tab.until(`$(".tip.open")?.textContent.includes("Cryptography")`)
+    await tab.until(`$(".radar-figure .readout").textContent.includes("Cryptography") && $(".radar-figure .readout").textContent.includes("of the five on the radar") && /of all \\d+ solves/.test($(".radar-figure .readout").textContent)`)
+    ok(await tab.run(`(() => { const r = $(".radar-figure .readout").getBoundingClientRect(); return $$(".radar text").every((t) => t.getBoundingClientRect().bottom <= r.top) })()`), "the details cover a label")
     await calm(); await shot(tab, "st-radar-tooltip")
     await tab.run(`void $('.radar .vertex[data-axis="pwn"]').dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`)
     await tab.until(`$(".stats .drill")?.textContent.includes("Binary Exploitation") && $(".stats .drill .solves")`)
@@ -1563,6 +1574,110 @@ const openDesk = () => signIn(fourth.link)
 const openShelf = () => signIn(third.link)
 /** another sign-in, to the studio of the made-up year */
 const openYear = () => signIn(other.link)
+steps.push(["site: draft, order, links, projects, numbers, sharing, a real preview, review and apply", async () => {
+  const tab = await signIn(eighth.link)
+  const at = (route: string, ready: string) => open(tab, route, ready)
+  const fill = (selector: string, value: string) => tab.run(`void ((f) => { f.value = ${JSON.stringify(value)}; f.dispatchEvent(new Event("input", { bubbles: true })) })($(${JSON.stringify(selector)}))`)
+  const field = (path: string) => `[data-path="${path}"] :is(input, textarea)`
+  const draft = (words: string) => tab.until(`$(".draft-bar .state-text")?.textContent.includes(${JSON.stringify(words)})`)
+  const before = readFileSync(join(sitep, "data/site-content.json"), "utf8")
+
+  await at("site", ".site .tabs")
+  await shot(tab, "site-general")
+  await fill(field("home.heading"), "made up heading")
+  await draft("private draft · 1 change")
+  ok(readFileSync(join(sitep, "data/site-content.json"), "utf8") === before, "typing changed the website")
+  await phone(tab, "site-general")
+
+  await at("site/home", ".section-row")
+  await tab.run(`void $('[data-move="recent write-ups:up"]').click()`)
+  await draft("2 changes")
+  ok(await tab.run(`document.activeElement?.getAttribute("data-move") === "recent write-ups:up"`), "focus did not stay on the arrow")
+  await shot(tab, "site-homepage")
+  await phone(tab, "site-homepage")
+
+  await at("site/links", ".site-row")
+  await fill(`[data-path="header.2"] input[aria-label^="where"]`, "javascript:alert(1)")
+  await tab.until(`$$(".says .bad").length`)
+  await shot(tab, "site-navigation")
+  await fill(`[data-path="header.2"] input[aria-label^="where"]`, "/tags")
+  await tab.until(`!$$(".says .bad").length`)
+  await phone(tab, "site-navigation")
+
+  await at("site/projects", ".empty-projects")
+  await shot(tab, "site-projects-empty")
+  await tab.click(".btn.solid", "new project")
+  await tab.until(`$("#project-name")`)
+  await fill("#project-name", "Made Up Tool")
+  await yes(tab)
+  await tab.until(`$("#project-description")`)
+  await fill("#project-description", "does nothing, on purpose")
+  await fill("#project-demo", "https://example.com/tool")
+  await fill("#project-stack", "typescript, bun")
+  await tab.type(".project-editor .cm-content", "## notes\n\nwritten only for this test.")
+  await tab.upload(`.site input[type="file"]`, join(base, "cover.png"))
+  await tab.until(`$(".shots figure img")?.src.startsWith("data:")`)
+  await tab.run(`void ((s) => { s.value = s.options[1].value; s.dispatchEvent(new Event("change")) })($("#project-image"))`)
+  await tab.click(".btn.solid", "save privately")
+  await tab.until(`$(".site header .state-text")?.textContent.includes("saved")`)
+  await tab.click(".btn", "preview text")
+  await Bun.sleep(900)
+  await shot(tab, "site-project-editor")
+  await phone(tab, "site-project-editor")
+  await at("site/projects", ".site-group li")
+  await shot(tab, "site-projects")
+
+  await at("site/charts", ".tick")
+  await tab.run(`void $$(".site-body .tick input").slice(1, 4).forEach((b) => b.click())`)
+  await tab.run(`void byText(".site-body .tick", "show that section").querySelector("input").click()`)
+  await draft("private draft")
+  await shot(tab, "site-numbers")
+
+  await at("site/sharing", ".serp")
+  await tab.until(`$(".og-full")?.naturalWidth === 1200`)
+  await shot(tab, "site-sharing")
+  await tab.run(`void $(".serp").closest("section").scrollIntoView()`)
+  await shot(tab, "site-sharing-cards")
+  await phone(tab, "site-sharing")
+
+  await at("site/preview", ".preview-tools")
+  await tab.run(`void byText(".tick", "private project drafts").querySelector("input").click()`)
+  await tab.click(".preview-tools .btn", "build preview")
+  for (let n = 0; !(await tab.run(`!!$(".viewport iframe") && $(".preview-tab .state-text").textContent.includes("up to date")`)); n++) {
+    ok(n < 240, `the preview was not built: ${await tab.run(`$(".preview-tab").textContent.slice(0, 900)`)}`)
+    await Bun.sleep(500)
+  }
+  await Bun.sleep(1500)
+  await shot(tab, "site-preview-desktop")
+  for (const [button, name] of [["side by side", "site-preview-both"], ["mobile", "site-preview-mobile"], ["dark", "site-preview-dark"]]) {
+    await tab.click(".segments button", button)
+    await Bun.sleep(1500)
+    await shot(tab, name)
+  }
+  await tab.click(".segments button", "light")
+  await Bun.sleep(1500)
+  await shot(tab, "site-preview-light")
+  await tab.click(".segments button", "dark")
+  await tab.run(`void ((s) => { s.value = "/projects"; s.dispatchEvent(new Event("change")) })($("#preview-page"))`)
+  await Bun.sleep(1500)
+  await shot(tab, "site-preview-projects")
+  ok(!existsSync(join(sitep, "dist")), "the preview wrote into the project")
+
+  await at("site/review", ".diffs")
+  ok(await tab.run(`$$(".diffs ins").some((n) => n.textContent === "made up heading") && $$(".diffs del").some((n) => n.textContent === "rinverse")`), "the review does not say what changes")
+  ok(await tab.run(`!$(".site").textContent.includes("[object")`), "something is shown as an object")
+  await shot(tab, "site-review")
+  await phone(tab, "site-review")
+  await tab.run(`void (document.documentElement.dataset.theme = "light")`)
+  await shot(tab, "site-review-light")
+  await tab.run(`void (document.documentElement.dataset.theme = "dark")`)
+  await shot(tab, "site-review-dark")
+  await tab.run(`void delete document.documentElement.dataset.theme`)
+  await tab.run(`void $(".apply input").click()`)
+  await tab.click(".apply .btn.solid")
+  await tab.until(`$(".notice")?.textContent.includes("applied on this computer")`)
+  ok(readFileSync(join(sitep, "data/site-content.json"), "utf8").includes("made up heading"), "nothing was applied")
+}])
 let failed = 0
 const main = await signIn()
 const wanted = steps.filter(([name]) => new RegExp(process.env.ONLY ?? "").test(name))
@@ -1588,6 +1703,7 @@ fourth.server.stop(true)
 fifth.server.stop(true)
 sixth.server.stop(true)
 seventh.server.stop(true)
+eighth.server.stop(true)
 sites.stop()
 // the browser lets go of its profile a little after it has closed
 for (let n = 0; !failed && existsSync(base); n++) {

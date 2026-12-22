@@ -20,6 +20,7 @@ const WRITERS = {
   practice: "saving your practice was interrupted. open that page and finish or undo it first",
   media: "changing your images was interrupted. open the media page and finish or undo it first",
   publish: "publishing was interrupted. finish or undo that first, on the dashboard",
+  site: "a change to your website was interrupted. open the site page and finish or undo it first",
 }
 export type Writer = keyof typeof WRITERS
 export const interruptedIn = (root: string, ...except: Writer[]) =>
@@ -75,7 +76,7 @@ export function createJournal<Note extends object>(root: string, name: string) {
       // folders a removal left empty
       for (const op of ops) {
         const folder = op.path.slice(0, op.path.lastIndexOf("/")).replace(/\/assets$/, "")
-        if (store.hash(op.path) === null && (folder.startsWith("drafts/") || folder.startsWith(`${PUBLISHED}/`))) prune(root, folder)
+        if (store.hash(op.path) === null && (folder.startsWith("drafts/") || folder.startsWith(`${PUBLISHED}/`) || folder.startsWith("src/content/projects/"))) prune(root, folder)
       }
       return skipped
     },

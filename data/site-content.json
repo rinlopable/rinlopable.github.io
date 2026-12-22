@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "site": {
+    "title": "rinverse",
+    "author": "regina",
+    "description": "a lil bit of everything? mostly ctf write-ups, cryptography, and things i find interesting :)"
+  },
+  "profiles": [
+    {
+      "id": "github",
+      "label": "github",
+      "href": "https://github.com/rinlopable"
+    },
+    {
+      "id": "linkedin",
+      "label": "linkedin",
+      "href": "https://www.linkedin.com/in/regina-putri-642665281/"
+    }
+  ],
+  "header": [
+    {
+      "label": "writeups",
+      "href": "/writeups",
+      "show": true
+    },
+    {
+      "label": "projects",
+      "href": "/projects",
+      "show": true
+    },
+    {
+      "label": "tags",
+      "href": "/tags",
+      "show": true
+    }
+  ],
+  "footer": {
+    "credit": "rinverse",
+    "links": [
+      {
+        "label": "github",
+        "profile": "github",
+        "show": true
+      },
+      {
+        "label": "linkedin",
+        "profile": "linkedin",
+        "show": true
+      },
+      {
+        "label": "rss",
+        "href": "/rss.xml",
+        "show": true
+      }
+    ]
+  },
+  "home": {
+    "heading": "rinverse",
+    "definition": {
+      "word": "rin · verse",
+      "meaning": "rin + universe. or inverse, if you're into math."
+    },
+    "bio": "hi! i'm {me}, a cs student at {school}.\ni play {ctf}\nand mostly do {math}.",
+    "aside": "figured i'd put my write-ups here instead of\nletting them rot in my folders :D",
+    "cards": {
+      "me": {
+        "word": "regina",
+        "label": "About Regina",
+        "name": "regina",
+        "note": "try clicking the cat :P"
+      },
+      "school": {
+        "word": "ugm",
+        "label": "University",
+        "title": "universitas gadjah mada",
+        "text": "computer science · iup '25",
+        "link": {
+          "label": "yogyakarta, indonesia ↗",
+          "href": "https://ugm.ac.id/en/"
+        }
+      },
+      "ctf": {
+        "word": "ctfs",
+        "label": "Capture the flag",
+        "title": "capture the flag",
+        "text": "crypto · web · forensics",
+        "link": {
+          "label": "my writeups →",
+          "href": "/writeups"
+        }
+      },
+      "math": {
+        "word": "crypto",
+        "label": "Modular inverse",
+        "title": "why r⁻¹?",
+        "text": "the little logo is a modular inverse.",
+        "examples": [
+          "3 × 5 ≡ 1 (mod 7)",
+          "2 × 6 ≡ 1 (mod 11)",
+          "5 × 8 ≡ 1 (mod 13)",
+          "4 × 13 ≡ 1 (mod 17)"
+        ],
+        "button": "another example ↻"
+      }
+    },
+    "links": [
+      {
+        "label": "writeups",
+        "href": "/writeups",
+        "show": true
+      },
+      {
+        "label": "projects",
+        "href": "/projects",
+        "show": true
+      },
+      {
+        "label": "github",
+        "profile": "github",
+        "show": true
+      },
+      {
+        "label": "linkedin",
+        "profile": "linkedin",
+        "show": true
+      }
+    ],
+    "sections": [
+      {
+        "id": "links",
+        "show": true
+      },
+      {
+        "id": "activity",
+        "show": true
+      },
+      {
+        "id": "writeups",
+        "show": true
+      },
+      {
+        "id": "stats",
+        "show": false
+      }
+    ],
+    "recent": {
+      "heading": "recent writeups",
+      "more": "view all →",
+      "empty": "coming soon :)",
+      "count": 5
+    },
+    "stats": {
+      "heading": "by the numbers"
+    }
+  },
+  "pages": {
+    "writeups": {
+      "description": "my ctf write-ups: what i tried, where i got stuck, and how it worked out.",
+      "empty": "still digging through my folders T__T"
+    },
+    "projects": {
+      "description": "things i've built or keep tinkering with, collected in one place.",
+      "empty": "working on it hehe"
+    },
+    "tags": {
+      "description": "my write-ups by topic, one tag at a time.",
+      "empty": "no tags yet!"
+    },
+    "missing": {
+      "description": "wrong path. no flag here, just a lost cat :P",
+      "line": "wrong path. no flag here :P"
+    }
+  },
+  "projects": {
+    "order": []
+  },
+  "stats": {
+    "radar": false,
+    "categories": false,
+    "platforms": false,
+    "competitions": false,
+    "total": true
+  },
+  "social": {
+    "title": "",
+    "description": "",
+    "tagline": "ctf writeups & things i learn along the way",
+    "image": ""
+  }
+}

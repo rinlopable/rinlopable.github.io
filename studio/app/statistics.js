@@ -4,8 +4,8 @@ import { api, count, el, $, go, remember } from "./ui.js"
 import { weekStart } from "./prefs.js"
 import { dateInput, prettyDay } from "./parts.js"
 import { picker } from "./competitions.js"
-import { bars, columns, forgetRadar, hide, legend, line, percent, radar, speaks, still } from "./statistics-charts.js"
-import { ceiling, daysBetween, labelFor, NOT_LISTED } from "../services/statistics/engine.ts"
+import { bars, columns, forgetRadar, legend, line, narrow, percent, radar, readout, speaks, still } from "./statistics-charts.js"
+import { ceiling, daysBetween, groupFor, NOT_LISTED } from "../services/statistics/engine.ts"
 
 const TABS = [["", "overview"], ["categories", "categories"], ["practice", "practice"], ["competitions", "competitions"], ["writeups", "write-ups"]]
 const RANGES = [["all", "all time"], ["7", "last 7 days"], ["30", "last 30 days"], ["90", "last 90 days"], ["month", "this month"], ["year", "this year"], ["y", "a year…"], ["custom", "from – to…"]]
@@ -110,16 +110,17 @@ function figure(label, value, note, before) {
 function summary() {
   const { figures: f, previous: p, streaks, coverage } = data
   const streak = (s) => plural(s.length, "day")
-  return el("dl", { class: "figures" },
-    figure("total solves", f.total, data.period ? "dated, in this period" : data.undated ? `${data.undated} without a date` : "", p?.total),
+  const group = (name, ...figures) => el("div", { class: `group ${name}` }, el("h2", {}, name), el("dl", { class: "figures" }, figures))
+  return el("div", { class: "summary" },
+    group("solved", figure("total solves", f.total, data.period ? "dated, in this period" : data.undated ? `${data.undated} without a date` : "", p?.total),
     figure("practice", f.practice, "", p?.practice),
     figure("competition", f.competition, "", p?.competition),
-    figure("competitions", f.competitions, "taken part in", p?.competitions),
-    figure("active days", f.activeDays, "", p?.activeDays),
+    figure("competitions", f.competitions, "taken part in", p?.competitions)),
+    group("showing up", figure("active days", f.activeDays, "", p?.activeDays),
     figure("current streak", streak(streaks.current), streaks.current.length ? (streaks.current.today ? "includes today" : "today is still open") : "nothing since yesterday"),
-    figure("longest streak", streak(streaks.longest), streaks.longest.length ? `until ${prettyDay(streaks.longest.to)}` : ""),
-    figure("write-ups", f.published, "published", p?.published),
-    figure("write-up coverage", coverage.percent === undefined ? "–" : `${Math.round(coverage.percent)}%`, coverage.of ? `${coverage.published} of ${coverage.of} solves` : "nothing to cover"))
+    figure("longest streak", streak(streaks.longest), streaks.longest.length ? `until ${prettyDay(streaks.longest.to)}` : "")),
+    group("written", figure("write-ups", f.published, "published", p?.published),
+      figure("write-up coverage", coverage.percent === undefined ? "–" : `${Math.round(coverage.percent)}%`, coverage.of ? `${coverage.published} of ${coverage.of} solves` : "nothing to cover")))
 }
 
 const solveList = (solves, limit = 40) => el("ul", { class: "solves" },
@@ -138,13 +139,14 @@ function radarSection() {
   const max = ceiling(Math.max(0, ...all(now), ...all(before)))
   const total = all(now).reduce((a, b) => a + b, 0)
   const picked = axes.find(([key]) => key === state.axis)
+  const overall = data.solves.filter((s) => state.mode === "combined" || s.group === state.mode).reduce((n, s) => n + s.n, 0)
   const related = picked && data.solves.filter((s) => s.category === picked[0] && (state.mode === "combined" || s.group === state.mode))
   return section("five categories", `${plural(total, "solve")} of ${data.figures.total}`,
     segments("radar shows", [["combined", "together"], ["practice", "practice"], ["competition", "competitions"]], state.mode, (mode) => set({ mode })),
     before && legend([[state.mode, span(data.period)], ["was", `before: ${span(data.before)}`]]),
-    radar({ axes: now.axes, before: before?.axes, mode: state.mode, max, picked: state.axis, onPick: (axis) => set({ axis: state.axis === axis ? "" : axis }) }),
+    radar({ axes: now.axes, before: before?.axes, mode: state.mode, max, overall, picked: state.axis, onPick: (axis) => set({ axis: state.axis === axis ? "" : axis }) }),
     el("p", { class: "aside" }, "how your solves are spread over five categories. it counts solves, it does not measure skill. every point uses the same scale."),
-    now.outside.length > 0 && el("p", { class: "aside outside" }, "not on the radar: ", now.outside.map((o) => `${o.label} ${o.n}`).join(" · ")),
+    now.outside.length > 0 && el("p", { class: "aside outside" }, "not on the radar: ", now.outside.map((o) => `${o.label} ${o.n}${o.children.length ? ` (${o.children.map((c) => `${c.label} ${c.n}`).join(", ")})` : ""}`).join(" · ")),
     picked && el("div", { class: "drill" },
       el("h3", {}, `${picked[1]} · ${plural(related.reduce((n, s) => n + s.n, 0), "solve")}`, el("button", { class: "tool", type: "button", "aria-label": "close the list", onclick: () => set({ axis: "" }) }, "✕")),
       related.length ? solveList(related, 12) : el("p", { class: "empty" }, "none here.")))
@@ -152,7 +154,7 @@ function radarSection() {
 
 const categoryBars = (onPick, picked) => bars({
   title: "solves by category",
-  items: data.categories.map((c) => ({ label: c.label, n: c.n, parts: [["practice", c.practice], ["competition", c.competition]] })),
+  items: data.categories.map((c) => ({ label: c.label, n: c.n, parts: [["practice", c.practice], ["competition", c.competition]], children: c.children })),
   picked, onPick,
 })
 
@@ -191,7 +193,7 @@ function consistency() {
       row("active weeks", String(activity.activeWeeks)),
       row("most in one day", activity.bestDay ? String(activity.bestDay.count) : "–", activity.bestDay ? prettyDay(activity.bestDay.day) : ""),
       row("best month", activity.bestMonth ? String(activity.bestMonth.count) : "–", activity.bestMonth ? month(activity.bestMonth.month, true) : ""),
-      row("solves per solve day", activity.perSolveDay ? activity.perSolveDay.toFixed(1) : "–", "dated ones only")),
+      row("solves per solve day", activity.perSolveDay ? activity.perSolveDay.toFixed(2) : "–", activity.datedDays ? `${plural(activity.datedSolves, "dated solve")} ÷ ${plural(activity.datedDays, "day")}` : "")),
     el("details", { class: "how" }, el("summary", {}, "how these are counted"),
       el("ul", {},
         el("li", {}, `a day is a day in ${data.zone.replaceAll("_", " ")}, as on your calendar.`),
@@ -200,6 +202,7 @@ function consistency() {
         el("li", {}, "a streak now is still alive when its last day was yesterday. it is always about today, whatever period you choose."),
         el("li", {}, "a longest streak is looked for inside the period you choose."),
         el("li", {}, activity.byHand ? `what you log by hand counts like anything else: ${activity.byHand} here, on ${plural(activity.handDays, "day")}.` : "what you log by hand counts like anything else."),
+        el("li", {}, "solves per solve day: your dated solves, over the days that have one. a platform's total for a day and what you log by hand are in neither."),
         el("li", {}, "upcoming events, reminders and bookmarks never count."))))
 }
 
@@ -248,7 +251,7 @@ const overview = () => [
 function categories() {
   if (!data.categories.length) return [el("p", { class: "empty" }, "no solves for these filters.")]
   const picked = data.categories.find((c) => c.label === state.picked) ?? data.categories[0]
-  const solves = data.solves.filter((s) => (!s.name ? NOT_LISTED : labelFor(s)) === picked.label)
+  const solves = data.solves.filter((s) => (!s.name ? NOT_LISTED : groupFor(s)) === picked.label)
   const tally = (list) => [...list.reduce((map, [key, n]) => map.set(key, (map.get(key) ?? 0) + n), new Map())].sort((a, b) => b[1] - a[1])
   const rated = tally(solves.filter((s) => s.rated && s.name).map((s) => [`${s.platformName}: ${s.difficulty ?? "unrated"}`, s.n]))
   const topics = tally(solves.flatMap((s) => (s.topic && s.topic.toLowerCase() !== picked.label ? [[s.topic.toLowerCase(), s.n]] : [])))
@@ -323,7 +326,7 @@ function competitions() {
       section("your categories", "competition solves only",
         spread.length ? bars({ title: "categories in competitions", items: spread.map(([label, n]) => ({ label, n, parts: [["competition", n]] })) }) : el("p", { class: "empty" }, "no solves."))),
     section("history", "points and places are per event, and not comparable between events",
-      el("div", { class: "scroll" }, el("table", { class: "data" },
+      el("div", { class: "scroll" }, el("table", { class: "data history" },
         el("thead", {}, el("tr", {}, ["competition", "started", "your solves", "your points", "team score", "place", "written up"].map((h) => el("th", { scope: "col" }, h)))),
         el("tbody", {}, list.map((c) => el("tr", {},
           el("th", { scope: "row" }, el("a", { href: `#/competition/${c.id}` }, c.name), c.stage && el("span", { class: "faint" }, ` · ${c.stage}`)),
@@ -332,7 +335,7 @@ function competitions() {
             c.score ?? "–",
             c.rank === undefined ? "–" : c.teams ? `${c.rank} of ${c.teams}` : String(c.rank),
             c.coverage.of ? `${c.coverage.published} of ${c.coverage.of}` : "–",
-          ].map((v) => el("td", {}, String(v))))))))),
+          ].map((v, i) => el("td", { "data-label": ["started", "your solves", "your points", "team score", "place", "written up"][i] }, String(v))))))))),
   ]
 }
 
@@ -359,7 +362,7 @@ function writeups() {
       figure("coverage", coverage.percent === undefined ? "–" : `${Math.round(coverage.percent)}%`, `${coverage.published} of ${coverage.of}`)),
     leftOut(),
     section("coverage", "published write-ups over solves that can have one",
-      coverage.of ? [share, legend([["writeup", "published"], ["draft", "draft"], ["none", "none"]])] : el("p", { class: "empty" }, "no solve here can have a write-up."),
+      coverage.of ? [el("div", { "data-chart": "meter" }, share, readout()), legend([["writeup", "published"], ["draft", "draft"], ["none", "none"]])] : el("p", { class: "empty" }, "no solve here can have a write-up."),
       el("p", { class: "aside" }, `${coverage.published} ÷ ${coverage.of}. left out: ${coverage.unnamed} that are only part of a total, and ${coverage.restricted} on platforms that ask for no write-ups.`)),
     el("div", { class: "pair" },
       section("published over time", "by the day it went public",
@@ -400,9 +403,11 @@ function slide(nav) {
   line_ = { x, y, width }
 }
 
+// a phone that turns gets the other radar
+narrow.addEventListener("change", () => draw())
+
 function draw() {
   if (!here() || !data) return
-  hide()
   const tab = TABS.some(([key]) => key === tabNow()) ? tabNow() : ""
   if (tab !== shown) seen = null
   const focus = document.activeElement?.closest?.("#main") && (document.activeElement.getAttribute("aria-label") ?? document.activeElement.dataset.axis)
@@ -425,7 +430,5 @@ function draw() {
   if (focus) {
     const found = $(`#main [aria-label="${CSS.escape(focus)}"]`) ?? $(`#main [data-axis="${CSS.escape(focus)}"]`)
     found?.focus({ preventScroll: true })
-    // the list stays closed to the pointer, only the keyboard sees the tip again
-    if (!found?.matches(":focus-visible")) hide()
   }
 }

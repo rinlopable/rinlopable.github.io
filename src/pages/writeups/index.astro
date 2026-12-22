@@ -2,6 +2,7 @@
 import MetaPage from "@/components/MetaPage.astro"
 import WriteupArchive from "@/components/WriteupArchive.astro"
 import Layout from "@/layouts/Layout.astro"
+import content from "@/lib/site-content"
 import { getWriteups } from "@/lib/content"
 
 const items = await getWriteups()
@@ -11,13 +12,13 @@ const items = await getWriteups()
   <MetaPage
     slot="head"
     title="writeups"
-    description="my ctf write-ups: what i tried, where i got stuck, and how it worked out."
+    description={content.pages.writeups.description}
     empty={items.length === 0}
   />
   <h1 class="page-title">writeups</h1>
   {items.length > 0 ? (
       <WriteupArchive items={items} />
     ) : (
-      <p class="empty-state">still digging through my folders T__T</p>
+      <p class="empty-state">{content.pages.writeups.empty}</p>
     )}
 </Layout>

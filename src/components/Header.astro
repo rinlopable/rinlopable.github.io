@@ -1,7 +1,10 @@
 ---
 import ThemeToggle from "@/components/ThemeToggle.astro"
 import { NAVIGATION } from "@/consts"
+import { external } from "@/lib/site-schema"
 import { normalizePath } from "@/lib/utils"
+
+const away = (href: string) => (external(href) ? { target: "_blank", rel: "noopener noreferrer" } : {})
 
 const pathname = normalizePath(Astro.url.pathname) || "/"
 
@@ -19,7 +22,7 @@ const current = (href: string) => {
   <div class="rinverse-header-end">
     <nav class="rinverse-nav" aria-label="Main navigation">
       {NAVIGATION.map(({ href, label }) => (
-        <a href={href} aria-current={current(href)}>{label}</a>
+        <a href={href} aria-current={current(href)} {...away(href)}>{label}</a>
       ))}
     </nav>
 

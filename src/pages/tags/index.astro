@@ -1,15 +1,16 @@
 ---
 import MetaPage from "@/components/MetaPage.astro"
 import Layout from "@/layouts/Layout.astro"
+import content from "@/lib/site-content"
 import { getTags } from "@/lib/content"
 
 const tags = await getTags()
 ---
 
 <Layout>
-  <MetaPage slot="head" title="tags" description="my write-ups by topic, one tag at a time." noindex empty={tags.size === 0} />
+  <MetaPage slot="head" title="tags" description={content.pages.tags.description} noindex empty={tags.size === 0} />
   <h1 class="page-title">tags</h1>
-  {tags.size === 0 && <p class="empty-state">no tags yet!</p>}
+  {tags.size === 0 && <p class="empty-state">{content.pages.tags.empty}</p>}
   <ul>
     {[...tags].map(([tag, posts]) => (
         <li>

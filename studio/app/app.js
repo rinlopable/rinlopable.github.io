@@ -18,6 +18,7 @@ import { mediaImagePage, mediaPage, refreshMedia } from "./media.js"
 import { refreshStatistics, statisticsPage } from "./statistics.js"
 import { lookForUpdates, syncPage, syncReviewPage } from "./sync.js"
 import { settingsPage } from "./settings.js"
+import { sitePage } from "./site.js"
 import { prefs, take, weekStart } from "./prefs.js"
 
 const root = document.documentElement
@@ -35,11 +36,12 @@ const SECTIONS = [
   ["calendar", "rev", "#/calendar"],
   ["media", "forensics", "#/media"],
   ["statistics", "chart", "#/statistics"],
+  ["site", "window", "#/site"],
   ["settings", "web", "#/settings"],
 ]
 
 function sidebar() {
-  const here = /^#\/(writeups|new|edit|history|review|unpublish)/.test(route) ? "writeups" : route.startsWith("#/import") ? "import center" : route.startsWith("#/competition") ? "competitions" : /^#\/(practice|platform)/.test(route) ? "practice" : route.startsWith("#/calendar") ? "calendar" : route.startsWith("#/media") ? "media" : route.startsWith("#/statistics") ? "statistics" : /^#\/(settings|backups)/.test(route) ? "settings" : "dashboard"
+  const here = /^#\/(writeups|new|edit|history|review|unpublish)/.test(route) ? "writeups" : route.startsWith("#/import") ? "import center" : route.startsWith("#/competition") ? "competitions" : /^#\/(practice|platform)/.test(route) ? "practice" : route.startsWith("#/calendar") ? "calendar" : route.startsWith("#/media") ? "media" : route.startsWith("#/statistics") ? "statistics" : route.startsWith("#/site") ? "site" : /^#\/(settings|backups)/.test(route) ? "settings" : "dashboard"
   $("#nav").replaceChildren(
     ...SECTIONS.map(([name, icon, to]) =>
       el(
@@ -140,7 +142,7 @@ const fix = (button, action) =>
 const fileList = (title, files, open) =>
   files.length > 0 && el("details", { open }, el("summary", {}, `${title} · ${files.length}`), el("ul", { class: "files" }, files.map((f) => el("li", {}, f))))
 
-const BACKUP_KINDS = { auto: "automatic", "before-restore": "safety copy", "before-delete": "safety copy", "before-publish": "safety copy", "before-competitions": "safety copy", "before-practice": "safety copy", "before-media": "safety copy" }
+const BACKUP_KINDS = { auto: "automatic", "before-restore": "safety copy", "before-delete": "safety copy", "before-publish": "safety copy", "before-competitions": "safety copy", "before-practice": "safety copy", "before-media": "safety copy", "before-site": "safety copy" }
 
 async function showBackups() {
   const { dir, backups, interrupted: broken } = await api("/api/backups")
@@ -345,6 +347,7 @@ async function show() {
     else if (route === "#/media") await mediaPage()
     else if (route.startsWith("#/media/")) await mediaImagePage(decodeURIComponent(route.slice(8)))
     else if (route.startsWith("#/statistics")) await statisticsPage()
+    else if (/^#\/site(\/|$)/.test(route)) await sitePage()
     else if (route === "#/backups") await showBackups()
     else if (/^#\/settings(\/|$)/.test(route)) await settingsPage()
     else await showDashboard()

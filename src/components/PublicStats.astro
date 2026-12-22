@@ -1,0 +1,64 @@
+---
+// Only what you switched on in studio, made only from what /solved already shows.
+import PublicRadar from "@/components/PublicRadar.astro"
+import { publicSolves } from "@/lib/public-data"
+import { publicStats } from "@/lib/public-stats"
+import content from "@/lib/site-content"
+
+const { heading } = Astro.props
+const on = content.stats
+const wanted = on.radar || on.categories || on.platforms || on.competitions
+const data = wanted ? await publicSolves() : undefined
+const stats = data && publicStats(data.platforms, data.competitions)
+const lists = stats
+  ? [
+      on.categories && { title: "categories", rows: stats.categories, of: stats.total },
+      on.platforms && { title: "platforms", rows: stats.platforms, of: stats.platforms.reduce((n, p) => n + p.n, 0) },
+      on.competitions && { title: "competitions", rows: stats.competitions, of: stats.competitions.reduce((n, c) => n + c.n, 0) },
+    ].filter((list) => !!list && list.rows.length > 0)
+  : []
+---
+
+{stats && stats.total > 0 && (
+  <section class="public-stats">
+    <style is:inline>
+      .public-stats { --accent: light-dark(#7956a5, #c4a8ec) }
+      .public-radar { max-width: 24rem; margin: 1rem auto 0 }
+      .public-radar svg { width: 100%; height: auto; overflow: visible }
+      .public-radar .grid { fill: none; stroke: color-mix(in oklab, var(--muted-foreground) 35%, transparent) }
+      .public-radar .shape { fill: var(--accent); fill-opacity: .16; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round }
+      .public-radar .dot { fill: var(--accent) }
+      .public-radar .ring { fill: var(--muted-foreground); font-size: 10px }
+      .public-radar .name { fill: var(--muted-foreground); font-size: 13px }
+      .public-radar .name .n { fill: var(--foreground); font-weight: 600 }
+      .public-radar figcaption, .public-radar details { font-size: .8em; margin-top: .6rem }
+      .public-radar summary { cursor: pointer }
+      .public-radar :is(th, td) { text-align: left; padding: .2rem 1rem .2rem 0; font-weight: 400 }
+      .public-bars h3 { font-size: .9em; font-weight: 550; color: var(--foreground); margin: 1.2rem 0 .4rem }
+      .public-bars li { display: grid; grid-template-columns: minmax(6rem, 34%) minmax(0, 1fr) 2.5rem; gap: .8rem; align-items: center; font-size: .9em }
+      .public-bars .label { overflow-wrap: anywhere }
+      .public-bars .track { height: 8px }
+      .public-bars .track i { display: block; height: 100%; min-width: 2px; background: var(--accent); border-radius: 0 4px 4px 0 }
+      .public-bars .n { text-align: right; font-variant-numeric: tabular-nums }
+    </style>
+    <div class="section-heading">
+      <h2>{heading}</h2>
+      <a href="/solved">all solves →</a>
+    </div>
+    {on.radar && <PublicRadar axes={stats.axes} />}
+    {lists.map((list) => list && (
+      <div class="public-bars">
+        <h3>{list.title}</h3>
+        <ul>
+          {list.rows.map((row) => (
+            <li>
+              <span class="label">{row.label}</span>
+              <span class="track" aria-hidden="true"><i style={`width: ${(row.n / Math.max(...list.rows.map((r) => r.n))) * 100}%`} /></span>
+              <span class="n">{row.n}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ))}
+  </section>
+)}

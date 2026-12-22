@@ -40,6 +40,7 @@ import { readSettings } from "../services/settings/store"
 import { importRoutes } from "../services/import/routes"
 import { statisticsView } from "../services/statistics/routes"
 import { upcomingRoutes } from "../services/upcoming/routes"
+import { siteRoutes } from "../services/site/routes"
 import { pendingPublish, plan, publish, recoverPublish, siteBuild, type Build } from "../services/publish"
 
 const HERE = join(import.meta.dirname, "..")
@@ -58,6 +59,7 @@ const FILES: Record<string, [path: string, type: string]> = {
   "/calendar.css": [join(HERE, "app/calendar.css"), "text/css; charset=utf-8"],
   "/upcoming.css": [join(HERE, "app/upcoming.css"), "text/css; charset=utf-8"],
   "/statistics.css": [join(HERE, "app/statistics.css"), "text/css; charset=utf-8"],
+  "/site.css": [join(HERE, "app/site.css"), "text/css; charset=utf-8"],
   "/motion.css": [join(HERE, "app/motion.css"), "text/css; charset=utf-8"],
   ...Object.fromEntries(
     [["sans", 400], ["sans", 500], ["sans", 600], ["mono", 400], ["mono", 500]].map(([family, weight]) => [
@@ -100,9 +102,9 @@ const MAX_MS = 12 * 3_600_000
 const token = () => randomBytes(32).toString("base64url")
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
-export type Options = { root: string; backupDir: string; port: number; now?: () => Date; build?: Build; net?: Net }
+export type Options = { root: string; backupDir: string; port: number; now?: () => Date; build?: Build; net?: Net; previewBuild?: Build }
 
-export function createApp({ root, backupDir, port, now = () => new Date(), build = siteBuild, net }: Options) {
+export function createApp({ root, backupDir, port, now = () => new Date(), build = siteBuild, net, previewBuild }: Options) {
   /** while the site is being built with new files in place, nothing else changes them */
   let publishing = false
   const codes = new Map<string, number>()
@@ -126,6 +128,17 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
   const upcoming = upcomingRoutes(root, now, reply, { get: net?.get, base: net?.bases?.ctftime, timeout: net?.timeout })
   const hold = createHold(now)
   const media = mediaRoutes(root, backupDir, now, reply, hold)
+  /** the site page's builds: nothing else writes while one runs on your real files */
+  async function exclusive<T>(task: () => Promise<T>) {
+    if (publishing) throw new Conflict("publishing is already running")
+    publishing = true
+    try {
+      return await task()
+    } finally {
+      publishing = false
+    }
+  }
+  const siteApi = siteRoutes({ root, backupDir, now, reply, hold, build, previewBuild, get: net?.get, exclusive, studio: () => `http://127.0.0.1:${app.port}` })
   const nonce = token()
   const serve = (content: string | Uint8Array<ArrayBuffer>, type: string, extra: Record<string, string> = {}) =>
     new Response(content, { headers: { ...SECURITY, "content-type": type, "x-dns-prefetch-control": "off", ...extra } })
@@ -139,7 +152,8 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     if (pathname === "/") {
       const page = readFileSync(join(HERE, "app/index.html"), "utf8").replaceAll("__NONCE__", nonce)
       return serve(page, "text/html; charset=utf-8", {
-        "content-security-policy": SECURITY["content-security-policy"].replace("style-src 'self'", `style-src 'self' 'nonce-${nonce}'`),
+        // the site page shows its previews from their own ports on this machine
+        "content-security-policy": SECURITY["content-security-policy"].replace("style-src 'self'", `style-src 'self' 'nonce-${nonce}'`).replace("frame-src 'self'", "frame-src 'self' http://127.0.0.1:*"),
       })
     }
     if (pathname === "/preview.html") {
@@ -368,6 +382,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       if (/^\/api\/media(\/|$)/.test(pathname)) return media(request, url)
       if (/^\/api\/settings(\/|$)/.test(pathname)) return settings(request, url)
       if (/^\/api\/sync(\/|$)/.test(pathname)) return sync(request, url, session.id)
+      if (/^\/api\/site(\/|$)/.test(pathname)) return siteApi.handle(request, url)
       return /^\/api\/(writeups|render)/.test(pathname) ? writeups(request, url) : backups(request, pathname)
     }
 
@@ -386,11 +401,13 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     if (/^\/api\/media(\/|$)/.test(pathname)) return media(request, url)
     if (/^\/api\/settings(\/|$)/.test(pathname)) return settings(request, url)
     if (/^\/api\/sync(\/|$)/.test(pathname)) return sync(request, url, session.id)
+    if (/^\/api\/site(\/|$)/.test(pathname)) return siteApi.handle(request, url)
     return backups(request, pathname)
   }
 
   const app = {
     port,
+    previews: siteApi.previews,
     newCode() {
       const code = token()
       codes.set(code, now().getTime() + CODE_MS)
@@ -412,5 +429,12 @@ export function startStudio(options: Options) {
   // port 0 means "any free one"
   app.port = server.port!
   const url = `http://127.0.0.1:${server.port}/`
+  // previews are servers and temporary folders of their own: they end with studio
+  const stop = server.stop.bind(server)
+  server.stop = (force?: boolean) => {
+    app.previews.close()
+    return stop(force)
+  }
+  process.once("exit", () => app.previews.close())
   return { server, url, link: () => `${url}#code=${app.newCode()}` }
 }

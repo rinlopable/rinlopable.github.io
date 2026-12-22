@@ -2,6 +2,7 @@ import { glob } from "astro/loaders"
 import { defineCollection } from "astro:content"
 import { z } from "astro/zod"
 import { CATEGORY_KEYS } from "./lib/categories"
+import { PROJECT_STATUS } from "./lib/project-status"
 import { withLocalDrafts } from "./lib/local-drafts"
 import { publishedOnly } from "./lib/published-only"
 
@@ -77,11 +78,23 @@ const projects = defineCollection({
     z.object({
       name: z.string(),
       description: z.string(),
-      link: z.url(),
+      // where the card leads. studio fills it from the demo or github address
+      link: z.url().optional(),
       tags: z.array(z.string()).optional(),
       image: image().optional(),
       startDate: z.coerce.date().optional(),
       endDate: z.coerce.date().optional(),
+      stack: z.array(z.string()).optional(),
+      categories: z.array(z.string()).optional(),
+      github: z.url().optional(),
+      demo: z.url().optional(),
+      status: z.enum(PROJECT_STATUS).optional(),
+      team: z.boolean().optional(),
+      role: z.string().optional(),
+      contributions: z.string().optional(),
+      featured: z.boolean().optional(),
+      // file names beside the text. not shown until there is a project page
+      gallery: z.array(z.string()).optional(),
     }),
 })
 

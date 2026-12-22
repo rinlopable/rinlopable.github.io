@@ -1,0 +1,21 @@
+---
+import { external } from "@/lib/site-schema"
+
+type Props = { links: { label: string; href: string }[] }
+const { links } = Astro.props
+---
+
+{links.length > 0 && (
+  <nav class="quick-links">
+    {links.map(({ label, href }, i) => (
+      <>
+        {i > 0 && <span>·</span>}
+        <a
+          href={href}
+          target={external(href) ? "_blank" : undefined}
+          rel={external(href) ? "noopener noreferrer" : undefined}
+        >{label}{external(href) && " ↗"}</a>
+      </>
+    ))}
+  </nav>
+)}

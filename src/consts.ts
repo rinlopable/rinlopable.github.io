@@ -1,23 +1,16 @@
-import type { SvgComponent } from "astro/types"
-import GitHub from "@/assets/icons/github.svg"
-import RSS from "@/assets/icons/rss.svg"
+import content from "./lib/site-content"
+import { resolved } from "./lib/site-schema"
 
+// the words and links are in data/site-content.json, edited in studio's site page
 export const SITE = {
-  title: "rinverse",
-  description: "a lil bit of everything? mostly ctf write-ups, cryptography, and things i find interesting :)",
+  title: content.site.title,
+  description: content.site.description,
   locale: "en-US",
-  author: "regina",
+  author: content.site.author,
   dir: "ltr",
 } as const
 
-export const NAVIGATION = [
-  { href: "/writeups", label: "writeups" },
-  { href: "/projects", label: "projects" },
-  { href: "/tags", label: "tags" },
-]
-
-export const SOCIALS: { href: string; label: string; icon?: SvgComponent }[] = [
-  { href: "https://github.com/rinlopable", label: "GitHub", icon: GitHub },
-  { href: "https://www.linkedin.com/in/regina-putri-642665281/", label: "LinkedIn" },
-  { href: "/rss.xml", label: "RSS", icon: RSS },
-]
+/** every header link, hidden ones too: breadcrumbs still use their names */
+export const SECTION_LINKS = content.header.flatMap((l) => (l.href ? [{ href: l.href, label: l.label }] : []))
+export const NAVIGATION = resolved(content, content.header)
+export const SOCIALS = resolved(content, content.footer.links)

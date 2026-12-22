@@ -29,6 +29,13 @@
 .stats .toggle[aria-pressed="true"] { background: var(--lav-bg); border-color: var(--lav); color: var(--lav) }
 
 /* the numbers, as a line of text rather than tiles */
+.stats .summary { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 3.4fr) minmax(0, 2.4fr); gap: 28px }
+.stats .summary .group + .group { border-left: 1px solid var(--line); padding-left: 24px }
+.stats .summary h2 { font-size: 12px; font-weight: 600; color: var(--soft); margin: 0 0 10px }
+.stats .summary .solved .figures { grid-template-columns: 1.3fr repeat(3, minmax(0, 1fr)) }
+.stats .summary .showing .figures, .stats .summary .up .figures { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.stats .summary .written .figures { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.stats .summary .solved .figure:first-child dd:not(.note) { font-size: 30px; line-height: 1.1 }
 .stats .figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 16px 14px }
 .stats .figure dt { font-size: 12px; color: var(--faint) }
 .stats .figure dd { font-size: 22px; font-weight: 500; line-height: 1.3; letter-spacing: -.01em; overflow-wrap: anywhere }
@@ -39,7 +46,8 @@
 .radar-figure { min-width: 0 }
 .radar { display: block; width: 100%; max-width: 520px; height: auto; margin: 0 auto; overflow: visible; --mark: var(--s1) }
 .radar[data-series="competition"] { --mark: var(--s2) }
-.radar .grid { fill: none; stroke: var(--line); stroke-width: 1 }
+.radar .grid { fill: none; stroke: color-mix(in oklab, var(--soft) 34%, transparent); stroke-width: 1 }
+.radar .grid.rim { stroke: color-mix(in oklab, var(--soft) 60%, transparent) }
 .radar .ring { fill: var(--faint); font-size: 9.5px }
 .radar .shape { fill: var(--mark); fill-opacity: .16; stroke: var(--mark); stroke-width: 2; stroke-linejoin: round; transform-origin: 200px 178px }
 .radar .was { fill: none; stroke: var(--soft); stroke-width: 1.5; stroke-dasharray: 6 4; stroke-linejoin: round }
@@ -55,6 +63,10 @@
 
 /* legend and tooltip */
 .stats .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--soft); margin-bottom: 8px }
+.stats .hbars .under { margin: 0 0 4px 10px; border-left: 1px solid var(--line); padding-left: 8px }
+.stats .hbars .under .name { font-size: 12px; color: var(--soft) }
+.stats .hbars .under .track { height: 6px }
+.stats .hbars .under .fill i { opacity: .6 }
 .stats .legend li { display: flex; align-items: center; gap: 6px; min-height: 0; padding: 0; border: 0 }
 .stats .legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--s1) }
 .stats [data-series="competition"] { --series: var(--s2) }
@@ -63,9 +75,9 @@
 .stats .legend i[data-series="was"] { height: 0; border-top: 2px dashed var(--soft); background: none; border-radius: 0 }
 .stats .legend i[data-series="draft"] { background: var(--faint) }
 .stats .legend i[data-series="none"] { background: var(--line) }
-.tip { position: fixed; z-index: 30; display: flex; flex-direction: column; max-width: 240px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--soft); font-size: 12px; box-shadow: 0 6px 18px #0002; pointer-events: none; visibility: hidden; opacity: 0 }
-.tip b { color: var(--text); font-weight: 600 }
-.tip.open { visibility: visible; opacity: 1; transition: opacity var(--motion-fast) ease }
+.stats .readout { display: flex; flex-wrap: wrap; gap: 0 10px; min-height: 36px; margin-top: 6px; font-size: 12px; line-height: 1.5; color: var(--faint); align-content: flex-start }
+.stats .readout b { color: var(--text); font-weight: 600 }
+.stats .readout span { color: var(--soft) }
 
 /* columns and the line */
 .stats .chart { min-width: 0 }
@@ -141,18 +153,31 @@
 .stats .nothing { padding: 40px 0; text-align: center }
 .stats .nothing .actions { justify-content: center }
 
+@media (max-width: 1100px) {
+  .stats .summary { grid-template-columns: minmax(0, 1fr); gap: 20px }
+  .stats .summary .group + .group { border-left: 0; border-top: 1px solid var(--line); padding: 16px 0 0 }
+}
 @media (max-width: 900px) {
   .stats .pair { grid-template-columns: minmax(0, 1fr); gap: 36px }
 }
 @media (max-width: 500px) {
   .stats .figures { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px }
   .stats .figure dd { font-size: 19px }
+  .stats .summary .solved .figures { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .stats .platforms { grid-template-columns: minmax(0, 1fr) }
   .stats .tabs { gap: 0 14px }
   .stats .hbars :is(button, .row) { grid-template-columns: minmax(70px, 34%) minmax(0, 1fr) 62px; gap: 6px }
-  .stats .radar .axis-name { font-size: 15.5px }
-  .stats .radar .ring { font-size: 12px }
+  .stats .radar .axis-name { font-size: 13px }
+  .stats .radar .ring { font-size: 11px }
+  /* one competition is one block, each number with its name */
+  .stats table.history, .stats table.history tbody { display: block }
+  .stats table.history thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .stats table.history tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; padding: 12px 0; border-bottom: 1px solid var(--line) }
+  .stats table.history :is(th, td) { display: block; border: 0; padding: 0; min-width: 0 }
+  .stats table.history th[scope="row"] { grid-column: 1 / -1; font-weight: 500 }
+  .stats table.data.history td { white-space: normal }
+  .stats table.history td::before { content: attr(data-label); display: block; font-size: 11px; color: var(--faint) }
   .stats .facts { grid-template-columns: repeat(2, minmax(0, 1fr)) }
 }
-@media (prefers-reduced-motion: reduce) { .stats .hbars .fill, .radar .dot, .tip.open { transition: none } }
-:root[data-motion="reduce"] :is(.stats .hbars .fill, .radar .dot, .tip.open) { transition: none }
+@media (prefers-reduced-motion: reduce) { .stats .hbars .fill, .radar .dot { transition: none } }
+:root[data-motion="reduce"] :is(.stats .hbars .fill, .radar .dot) { transition: none }

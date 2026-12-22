@@ -1,4 +1,9 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+import sharp from "sharp"
 import { getWriteups } from "@/lib/content"
+import { OG_HEIGHT, OG_WIDTH } from "@/lib/og-size"
+import content from "@/lib/site-content"
 import { renderOg, type OgCard } from "@/lib/og"
 import type { APIRoute, GetStaticPaths } from "astro"
 
@@ -24,7 +29,10 @@ export const getStaticPaths = (async () => {
   return cards.map(([slug, card]) => ({ params: { slug }, props: { card } }))
 }) satisfies GetStaticPaths
 
+// your own picture for the home card, when you chose one on studio's site page
+const own = () => sharp(readFileSync(resolve(process.cwd(), content.social.image))).resize(OG_WIDTH, OG_HEIGHT, { fit: "cover" }).png().toBuffer()
+
 export const GET: APIRoute<{ card: OgCard }> = async ({ props, site }) =>
-  new Response(new Uint8Array(await renderOg(props.card, new URL(site as URL).host)), {
+  new Response(new Uint8Array(props.card.kind === "home" && content.social.image ? await own() : await renderOg(props.card, new URL(site as URL).host)), {
     headers: { "Content-Type": "image/png" },
   })

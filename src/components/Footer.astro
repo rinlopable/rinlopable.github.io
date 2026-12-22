@@ -1,15 +1,17 @@
 ---
-import { SITE, SOCIALS } from "@/consts"
+import { SOCIALS } from "@/consts"
+import content from "@/lib/site-content"
+import { external as isExternal } from "@/lib/site-schema"
 ---
 
 <footer class="rinverse-footer">
   <div class="footer-credit">
-    © {new Date().getFullYear()} {SITE.title}
+    © {new Date().getFullYear()} {content.footer.credit}
   </div>
 
   <div class="footer-links">
     {SOCIALS.map(({ href, label }, i) => {
-      const external = href.startsWith("http")
+      const external = isExternal(href)
       return (
         <>
           {i > 0 && <span aria-hidden="true">·</span>}
@@ -18,7 +20,7 @@ import { SITE, SOCIALS } from "@/consts"
             target={external ? "_blank" : undefined}
             rel={external ? "noopener noreferrer" : undefined}
           >
-            {label.toLowerCase()}{external && " ↗"}
+            {label}{external && " ↗"}
           </a>
         </>
       )

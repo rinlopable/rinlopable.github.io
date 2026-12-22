@@ -1,4 +1,6 @@
 ---
+import content from "@/lib/site-content"
+
 import CatArt from "@/components/CatArt.astro"
 ---
 
@@ -24,7 +26,7 @@ import CatArt from "@/components/CatArt.astro"
   <p class="flag" role="status"></p>
 
   <h1>404</h1>
-  <p>wrong path. no flag here :P</p>
+  <p>{content.pages.missing.line}</p>
   <a href="/">← take me home</a>
 </lost-cat>
 

@@ -5,12 +5,13 @@ import { resolve } from "node:path"
 import satori from "satori"
 import sharp from "sharp"
 import { CATEGORIES, type Category } from "./categories"
-import { OG_HEIGHT, OG_WIDTH, TAGLINE } from "./og-size"
+import { OG_HEIGHT, OG_WIDTH } from "./og-size"
 import { iconShapes } from "./pixel-art"
+import content from "./site-content"
 
 
 export type OgCard =
-  | { kind: "home" }
+  | { kind: "home"; title?: string; tagline?: string }
   | { kind: "post"; title: string; category: Category; event: string }
 
 const color = { bg: "#111111", fg: "#eeeeee", dim: "#b4b4b4", lav: "#c4a8ec", line: "#4a3f60" }
@@ -137,7 +138,7 @@ const brand = (withName: boolean) =>
     logo(),
     ...(withName
       ? [
-          box({ marginLeft: 14, fontSize: 34, fontWeight: 600, letterSpacing: -1, color: color.fg }, "rinverse"),
+          box({ marginLeft: 14, fontSize: 34, fontWeight: 600, letterSpacing: -1, color: color.fg }, content.site.title),
           sparkle(24, { marginLeft: 8 }),
         ]
       : []),
@@ -159,10 +160,10 @@ async function column(card: OgCard) {
       style,
       box(
         { alignItems: "flex-start" },
-        box(titleStyle(120), "rinverse"),
+        box(titleStyle(120), card.title ?? content.site.title),
         sparkle(60, { marginLeft: 16, marginTop: 28 }),
       ),
-      box({ marginTop: 32, fontSize: 32, color: color.dim }, TAGLINE),
+      box({ marginTop: 32, fontSize: 32, color: color.dim }, card.tagline ?? content.social.tagline),
     )
   }
 

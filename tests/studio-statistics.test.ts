@@ -6,7 +6,7 @@ import { dirname, join } from "node:path"
 import { dayIn } from "../src/lib/activity"
 import { createApp } from "../studio/server/app"
 import { loadDashboard } from "../studio/services/dashboard"
-import { activityOf, ceiling, type Contribution, coverageOf, cumulative, currentStreak, type Dataset, longestStreak, periodOf, previousOf, radarOf, report, type Solve } from "../studio/services/statistics/engine"
+import { solvesPerDay, activityOf, ceiling, type Contribution, coverageOf, cumulative, currentStreak, type Dataset, longestStreak, periodOf, previousOf, radarOf, report, type Solve } from "../studio/services/statistics/engine"
 import { filterFrom, statisticsView } from "../studio/services/statistics/routes"
 import { calendarProject, NOW } from "./fixtures/calendar"
 
@@ -119,7 +119,7 @@ describe("counting", () => {
   test("five axes, and everything else apart: web and unknown are never misc", () => {
     const radar = radarOf(mixed.solves)
     expect(radar.axes.map((a) => [a.key, a.practice, a.competition])).toEqual([["crypto", 1, 0], ["rev", 1, 0], ["pwn", 1, 0], ["forensics", 0, 1], ["misc", 0, 1]])
-    expect(radar.outside).toEqual([{ label: "not listed", n: 5 }, { label: "general skills", n: 1 }, { label: "no category", n: 1 }, { label: "web", n: 1 }])
+    expect(radar.outside.map(({ label, n }) => ({ label, n }))).toEqual([{ label: "not listed", n: 5 }, { label: "general skills", n: 1 }, { label: "no category", n: 1 }, { label: "web", n: 1 }])
     expect(radar.axes.reduce((n, a) => n + a.practice + a.competition, 0) + radar.outside.reduce((n, o) => n + o.n, 0)).toBe(13)
     expect([0, 3, 4, 5, 29, 41, 120].map(ceiling)).toEqual([4, 4, 4, 5, 40, 50, 200])
   })
@@ -174,12 +174,50 @@ describe("counting", () => {
     expect(line.at(-1)).toEqual({ key: TODAY, added: 2, total: 3 })
   })
 
+  test("solves per solve day is made of dated solve records, top and bottom", () => {
+    const one = mixed.solves.find((s) => s.day)!
+    const solves = [
+      { ...one, key: "a", day: "2026-12-01", n: 1 },
+      { ...one, key: "b", day: "2026-12-01", n: 1 },
+      { ...one, key: "c", day: "2026-12-02", n: 1 },
+      { ...one, key: "undated", day: undefined, n: 4 },
+    ]
+    // a platform's total for a day and a hand-logged entry are on the calendar only
+    const day = (d: string, more: object) => ({ day: d, count: 5, kind: "solve" as const, group: "practice" as const, platform: "picoctf", public: true, ...more })
+    const made = report({ ...mixed, solves, contributions: [day("2026-12-01", { aggregate: true }), day("2026-12-09", { hand: true })] }, { range: "all" })
+    expect(made.activity).toMatchObject({ datedSolves: 3, datedDays: 2, perSolveDay: 1.5, solveDays: 2 })
+    expect(solvesPerDay([], TODAY).perSolveDay).toBeUndefined()
+  })
+
+  test("a topic sits under web only where that is written down, and is counted once", () => {
+    const one = mixed.solves[0]
+    const lab = (key: string, platform: string, topic: string) => ({ ...one, key, platform, group: "practice" as const, name: key, n: 1, category: undefined, topic })
+    const solves = [
+      lab("a", "portswigger", "SQL injection"),
+      lab("b", "portswigger", "Path traversal"),
+      lab("c", "portswigger", "Essential skills"),
+      lab("d", "pwncollege", "sql injection"),
+      { ...lab("e", "ctf", "web"), category: "web" as const },
+    ]
+    const made = report({ ...mixed, solves, contributions: [] }, { range: "all" })
+    expect(made.categories.map((c) => [c.label, c.n])).toEqual([["web", 3], ["essential skills", 1], ["sql injection", 1]])
+    expect(made.categories[0].children).toEqual([{ label: "path traversal", n: 1 }, { label: "sql injection", n: 1 }, { label: "web, no topic", n: 1 }])
+    expect(made.categories.reduce((n, c) => n + c.n, 0)).toBe(5)
+    expect(made.radar.outside[0]).toMatchObject({ label: "web", n: 3 })
+    // the source words stay on the record, and both filters find it
+    expect(made.solves[0]).toMatchObject({ topic: "SQL injection", category: undefined })
+    expect(report({ ...mixed, solves, contributions: [] }, { range: "all", category: "web" }).figures.total).toBe(3)
+    expect(report({ ...mixed, solves, contributions: [] }, { range: "all", category: "sql injection" }).figures.total).toBe(2)
+  })
+
   test("weeks start where you say, months and years add up", () => {
     const list = [done("2026-12-20", { count: 2 }), done("2026-12-21", { group: "competition" }), done("2026-01-05", { aggregate: true, hand: true })]
     expect(activityOf(list, undefined, TODAY, 1).activeWeeks).toBe(3)
     expect(activityOf(list, undefined, TODAY, 0).activeWeeks).toBe(2)
     const seen = activityOf(list, undefined, TODAY, 1)
-    expect(seen).toMatchObject({ activeDays: 3, contributions: 4, bestDay: { day: "2026-12-20", count: 2 }, bestMonth: { month: "2026-12", count: 3 }, perSolveDay: 4 / 3, aggregate: 1, byHand: 1 })
+    expect(seen).toMatchObject({ activeDays: 3, contributions: 4, bestDay: { day: "2026-12-20", count: 2 }, bestMonth: { month: "2026-12", count: 3 }, aggregate: 1, byHand: 1 })
+    // the average is not made here: these are calendar counts, not solve records
+    expect(seen).not.toHaveProperty("perSolveDay")
     expect(seen.monthly.at(-1)).toMatchObject({ key: "2026-12", practice: 2, competition: 1, total: 3 })
     expect(seen.yearly).toHaveLength(1)
   })

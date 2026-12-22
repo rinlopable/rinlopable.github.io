@@ -17,7 +17,7 @@ import { readSettings } from "./settings/store"
 
 export class Invalid extends Error {}
 
-export type Kind = "manual" | "auto" | "before-restore" | "before-delete" | "before-publish" | "before-competitions" | "before-practice" | "before-media"
+export type Kind = "manual" | "auto" | "before-restore" | "before-delete" | "before-publish" | "before-competitions" | "before-practice" | "before-media" | "before-site"
 export type Manifest = {
   version: 1
   id: string

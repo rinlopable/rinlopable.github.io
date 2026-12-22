@@ -13,17 +13,11 @@
   nothing that needs a day, and every place that leaves something out says how many.
 */
 import { addDays, isDay, weekday } from "../../../src/lib/activity"
-import { type Category, CATEGORIES } from "../../../src/lib/categories"
+import { type Category, CATEGORIES, parentOf } from "../../../src/lib/categories"
+import { AXES, type Axis, ceiling } from "../../../src/lib/radar"
 
 /** the five axes of the radar. other names for them are in src/lib/categories.ts */
-export const AXES = [
-  ["crypto", "Cryptography"],
-  ["rev", "Reverse Engineering"],
-  ["pwn", "Binary Exploitation"],
-  ["forensics", "Digital Forensics"],
-  ["misc", "Miscellaneous"],
-] as const
-export type Axis = (typeof AXES)[number][0]
+export { AXES, ceiling, type Axis }
 const isAxis = (key: string): key is Axis => AXES.some(([axis]) => axis === key)
 
 export const NOT_LISTED = "not listed"
@@ -165,6 +159,24 @@ export const inside = (day: string | undefined, period: Period | undefined) => !
 export const labelFor = ({ category, topic }: { category?: string; topic?: string }) =>
   category && Object.hasOwn(CATEGORIES, category) ? CATEGORIES[category as Category] : category || topic?.toLowerCase() || UNKNOWN
 
+/** the group a solve is shown under: its parent when there is a written rule, or itself */
+export const groupFor = (r: { platform: string; category?: string; topic?: string }) => {
+  const parent = parentOf(r)
+  return parent ? CATEGORIES[parent] : labelFor(r)
+}
+/** a filter for a parent also takes what is under it */
+const isIn = (r: { platform: string; category?: string; topic?: string }, wanted: string) => labelFor(r) === wanted || groupFor(r) === wanted
+
+/**
+ * Known dated solves per day that has one. Both halves come from the same solve
+ * records: a platform's total for a day, or an entry logged by hand, is in neither.
+ */
+export function solvesPerDay(solves: Solve[], today: string) {
+  const dated = solves.filter((s) => s.day && s.day <= today)
+  const days = new Set(dated.map((s) => s.day)).size
+  return { datedSolves: amount(dated), datedDays: days, perSolveDay: days ? amount(dated) / days : undefined }
+}
+
 const matches = (filter: Filter) => (r: { group: string; platform: string; public: boolean }) =>
   (!filter.kind || r.group === filter.kind) &&
   (!filter.platform || r.platform === filter.platform) &&
@@ -228,7 +240,6 @@ export function activityOf(list: Contribution[], period: Period | undefined, tod
   const days = new Map<string, number>()
   for (const c of here) days.set(c.day, (days.get(c.day) ?? 0) + c.count)
   const solveDays = new Set(here.filter(isSolve).map((c) => c.day))
-  const solveCount = sum(here.filter(isSolve), (c) => c.count)
   const months = new Map<string, number>()
   for (const [day, n] of days) months.set(day.slice(0, 7), (months.get(day.slice(0, 7)) ?? 0) + n)
   const best = (map: Map<string, number>) => [...map].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0]
@@ -244,7 +255,6 @@ export function activityOf(list: Contribution[], period: Period | undefined, tod
     solveDays: solveDays.size,
     activeWeeks: new Set([...days.keys()].map((d) => weekOf(d, weekStart))).size,
     contributions: sum(here, (c) => c.count),
-    perSolveDay: solveDays.size ? solveCount / solveDays.size : undefined,
     bestDay: best(days) && { day: best(days)![0], count: best(days)![1] },
     bestMonth: best(months) && { month: best(months)![0], count: best(months)![1] },
     longest: longestStreak(days.keys()),
@@ -281,29 +291,30 @@ export function cumulative(solves: Solve[], period: Period | undefined, today: s
 
 /* the radar */
 
+/** what a parent group is made of. empty when nothing was put under it */
+function childrenOf(label: string, list: Solve[]) {
+  if (!list.some((s) => s.name && parentOf(s))) return []
+  return [...Map.groupBy(list, (s) => (parentOf(s) ? labelFor(s) : `${label}, no topic`))]
+    .map(([child, mine]) => ({ label: child, n: amount(mine) }))
+    .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label))
+}
+
 export function radarOf(solves: Solve[]) {
   const zero = () => ({ practice: 0, competition: 0 })
   const axes = Object.fromEntries(AXES.map(([key]) => [key, zero()])) as Record<Axis, ReturnType<typeof zero>>
-  const outside = new Map<string, number>()
+  const rest: Solve[] = []
   for (const s of solves) {
     if (s.category && isAxis(s.category)) axes[s.category][s.group] += s.n
-    else {
-      const label = !s.name ? NOT_LISTED : labelFor(s)
-      outside.set(label, (outside.get(label) ?? 0) + s.n)
-    }
+    else rest.push(s)
   }
   return {
     axes: AXES.map(([key, name]) => ({ key, name, ...axes[key] })),
-    outside: [...outside].map(([label, n]) => ({ label, n })).sort((a, b) => b.n - a.n || a.label.localeCompare(b.label)),
+    outside: [...Map.groupBy(rest, (s) => (!s.name ? NOT_LISTED : groupFor(s)))]
+      .map(([label, list]) => ({ label, n: amount(list), children: childrenOf(label, list) }))
+      .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label)),
   }
 }
 
-/** a round number to put at the rim, the same for everything that is compared */
-export function ceiling(max: number) {
-  if (max <= 4) return 4
-  const step = 10 ** Math.floor(Math.log10(max))
-  return [1, 2, 4, 5, 8, 10].map((m) => m * step).find((value) => value >= max)!
-}
 
 /* write-ups */
 
@@ -357,14 +368,14 @@ export function report(data: Dataset, filter: Filter) {
   const weekStart = filter.weekStart ?? 1
 
   const fits = matches(filter)
-  const chosen = (s: Solve) => fits(s) && (!filter.category || labelFor(s) === filter.category)
+  const chosen = (s: Solve) => fits(s) && (!filter.category || isIn(s, filter.category))
   /** everything the filters other than the period allow */
   const everSolves = data.solves.filter(chosen)
-  const everDays = data.contributions.filter((c) => fits(c) && (!filter.category || labelFor(c) === filter.category) && c.count > 0 && c.day <= today)
+  const everDays = data.contributions.filter((c) => fits(c) && (!filter.category || isIn(c, filter.category)) && c.count > 0 && c.day <= today)
   const solvesIn = (p: Period | undefined) => everSolves.filter((s) => inside(s.day, p))
   const solves = solvesIn(period)
 
-  const activity = activityOf(everDays, period, today, weekStart)
+  const activity = { ...activityOf(everDays, period, today, weekStart), ...solvesPerDay(solves, today) }
   const solveDaysEver = everDays.filter(isSolve).map((c) => c.day)
 
   const takenPart = (list: Solve[]) => {
@@ -420,11 +431,13 @@ export function report(data: Dataset, filter: Filter) {
       }
     })
 
-  const categories = [...Map.groupBy(solves, (s) => (!s.name ? NOT_LISTED : labelFor(s)))].map(([label, list]) => {
-    const months = cumulative(everSolves.filter((s) => (!s.name ? NOT_LISTED : labelFor(s)) === label), period, today)
+  const under = (s: Solve) => (!s.name ? NOT_LISTED : groupFor(s))
+  const categories = [...Map.groupBy(solves, under)].map(([label, list]) => {
+    const months = cumulative(everSolves.filter((s) => under(s) === label), period, today)
     const dated = list.flatMap((s) => (s.day ? [s.day] : [])).sort()
     return {
       label,
+      children: childrenOf(label, list),
       key: list.find((s) => s.category)?.category,
       n: amount(list),
       practice: amount(list.filter((s) => s.group === "practice")),

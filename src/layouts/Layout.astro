@@ -23,7 +23,7 @@ import Breadcrumbs from "@/components/Breadcrumbs.astro"
 import Footer from "@/components/Footer.astro"
 import Header from "@/components/Header.astro"
 import MetaHead from "@/components/MetaHead.astro"
-import { NAVIGATION, SITE } from "@/consts"
+import { SECTION_LINKS, SITE } from "@/consts"
 import { normalizePath } from "@/lib/utils"
 
 type Props = {
@@ -33,7 +33,7 @@ type Props = {
 const { crumbs = [] } = Astro.props
 
 const pathname = normalizePath(Astro.url.pathname) || "/"
-const section = NAVIGATION.find(({ href }) => pathname.startsWith(`${href}/`))
+const section = SECTION_LINKS.find(({ href }) => pathname.startsWith(`${href}/`))
 const trail =
   section && crumbs.length > 0 && crumbs[0].href !== section.href
     ? [section, ...crumbs]

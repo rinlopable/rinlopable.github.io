@@ -36,13 +36,32 @@ const CHART = [
   "................",
   "................",
 ]
-const chart = () => {
+const drawn = (grid: string[]) => {
   const colors: Record<string, string> = { o: OUTLINE_A, h: TONES.crypto.l, m: TONES.crypto.m }
-  const cells = CHART.flatMap((row, y) => [...row].map((key, x) => (colors[key] ? `<rect x="${x}" y="${y}" width="1" height="1" fill="${colors[key]}"/>` : ""))).join("")
+  const cells = grid.flatMap((row, y) => [...row].map((key, x) => (colors[key] ? `<rect x="${x}" y="${y}" width="1" height="1" fill="${colors[key]}"/>` : ""))).join("")
   return `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${cells}</svg>`
 }
 
+/* and a little browser window, for the site page */
+const WINDOW = [
+  "................",
+  "................",
+  ".oooooooooooooo.",
+  ".ohohohoooooooo.",
+  ".oooooooooooooo.",
+  ".ohhhhhhhhhhhho.",
+  ".ohmmmmmmmmmhho.",
+  ".ohhhhhhhhhhhho.",
+  ".ohmmmmhhmmmmho.",
+  ".ohmmmmhhhhhhho.",
+  ".ohmmmmhhmmmmho.",
+  ".ohhhhhhhhhhhho.",
+  ".oooooooooooooo.",
+  "................",
+  "................",
+  "................",
+]
 export const loadArt = (fs: SafeFs) => ({
   cat: fs.read("art", "src/components/CatArt.astro").match(/<svg[\s\S]*<\/svg>/)?.[0] ?? "",
-  icons: Object.fromEntries([...(Object.keys(SET_A) as IconName[]).map((name) => [name, icon(name)]), ["chart", chart()]]),
+  icons: Object.fromEntries([...(Object.keys(SET_A) as IconName[]).map((name) => [name, icon(name)]), ["chart", drawn(CHART)], ["window", drawn(WINDOW)]]),
 })

@@ -4,10 +4,26 @@ import MetaPage from "@/components/MetaPage.astro"
 import PixelCat from "@/components/PixelCat.astro"
 import WriteupList from "@/components/WriteupList.astro"
 import Layout from "@/layouts/Layout.astro"
+import QuickLinks from "@/components/QuickLinks.astro"
+import PublicStats from "@/components/PublicStats.astro"
 import { getWriteups } from "@/lib/content"
+import content from "@/lib/site-content"
+import { external, resolved, type Content } from "@/lib/site-schema"
+
+const { home } = content
+const { me, school, ctf, math } = home.cards
+const github = content.profiles.find((p) => p.id === "github")?.href
+const handle = github?.startsWith("https://github.com/") ? github.split("/")[3] : undefined
+const away = (href: string) => (external(href) ? { target: "_blank", rel: "noopener noreferrer" } : {})
+// text and the words that open a card, in the order you wrote them
+const bio = home.bio.split(/\{(me|school|ctf|math)\}/)
+const links = resolved(content, home.links)
+const sections = home.sections.filter((s: Content["home"]["sections"][number]) => s.show).map((s: Content["home"]["sections"][number]) => s.id)
+// the line under the intro comes after the links only while they are first
+const linksFirst = sections[0] === "links"
 
 // newest by publication date; drafts only show up while running locally
-const recent = (await getWriteups({ drafts: true })).slice(0, 5)
+const recent = (await getWriteups({ drafts: true })).slice(0, home.recent.count)
 ---
 
 <Layout>
@@ -15,69 +31,71 @@ const recent = (await getWriteups({ drafts: true })).slice(0, 5)
 
   <div class="home">
     <header class="intro">
-      <h1>rinverse<span class="star">✧</span></h1>
+      <h1>{home.heading}<span class="star">✧</span></h1>
 
       <details class="definition">
-        <summary>rin · verse</summary>
-        <p>rin + universe. or inverse, if you're into math.</p>
+        <summary>{home.definition.word}</summary>
+        <p>{home.definition.meaning}</p>
       </details>
     </header>
 
     <div class="profile">
       <div class="bio">
         <p class="rin-line">
-          hi! i'm
+          {bio.map((part: string, i: number) => i % 2 === 0 ? part : (
+            part === "me" ? (
           <span class="rin-hint">
             <button
               type="button"
               class="rin-word"
               aria-controls="rin-me"
               aria-expanded="false"
-            >regina</button><span
+            >{me.word}</button><span
               id="rin-me"
               class="rin-card"
               role="group"
-              aria-label="About Regina"
+              aria-label={me.label}
               hidden
             >
               <span class="rin-row">
                 <span class="rin-avatar" aria-hidden="true">
                   r<sup>−1</sup>
-                  <img
-                    src="https://github.com/rinlopable.png?size=112"
+                  {handle && <img
+                    src={`https://github.com/${handle}.png?size=112`}
                     width="48"
                     height="48"
                     alt=""
                     loading="lazy"
                     referrerpolicy="no-referrer"
-                  />
+                  />}
                 </span>
 
                 <span>
-                  <b>regina</b>
-                  <a
-                    href="https://github.com/rinlopable"
+                  <b>{me.name}</b>
+                  {handle && <a
+                    href={github}
                     target="_blank"
                     rel="noopener noreferrer"
-                  >@rinlopable ↗</a>
+                  >@{handle} ↗</a>}
                 </span>
               </span>
 
-              <span class="rin-note">
-                try clicking the cat :P
-              </span>
-            </span></span>, a cs student at
+              {me.note && <span class="rin-note">
+                {me.note}
+              </span>}
+            </span></span>
+            ) : part === "school" ? (
           <span class="rin-hint">
             <button
               type="button"
               class="rin-word"
               aria-controls="rin-ugm"
               aria-expanded="false"
-            >ugm</button><span
+            >{school.word}</button><span
               id="rin-ugm"
               class="rin-card"
               role="group"
-              aria-label="University"
+              aria-label={school.label}
               hidden
             >
               <svg
@@ -139,27 +157,26 @@ const recent = (await getWriteups({ drafts: true })).slice(0, 5)
                 />
               </svg>
 
-              <b>universitas gadjah mada</b>
-              <span>computer science · iup '25</span>
+              <b>{school.title}</b>
+              <span>{school.text}</span>
 
               <a
-                href="https://ugm.ac.id/en/"
-                target="_blank"
-                rel="noopener noreferrer"
-              >yogyakarta, indonesia ↗</a>
-            </span></span>.
-          i play
+                href={school.link.href}
+                {...away(school.link.href)}
+              >{school.link.label}</a>
+            </span></span>
+            ) : part === "ctf" ? (
           <span class="rin-hint">
             <button
               type="button"
               class="rin-word"
               aria-controls="rin-ctf"
               aria-expanded="false"
-            >ctfs</button><span
+            >{ctf.word}</button><span
               id="rin-ctf"
               class="rin-card"
               role="group"
-              aria-label="Capture the flag"
+              aria-label={ctf.label}
               hidden
             >
               <span class="rin-row">
@@ -187,86 +204,76 @@ const recent = (await getWriteups({ drafts: true })).slice(0, 5)
                 </svg>
 
                 <span>
-                  <b>capture the flag</b>
+                  <b>{ctf.title}</b>
                   <span class="rin-mono">
-                    crypto · web · forensics
+                    {ctf.text}
                   </span>
                 </span>
               </span>
 
-              <a href="/writeups">my writeups →</a>
+              <a href={ctf.link.href} {...away(ctf.link.href)}>{ctf.link.label}</a>
             </span></span>
-          and mostly do
+            ) : (
           <span class="rin-hint">
             <button
               type="button"
               class="rin-word accent"
               aria-controls="rin-math"
               aria-expanded="false"
-            >crypto</button><span
+            >{math.word}</button><span
               id="rin-math"
               class="rin-card"
               role="group"
-              aria-label="Modular inverse"
+              aria-label={math.label}
               hidden
             >
-              <b>why r⁻¹?</b>
+              <b>{math.title}</b>
 
               <span>
-                the little logo is a modular inverse.
+                {math.text}
               </span>
 
-              <span class="rin-eq" aria-live="polite">
-                3 × 5 ≡ 1 (mod 7)
+              <span class="rin-eq" aria-live="polite" data-examples={JSON.stringify(math.examples)}>
+                {math.examples[0]}
               </span>
 
               <button type="button" class="rin-next">
-                another example ↻
+                {math.button}
               </button>
-            </span></span>.
+            </span></span>
+            )
+          ))}
         </p>
 
-        <p>
-          figured i'd put my write-ups here instead of
-          letting them rot in my folders :D
-        </p>
+        {home.aside && <p>
+          {home.aside}
+        </p>}
       </div>
 
       <PixelCat />
     </div>
 
-    <nav class="quick-links">
-      <a href="/writeups">writeups</a>
-      <span>·</span>
-      <a href="/projects">projects</a>
-      <span>·</span>
-      <a
-        href="https://github.com/rinlopable"
-        target="_blank"
-        rel="noopener noreferrer"
-      >github ↗</a>
-      <span>·</span>
-      <a
-        href="https://www.linkedin.com/in/regina-putri-642665281/"
-        target="_blank"
-        rel="noopener noreferrer"
-      >linkedin ↗</a>
-    </nav>
+    {linksFirst && <QuickLinks links={links} />}
 
     <hr />
 
-    <ActivityCalendar />
+    {sections.map((id: string) => (
+      id === "links" ? (!linksFirst && <QuickLinks links={links} />)
+      : id === "activity" ? <ActivityCalendar />
+      : id === "stats" ? <PublicStats heading={home.stats.heading} />
+      : (
+        <section>
+          <div class="section-heading">
+            <h2>{home.recent.heading}</h2>
+            <a href="/writeups">{home.recent.more}</a>
+          </div>
 
-    <section>
-      <div class="section-heading">
-        <h2>recent writeups</h2>
-        <a href="/writeups">view all →</a>
-      </div>
-
-      {recent.length > 0
-        ? <WriteupList items={recent} showGroup />
-        : <p class="empty">coming soon :)</p>}
-    </section>
+          {recent.length > 0
+            ? <WriteupList items={recent} showGroup />
+            : <p class="empty">{home.recent.empty}</p>}
+        </section>
+      )
+    ))}
   </div>
 </Layout>
 
@@ -689,9 +696,9 @@ const recent = (await getWriteups({ drafts: true })).slice(0, 5)
 
     const image = line.querySelector("img")
 
-    image.addEventListener("error", () => image.remove())
+    image?.addEventListener("error", () => image.remove())
 
-    if (image.complete && !image.naturalWidth) {
+    if (image && image.complete && !image.naturalWidth) {
       image.remove()
     }
 
@@ -861,16 +868,11 @@ const recent = (await getWriteups({ drafts: true })).slice(0, 5)
 
     // Interactive math card
 
-    const examples = [
-      "3 × 5 ≡ 1 (mod 7)",
-      "2 × 6 ≡ 1 (mod 11)",
-      "5 × 8 ≡ 1 (mod 13)",
-      "4 × 13 ≡ 1 (mod 17)"
-    ]
+    const examples = JSON.parse(line.querySelector(".rin-eq")?.dataset.examples ?? "[]")
 
     let n = 0
 
-    line.querySelector(".rin-next").addEventListener(
+    line.querySelector(".rin-next")?.addEventListener(
       "click",
       () => {
         n = (n + 1) % examples.length

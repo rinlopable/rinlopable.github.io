@@ -2,10 +2,16 @@
 import MetaPage from "@/components/MetaPage.astro"
 import ProjectCard from "@/components/ProjectCard.astro"
 import Layout from "@/layouts/Layout.astro"
+import content from "@/lib/site-content"
 import { getCollection } from "astro:content"
 
+// your own order first, then featured ones, then the newest
+const chosen = content.projects.order
+const at = (id: string) => (chosen.includes(id) ? chosen.indexOf(id) : chosen.length)
 const projects = (await getCollection("projects")).sort(
   (a, b) =>
+    at(a.id) - at(b.id) ||
+    Number(b.data.featured ?? false) - Number(a.data.featured ?? false) ||
     (b.data.startDate?.getTime() ?? 0) - (a.data.startDate?.getTime() ?? 0),
 )
 ---
@@ -14,11 +20,11 @@ const projects = (await getCollection("projects")).sort(
   <MetaPage
     slot="head"
     title="projects"
-    description="things i've built or keep tinkering with, collected in one place."
+    description={content.pages.projects.description}
     empty={projects.length === 0}
   />
   <h1 class="page-title">projects</h1>
-  {projects.length === 0 && <p class="empty-state">working on it hehe</p>}
+  {projects.length === 0 && <p class="empty-state">{content.pages.projects.empty}</p>}
   <ul>
     {projects.map((project) => <ProjectCard project={project} />)}
   </ul>

@@ -25,4 +25,31 @@ const WRITTEN: Record<string, Category> = {
 export const categoryNamed = (text: string): Category | undefined =>
   WRITTEN[text.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\b(category|kategori|challenges?|soal)\b/g, " ").trim().replace(/ +/g, " ")]
 
+/*
+  Topics a platform names that sit under one category, written out one by one.
+  Only PortSwigger's Web Security Academy is here: all of it is web security, so
+  its topic names are not a guess. The topic stays as it is, and anything not on
+  this list stays on its own.
+*/
+const PARENTS: Record<string, { category: Category; topics: string[] }> = {
+  portswigger: {
+    category: "web",
+    topics: [
+      "sql injection", "cross-site scripting", "cross-site request forgery", "clickjacking", "dom-based vulnerabilities",
+      "cross-origin resource sharing", "xml external entity injection", "server-side request forgery", "http request smuggling",
+      "os command injection", "server-side template injection", "path traversal", "access control vulnerabilities",
+      "authentication", "websockets", "web cache poisoning", "web cache deception", "insecure deserialization",
+      "information disclosure", "business logic vulnerabilities", "http host header attacks", "oauth authentication",
+      "file upload vulnerabilities", "jwt", "prototype pollution", "graphql api vulnerabilities", "race conditions",
+      "nosql injection", "api testing", "web llm attacks",
+    ],
+  },
+}
+
+export const parentOf = ({ platform, category, topic }: { platform?: string; category?: string; topic?: string }): Category | undefined => {
+  const rule = !category && platform && Object.hasOwn(PARENTS, platform) ? PARENTS[platform] : undefined
+  const name = topic?.toLowerCase().replace(/\s*\([a-z0-9]+\)/g, "").trim()
+  return rule && name && rule.topics.includes(name) ? rule.category : undefined
+}
+
 export const CATEGORY_KEYS = Object.keys(CATEGORIES) as [Category, ...Category[]]

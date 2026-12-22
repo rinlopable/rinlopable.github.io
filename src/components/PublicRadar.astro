@@ -1,0 +1,40 @@
+---
+// Five points, drawn when the site is built. No script, and a table says the same.
+import { ceiling, NARROW as G, nameAt, points, spot } from "@/lib/radar"
+
+type Props = { axes: { key: string; name: string; n: number }[] }
+const { axes } = Astro.props
+const sum = axes.reduce((n, a) => n + a.n, 0)
+const max = ceiling(Math.max(0, ...axes.map((a) => a.n)))
+const share = (n: number) => (sum ? `${Math.round((n / sum) * 100)}%` : "0%")
+---
+
+<figure class="public-radar">
+  <svg viewBox={`0 0 ${G.W} ${G.H}`} role="img" aria-label={`solves by category: ${axes.map((a) => `${a.name} ${a.n}`).join(", ")}`}>
+    {[0.25, 0.5, 0.75, 1].map((s) => <polygon class="grid" points={points(G, axes.map(() => s))} />)}
+    {axes.map((_, i) => <line class="grid" x1={G.CX} y1={G.CY} x2={spot(G, i, 1)[0].toFixed(1)} y2={spot(G, i, 1)[1].toFixed(1)} />)}
+    <text class="ring" x={G.CX + 4} y={G.CY - G.R + 11}>{max}</text>
+    <polygon class="shape" points={points(G, axes.map((a) => a.n / max))} />
+    {axes.map((a, i) => {
+      const [x, y] = spot(G, i, a.n / max)
+      return <circle class="dot" cx={x.toFixed(1)} cy={y.toFixed(1)} r="4"><title>{`${a.name}: ${a.n} (${share(a.n)} of these five)`}</title></circle>
+    })}
+    {axes.map((a, i) => {
+      const words = [...a.name.split(" "), String(a.n)]
+      const at = nameAt(G, i, words.length)
+      return (
+        <text class="name" x={at.x.toFixed(1)} y={at.y.toFixed(1)} text-anchor={at.anchor}>
+          {words.map((word, n) => <tspan x={at.x.toFixed(1)} dy={n ? 15 : 0} class={n === words.length - 1 ? "n" : undefined}>{word}</tspan>)}
+        </text>
+      )
+    })}
+  </svg>
+  <figcaption>how public solves are spread over five categories. it counts solves, not skill.</figcaption>
+  <details>
+    <summary>as a table</summary>
+    <table>
+      <thead><tr><th scope="col">category</th><th scope="col">solves</th><th scope="col">of these five</th></tr></thead>
+      <tbody>{axes.map((a) => <tr><th scope="row">{a.name}</th><td>{a.n}</td><td>{share(a.n)}</td></tr>)}</tbody>
+    </table>
+  </details>
+</figure>

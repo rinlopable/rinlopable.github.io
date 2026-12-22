@@ -12,9 +12,9 @@ export type Platform = {
   note?: string
   more?: string
 }
-type Props = { platforms: Platform[]; competitions?: Platform[] }
+type Props = { platforms: Platform[]; competitions?: Platform[]; total?: boolean }
 
-const { platforms, competitions = [] } = Astro.props
+const { platforms, competitions = [], total: showTotal = true } = Astro.props
 const totalOf = (list: Platform[]) => sumOf(list.map((p) => ({ count: p.total })))
 const total = totalOf([...platforms, ...competitions])
 // headings appear only once there is something to tell apart
@@ -27,14 +27,14 @@ const FOLD_OVER = 40
 ---
 
 <h1 class="page-title">solved</h1>
-<p class="total" data-pixel-hover>
+{showTotal && <p class="total" data-pixel-hover>
   <PixelIcon name="trophy" size={24} />
   <span>{total} challenges and labs so far ^^</span>
-</p>
+</p>}
 
 {sections.map((section) => (
 <>
-{competitions.length > 0 && <h2 class="section">{section.title} <small>{totalOf(section.rows)}</small></h2>}
+{competitions.length > 0 && <h2 class="section">{section.title} {showTotal && <small>{totalOf(section.rows)}</small>}</h2>}
 <div class="index">
   {section.rows.map((p) => {
     const folds = p.total > FOLD_OVER && p.groups.some((g) => g.solves.length)

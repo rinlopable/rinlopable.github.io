@@ -1,7 +1,7 @@
 ---
 import MetaImage from "@/components/MetaImage.astro"
 import { SITE } from "@/consts"
-import { TAGLINE } from "@/lib/og-size"
+import content from "@/lib/site-content"
 import { pageTitle } from "@/lib/content"
 import { author, jsonLd } from "@/lib/structured-data"
 
@@ -16,7 +16,9 @@ type Props = {
 const { title, description = SITE.description, noindex = false, empty = false } = Astro.props
 
 const base = Astro.site ?? new URL(Astro.url.origin)
-const ogTitle = title ?? SITE.title
+// the home page may have its own words for a shared link
+const ogTitle = title ?? (content.social.title || SITE.title)
+const ogDescription = (!title && content.social.description) || description
 const fullTitle = title ? pageTitle(title) : SITE.title
 const canonical = new URL(Astro.url.pathname, base)
 ---
@@ -41,11 +43,11 @@ const canonical = new URL(Astro.url.pathname, base)
 )}
 
 <meta property="og:title" content={ogTitle}>
-<meta property="og:description" content={description}>
+<meta property="og:description" content={ogDescription}>
 <meta property="og:url" content={canonical}>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content={SITE.title}>
 <meta property="og:locale" content={SITE.locale.replace("-", "_")}>
-<MetaImage slug="default" alt={`${SITE.title}: ${TAGLINE}`} />
+<MetaImage slug="default" alt={`${SITE.title}: ${content.social.tagline}`} />
 <meta name="twitter:title" content={ogTitle}>
-<meta name="twitter:description" content={description}>
+<meta name="twitter:description" content={ogDescription}>

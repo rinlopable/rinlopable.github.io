@@ -508,6 +508,11 @@ competitions and write-ups.
 - **radar**: how solves are spread over crypto, reverse, pwn, forensics and misc, by the names in
   `src/lib/categories.ts`. web and anything else is listed beside it, never put in misc. it counts
   solves and does not measure skill.
+- **topics under web**: a portswigger topic such as sql injection sits under web, because that list
+  is written down in `src/lib/categories.ts`. it is counted once, keeps its own name, and a topic
+  that is not listed stays where it was.
+- **solves per solve day**: solves with their own date, divided by the days that have one. numbers
+  a platform only gave for a day are in neither.
 - **write-up coverage**: solves with a published write-up, over named solves that may have one.
   totals without names and pwn.college are left out.
 - **taken part in**: a competition with a solve of yours, or with a place or score you wrote down.
@@ -666,6 +671,33 @@ counts:
 
 `bun run typecheck:studio` checks studio's types. `bun run check:studio` clicks through the most
 important parts in the edge or chrome you already have, on a made-up project. ci does not run it.
+
+### site
+
+The **site** page edits what the website says without opening the code: titles and descriptions,
+the homepage text, hover cards and section order, header, footer and homepage links, projects,
+the optional public numbers, and how a shared link looks.
+
+- The words live in `data/site-content.json` (public). It is checked when studio saves and again
+  when the website is built. It holds plain text only, and links must be a page of this site,
+  `https://` or `mailto:`.
+- What you type is a private draft in `.studio/site-draft.json`. **review** shows every change,
+  and **apply** backs up, writes and builds the website to check it. A failed build puts everything
+  back. Studio never commits or pushes: the live website changes after you do.
+- **check the live website** asks your own site which words it was built from
+  (`/site-version.json`). It is only asked when you press it.
+- **preview** builds the website in a temporary folder, now and with your draft, and serves it on
+  this computer only, at desktop or phone width, light or dark.
+- An applied version is kept each time, and can be put back into the draft.
+
+**Projects.** A draft lives in `drafts/_projects/<slug>/` (git ignores it). Publishing copies the
+text and only the pictures it uses to `src/content/projects/<slug>/`; unpublishing moves it back.
+The website shows the card (cover, title, description, dates, tags, link). The long description,
+gallery and role are kept for a project page that is not designed yet.
+
+**Public numbers.** A radar and lists of categories, platforms and competitions can be shown on the
+home page. All of them start switched off. They are calculated from what `/solved` already shows,
+never from the private statistics, so hidden platforms and names cannot reach them.
 
 ## roadmap
 

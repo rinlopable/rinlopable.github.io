@@ -9,11 +9,12 @@ type Props = { project: CollectionEntry<"projects"> }
 const { project } = Astro.props
 const { name, description, link, tags, image, startDate, endDate } =
   project.data
+const Cover = link ? "a" : "span"
 ---
 
 <li>
   {image && (
-      <a
+      <Cover
         href={link}
         target="_blank"
         rel="noopener noreferrer"
@@ -21,10 +22,10 @@ const { name, description, link, tags, image, startDate, endDate } =
         aria-hidden="true"
       >
         <Image src={image} alt="" width={640} height={336} />
-      </a>
+      </Cover>
     )}
   <entry-info>
-    <a href={link} target="_blank" rel="noopener noreferrer">{name}</a>
+    {link ? <a href={link} target="_blank" rel="noopener noreferrer">{name}</a> : <b>{name}</b>}
     <entry-meta>
       {startDate && (
           <project-dates>
@@ -41,10 +42,10 @@ const { name, description, link, tags, image, startDate, endDate } =
             )}
           </project-dates>
         )}
-      <project-link>
+      {link && <project-link>
         <ExternalIcon aria-hidden="true" />
         {new URL(link).hostname}
-      </project-link>
+      </project-link>}
     </entry-meta>
     <p>{description}</p>
     {tags && tags.length > 0 && (
@@ -63,7 +64,7 @@ const { name, description, link, tags, image, startDate, endDate } =
     align-items: flex-start;
     gap: var(--space-s);
 
-    > a {
+    > :is(a, span) {
       flex-shrink: 0;
       inline-size: 14rem;
 
@@ -77,7 +78,7 @@ const { name, description, link, tags, image, startDate, endDate } =
       display: flex;
       flex-direction: column;
 
-      > a {
+      > :is(a, b) {
         font-size: var(--step-1);
         line-height: calc(var(--leading-offset) + 1em);
         font-weight: var(--font-weight-medium);
@@ -143,7 +144,7 @@ const { name, description, link, tags, image, startDate, endDate } =
     @media (width < 40rem) {
       flex-direction: column;
 
-      > a {
+      > :is(a, span) {
         inline-size: 100%;
         max-inline-size: 32rem;
       }
