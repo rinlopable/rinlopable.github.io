@@ -1,6 +1,6 @@
 /* Shapes the /solved page. Named lists only for platforms that allow it. */
-import { eventSlug, type Entry } from "./activity"
-import type { PublicEvent } from "./ctfd"
+import type { Entry } from "./activity"
+import type { Competition } from "./competitions"
 import type { Stats } from "./solved"
 
 export type Solve = { name: string; day?: string; href?: string }
@@ -41,21 +41,19 @@ export const pwncollegeGroups = (records: Entry[]) =>
 export const countedGroups = ({ categories }: Stats): Group[] =>
   categories.map(([label, count]) => ({ label: label.toLowerCase(), count, solves: [] }))
 
-/** one competition: category counts, with names only where they were published */
-export function eventRow(event: PublicEvent, writeups = new Map<string, string>()) {
-  const groups: Group[] = event.categories.map(([category, count]) => ({
-    label: category,
-    count,
-    solves: (event.solves ?? [])
-      .filter((s) => s.category === category)
-      .sort((a, b) => (a.day ?? "~").localeCompare(b.day ?? "~") || naturally(a.name, b.name))
-      .map((s) => ({
-        name: s.name,
-        day: s.day,
-        href: writeups.get(`${eventSlug(event.name)}/${s.name.toLowerCase()}`),
-      })),
-  }))
-  return { label: event.name, icon: "trophy" as const, groups, total: event.total }
+/** one competition: category counts, with names only where they are public */
+export function eventRow({ name, total, solves }: Competition) {
+  const groups: Group[] = [...Map.groupBy(solves, (s) => s.category)]
+    .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
+    .map(([category, list]) => ({
+      label: category,
+      count: list.length,
+      solves: list
+        .filter((s) => s.name)
+        .sort((a, b) => (a.day ?? "~").localeCompare(b.day ?? "~") || naturally(a.name!, b.name!))
+        .map((s) => ({ name: s.name!, day: s.day, href: s.href })),
+    }))
+  return { label: name, icon: "trophy" as const, groups, total }
 }
 
 export const sumOf =(items: { count: number }[]) => items.reduce((sum, i) => sum + i.count, 0)

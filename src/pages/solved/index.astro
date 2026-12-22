@@ -6,6 +6,8 @@ import { parseEntries } from "@/lib/activity"
 import { getWriteups } from "@/lib/content"
 import type { PublicEvent } from "@/lib/ctfd"
 import type { Stats } from "@/lib/solved"
+import { competitions } from "@/lib/competitions"
+import { dayOf } from "@/lib/utils"
 import { countedGroups, cryptohackGroups, eventRow, pwncollegeGroups, sumOf } from "@/lib/solved-page"
 
 // globs, so the site still builds when a platform has no data
@@ -46,14 +48,25 @@ const platforms: Platform[] = [
 
 const imported = import.meta.glob<PublicEvent[]>("../../../data/competitions.json", { eager: true, import: "default" })
 const events = Object.values(imported)[0] ?? []
-// by event folder and challenge name, for the events whose names are published
-const written = new Map(
-  (await getWriteups()).map((w) => [`${w.id.split("/")[0]}/${w.title.toLowerCase()}`, w.href]),
-)
-const competitions = events.map((e) => eventRow(e, written))
+// recorded solves and published write-ups, each challenge once
+const fromWriteups = (await getWriteups())
+  .filter((w) => w.group.kind === "competition")
+  .map((w) => ({
+    id: w.id,
+    uid: w.entry.data.uid,
+    title: w.title,
+    href: w.href,
+    category: w.categories[0],
+    slug: w.group.slug,
+    event: w.group.name,
+    day: w.solved && dayOf(w.solved),
+  }))
+const counted = competitions(events, fromWriteups)
+for (const warning of counted.warnings) console.warn(`[competitions] ${warning}`)
+const rows = counted.rows.map(eventRow)
 ---
 
 <Layout>
   <MetaPage slot="head" title="solved" description="every ctf challenge and lab i've solved so far, counted per platform ^^" />
-  <SolvedIndex platforms={platforms} competitions={competitions} />
+  <SolvedIndex platforms={platforms} competitions={rows} />
 </Layout>

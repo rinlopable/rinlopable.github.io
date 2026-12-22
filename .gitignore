@@ -13,6 +13,7 @@ pnpm-debug.log*
 .claude/
 # kept local on purpose
 docs/activity-calendar-study.md
+docs/roadmap.md
 # raw account exports and anything private
 data/activity/private/
 # unfinished write-ups and their assets, never committed

@@ -1,0 +1,38 @@
+[
+  {
+    "name": "Schematics CTF 2026 – Penyisihan",
+    "total": 4,
+    "categories": [
+      [
+        "crypto",
+        3
+      ],
+      [
+        "misc",
+        1
+      ]
+    ],
+    "solves": [
+      {
+        "uid": "qrsekuwjafcp",
+        "category": "crypto",
+        "day": "2026-10-25"
+      },
+      {
+        "uid": "embfmdbmcglx",
+        "category": "crypto",
+        "day": "2026-10-25"
+      },
+      {
+        "uid": "ctbvxjpusvmt",
+        "category": "crypto",
+        "day": "2026-10-25"
+      },
+      {
+        "uid": "enghofsibrti",
+        "category": "misc",
+        "day": "2026-10-25"
+      }
+    ]
+  }
+]

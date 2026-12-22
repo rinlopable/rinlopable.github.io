@@ -13,14 +13,21 @@ bun run build    # type check + static build into dist/
 
 ## publishing a write-up
 
-1. pick a group folder in `src/content/writeups/`, one per competition
-   (`example-ctf-2026`), platform (`cryptohack`) or your own notes (`notes`).
+write in `drafts/`, publish into `src/content/writeups/`. both use the same layout.
+
+1. pick a group folder, one per competition (`example-ctf-2026`), platform (`cryptohack`) or your
+   own notes (`notes`): `drafts/<group>/`.
 2. for a competition or platform, copy `_template/event.yaml` into it once. `team` is optional and
    not shown; each write-up is about a challenge you solved yourself.
-3. copy `_template/challenge.md` to `<group>/<challenge>.md`, or to
-   `<group>/<challenge>/index.md` when it has images (put them in `assets/`
+3. copy `_template/challenge.md` to `drafts/<group>/<challenge>.md`, or to
+   `drafts/<group>/<challenge>/index.md` when it has images (put them in `assets/`
    and write `![alt](./assets/x.png)`).
-4. write it, delete `draft: true`, check it locally, then commit and push.
+4. write it and check it with `bun run dev`.
+5. to publish: move that write-up (with its `assets/`) to the same path under
+   `src/content/writeups/`, delete `draft: true`, add `date`. copy the group's `event.yaml` there
+   too (without it the write-up is not counted as a competition solve), and take unpublished
+   challenge names out of its `order`. for a competition, run `bun run activity:ctfd`. then test,
+   build, commit and push.
 
 only `title`, `category` and `date` are required (a draft may leave `date` out). the url is
 `/writeups/<group>/<challenge>/`, so pick names you won't want to change.
@@ -78,10 +85,17 @@ fonts are IBM Plex (`src/assets/fonts/OFL-IBM-Plex.txt`) and STIX Two Math
 
 ### drafts
 
-`draft: true` write-ups are never loaded into a production build, pictures included
-(`src/lib/published-only.ts`, checked by `tests/drafts.test.ts`). anything in `public/`
-is always deployed, so keep write-up assets next to the write-up. a committed draft is
-still readable in this public repository.
+unfinished write-ups live in `drafts/`, which git ignores. only `bun run dev` reads that folder.
+a `draft: true` write-up anywhere else is left out of production builds too, pictures included
+(`src/lib/published-only.ts`, checked by `tests/drafts.test.ts`), but once committed it is
+readable in this public repository. anything in `public/` is always deployed, so keep write-up
+assets next to the write-up.
+
+`drafts/` is only on this computer, so back it up:
+
+```powershell
+Compress-Archive -Path drafts -DestinationPath "$HOME/Documents/rinverse-drafts-$(Get-Date -Format yyyy-MM-dd).zip"
+```
 
 ## activity calendar
 
@@ -116,17 +130,16 @@ run these from the repo root. `q` cancels any question; nothing is saved until y
 | **edit** / **remove** a solve | `activity:solved edit <platform>`, `… remove <platform>` | found by name |
 | list solves | `activity:solved list <platform>` | shows private names |
 | rebuild their public files | `activity:solved` | |
-| **import** a ctf | `activity:ctfd import <file>.json` | see ctf competitions below |
+| **record** ctf solves by hand | `activity:ctfd add` | many at once, see competitions below |
+| **edit** / **remove** one ctf solve | `activity:ctfd edit "<event>"`, `… remove-solve "<event>"` | `edit` also links a write-up |
+| **import** a ctf | `activity:ctfd import <file>.json` | optional, while the site is up |
 | list ctf solves and ids | `activity:ctfd list` | |
 | publish / hide a ctf's names | `activity:ctfd names "<event>"` | check the event's rules first |
 | **remove** a ctf | `activity:ctfd remove "<event>"` | |
-| after writing a ctf write-up | `activity:ctfd` | links it to its solve |
+| after publishing a ctf write-up | `activity:ctfd` | asks before linking by title |
 | log something by hand (calendar only) | `activity:add [platform] [count] [date]` | names typed here are public |
 | list / edit / remove those | `activity:list`, `activity:edit <id>`, `activity:remove <id>` | |
 | check everything | `test`, then `build` | |
-
-to fix a date or name on a ctf solve, `remove` the event and import it again (an import never
-replaces a saved date).
 
 **backup** (`data/activity/private/` is not in git; it holds your username and private names, so
 keep the zip outside the repo):
@@ -205,10 +218,38 @@ bun run activity:solved                     # just rebuild counts and calendar
 
 `tryhackme` and `htb` work the same way: `bun run activity:solved add tryhackme` (or `htb`).
 
-### ctf competitions (CTFd)
+### ctf competitions
 
-1. log in to the event, open `https://<event>/api/v1/users/me/solves` and save the page as
-   `data/activity/private/exports/<event>.json`. do it soon, events get taken down.
+`/solved` counts competitions from two places, each challenge once: published write-ups in a
+competition folder, and solves you record. a recorded solve needs no write-up and no working
+event website. `activity:competition` is another name for `activity:ctfd`.
+
+```sh
+bun run activity:ctfd add "Example CTF 2026"
+```
+
+then one line per solve, and an empty line to finish. leave the date empty (or `u`) if unknown:
+
+```text
+name | category | 2026-03-14
+another one | web
+```
+
+challenge names stay in `data/activity/private/ctfd.json`; `data/competitions.json` gets the
+event name and, per solve, a random id, the category and the date. after checking the event's
+rules, `names "<event>"` publishes that event's names (run it again to hide them). also `list`,
+`edit`, `remove-solve`, `remove`.
+
+**linking a write-up.** a link is never guessed: the command asks when a title matches, `edit`
+lets you pick one, or put `uid: solve:<id>` (ids from `data/competitions.json`) or
+`uid: ctfd:<event-folder>/<challenge id>` in the write-up. until it is linked, a write-up in a
+category that has an unlinked solve is counted as that solve, not as an extra one, and the build
+warns. the event's folder name must be the event name in kebab-case.
+
+**importing from CTFd**, while the site is still up:
+
+1. log in, open `https://<event>/api/v1/users/me/solves` and save the page as
+   `data/activity/private/exports/<event>.json`.
 2. if that shows a login page or an error, make an access token in the event's settings and
    run this in your own terminal (never paste the token anywhere else):
 
@@ -217,14 +258,8 @@ bun run activity:solved                     # just rebuild counts and calendar
    ```
 3. `bun run activity:ctfd import <event>.json`, type the event name, check the preview, confirm.
 
-use your own solves, not the team list. times are turned into WITA days. challenge names stay
-private; after checking the event's rules, `bun run activity:ctfd names "<event>"` publishes
-them for that event (run it again to hide them). also `list`, `remove "<event>"`.
-
-for a write-up about one of these, put it in `src/content/writeups/<event-name-in-kebab-case>/`,
-give it the challenge name as `title` (or `uid: ctfd:<event-folder>/<id>`, ids from
-`activity:ctfd list`), set `solved`, and run `bun run activity:ctfd`. it then counts as that solve,
-not an extra one. the build warns about a write-up that is not linked.
+use your own solves, not the team list. times are turned into WITA days. a solve with the same
+name and category as a recorded one is only merged if you say so.
 
 ### data format
 
@@ -285,9 +320,6 @@ the local content cache.
 
 ## roadmap
 
-- activity sync: importers for picoctf and ctfd exports next (each verified
-  first)
 - activity calendar, later: maybe a scheduled sync with github actions
-- custom open graph images
 - more mascot moments: magnifier cat for empty search results, sleeping cat on
   an empty projects page

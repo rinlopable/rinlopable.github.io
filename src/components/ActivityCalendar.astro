@@ -676,6 +676,9 @@ const label = (date: string, total: number, published?: number) =>
       for (const button of panel.querySelectorAll<HTMLElement>(".sources button")) {
         button.setAttribute("aria-pressed", String(button.dataset.source === source))
       }
+      // a year already showing this source needs no rewriting of its 365 days
+      if ((panel.dataset.filter ?? "all") === source) return
+      panel.dataset.filter = source
       for (const cell of panel.querySelectorAll<HTMLElement>("button.day")) {
         const counts: Record<string, number> = JSON.parse(cell.dataset.counts!)
         const total =

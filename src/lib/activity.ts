@@ -229,6 +229,8 @@ export function collect(entries: Entry[], writeups: WriteupSource[], today: stri
     }
     if (fromEvent) {
       kept.source = "ctf"
+      // it is that recorded solve now, not a loose write-up
+      kept.origin = "import"
       kept.event ??= record.event
     }
     kept.href ??= record.href
@@ -237,17 +239,19 @@ export function collect(entries: Entry[], writeups: WriteupSource[], today: stri
     for (const key of keys) seen.set(key, kept)
   }
 
-  // a write-up about a competition you imported should have been linked by
-  // `activity:ctfd`; point it out when it was not, as it may count twice
-  const linked = new Set(entries.map((e) => e.writeup))
-  const imported = new Set(
-    entries.filter((e) => e.source === "ctf" && e.origin === "import").map((e) => eventSlug(e.event ?? "")),
-  )
-  for (const r of records) {
-    if (r.origin === "writeup" && r.kind === "solve" && r.writeup && !linked.has(r.writeup) &&
-        imported.has(r.writeup.split("/")[0])) {
-      warnings.push(`write-up not linked to an imported solve, run \`bun run activity:ctfd\`: ${r.writeup}`)
-    }
+  // a write-up about a competition with recorded solves may be one of them,
+  // even when nobody linked the two yet: never count both
+  const recorded = records.filter((r) => r.source === "ctf" && r.origin === "import" && !r.writeup)
+  for (const r of [...records]) {
+    if (r.origin !== "writeup" || r.kind !== "solve" || !r.writeup) continue
+    const slug = r.writeup.split("/")[0]
+    const at = recorded.findIndex(
+      (c) => eventSlug(c.event ?? "") === slug && c.category === r.category,
+    )
+    if (at < 0) continue
+    recorded.splice(at, 1)
+    records.splice(records.indexOf(r), 1)
+    warnings.push(`write-up not linked to its solve, run \`bun run activity:ctfd\`: ${r.writeup}`)
   }
 
   // 2. an unnamed count already includes dated solves known from elsewhere

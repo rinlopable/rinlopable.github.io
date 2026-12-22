@@ -22,9 +22,10 @@ const platforms: Platform[] = [
   { label: "picoctf", icon: "trophy", note: "900 easy · 99 medium", groups: [{ label: "general skills", count: 999, solves: [] }], total: 999, more: "/solved/picoctf/" },
   { label: "portswigger", icon: "web", note: "2 apprentice · 250 practitioner", groups: [{ label: "sql injection", count: 252, solves: [] }], total: 252, more: "/solved/portswigger/" },
 ]
+const made = (category: string, i: number, name?: string, day?: string) => ({ key: `${category}-${i}`, category, name, day })
 const competitions = [
-  eventRow({ name: "Simulated CTF with a Very Long Official Event Name 2026 Qualifiers", total: 3, categories: [["crypto", 2], ["web", 1]] }),
-  eventRow({ name: "Simulated Public CTF", total: 2, categories: [["pwn", 2]], solves: [{ name: long, category: "pwn", day: "2026-03-02" }, { name: "undated one", category: "pwn" }] }),
+  eventRow({ name: "Simulated CTF with a Very Long Official Event Name 2026 Qualifiers", total: 3, solves: [made("crypto", 1), made("crypto", 2), made("web", 3)] }),
+  eventRow({ name: "Simulated Public CTF", total: 2, solves: [made("pwn", 1, long, "2026-03-02"), made("pwn", 2, "undated one")] }),
 ]
 ---
 

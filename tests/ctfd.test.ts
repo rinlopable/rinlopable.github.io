@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { collect, parseEntries, type WriteupSource } from "../src/lib/activity"
-import { ctfEntries, mergeSolves, parseCtfd, publicEvent } from "../src/lib/ctfd"
+import { competitions } from "../src/lib/competitions"
+import { ctfEntries, linkWriteups, mergeSolves, parseCtfd, publicEvent } from "../src/lib/ctfd"
 import { eventRow } from "../src/lib/solved-page"
 
 const today = "2026-12-21"
@@ -53,9 +54,10 @@ describe("what gets published", () => {
   test("no names unless the event allows it", () => {
     const text = JSON.stringify([publicEvent(event), ctfEntries([event])])
     for (const secret of ["Alpha", "Beta", "secretname", "flag", "17:30"]) expect(text).not.toContain(secret)
-    expect(publicEvent({ ...event, showNames: true }).solves?.map((s) => s.name)).toEqual(["Alpha", "Beta"])
+    expect(publicEvent({ ...event, showNames: true }).solves.map((s) => s.name)).toEqual(["Alpha", "Beta"])
     expect(() => parseEntries(ctfEntries([{ ...event, showNames: true }]))).not.toThrow()
-    expect(eventRow(publicEvent(event))).toMatchObject({ label: "Demo CTF", total: 2 })
+    const [row] = competitions([publicEvent(event)], []).rows
+    expect(eventRow(row)).toMatchObject({ label: "Demo CTF", total: 2 })
   })
 
   const writeup = (slug: string, title: string, solved: string, uid?: string): WriteupSource => ({
@@ -93,9 +95,13 @@ describe("what gets published", () => {
     expect(run(false, [], [crowd]).solved.reduce((n, r) => n + r.count, 0)).toBe(3)
   })
 
-  test("a write-up is exactly its own solve, by title or by challenge id", () => {
-    for (const w of [writeup("a", "Alpha", "2026-03-09"), writeup("w", "my notes", "2026-03-01", "ctfd:demo-ctf/3")]) {
-      const { solved, warnings } = run(false, [w], [crowd])
+  test("a confirmed link or a challenge id is exactly its own solve", () => {
+    const confirmed = { ...crowd, solves: crowd.solves.map((s, i) => (i ? s : { ...s, writeup: "demo-ctf/a" })) }
+    for (const [w, events] of [
+      [writeup("a", "Alpha", "2026-03-09"), confirmed],
+      [writeup("w", "my notes", "2026-03-01", "ctfd:demo-ctf/3"), crowd],
+    ] as const) {
+      const { solved, warnings } = run(false, [w], [events])
       expect(solved).toHaveLength(3)
       expect(solved.filter((r) => r.href)).toHaveLength(1)
       // the event's time wins over the write-up's
@@ -104,9 +110,14 @@ describe("what gets published", () => {
     }
   })
 
-  test("a title shared by two challenges is not guessed, and is pointed out", () => {
-    const { solved, warnings } = run(false, [writeup("w", "Warmup", "2026-03-01")], [crowd])
-    expect(solved).toHaveLength(4)
+  test("a matching title is only suggested, and still never counts twice", () => {
+    const w = writeup("a", "Alpha", "2026-03-09")
+    expect(linkWriteups(crowd, [w]).links.size).toBe(0)
+    expect(linkWriteups(crowd, [w]).suggestions.map((s) => s.solve.name)).toEqual(["Alpha"])
+    // two challenges share this title: both are offered, neither is chosen
+    expect(linkWriteups(crowd, [writeup("w", "Warmup", "2026-03-01")]).suggestions).toHaveLength(2)
+    const { solved, warnings } = run(false, [w], [crowd])
+    expect(solved).toHaveLength(3)
     expect(warnings.join()).toContain("not linked")
   })
 })
@@ -142,7 +153,14 @@ describe("the command", () => {
     expect(existsSync(path("competitions.json"))).toBe(false)
 
     await cli(["import", "demo.json"], ["Demo CTF", "y"])
-    expect(json("competitions.json")).toEqual([{ name: "Demo CTF", total: 1, categories: [["crypto", 1]] }])
+    expect(json("competitions.json")).toEqual([
+      {
+        name: "Demo CTF",
+        total: 1,
+        categories: [["crypto", 1]],
+        solves: [{ uid: expect.stringMatching(/^[a-z]{12}$/), category: "crypto", day: "2026-03-01" }],
+      },
+    ])
     expect(json("ctf-solved.json")).toHaveLength(1)
 
     expect(await cli(["import", "demo.json"], ["demo ctf"])).toContain("already up to date")
@@ -161,7 +179,10 @@ describe("the command", () => {
     await cli(["import", "demo.json"], ["Demo CTF", "y"])
     expect(json("ctf-solved.json")[0].writeup).toBeUndefined()
     writeFileSync(path("writeups/demo-ctf/alpha.md"), md(false))
-    await cli([], [])
+    // published now, but a title is not proof: it asks, and "no" links nothing
+    await cli([], ["n"])
+    expect(json("ctf-solved.json")[0].writeup).toBeUndefined()
+    await cli([], ["y"])
     expect(json("ctf-solved.json")[0].writeup).toBe("demo-ctf/alpha")
   })
 

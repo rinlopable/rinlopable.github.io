@@ -1,0 +1,46 @@
+[
+  {
+    "id": "ctf-schematics-ctf-2026-penyisihan-2026-10-25-1",
+    "uid": "solve:qrsekuwjafcp",
+    "day": "2026-10-25",
+    "source": "ctf",
+    "kind": "solve",
+    "count": 1,
+    "event": "Schematics CTF 2026 – Penyisihan",
+    "category": "crypto",
+    "origin": "import"
+  },
+  {
+    "id": "ctf-schematics-ctf-2026-penyisihan-2026-10-25-2",
+    "uid": "solve:embfmdbmcglx",
+    "day": "2026-10-25",
+    "source": "ctf",
+    "kind": "solve",
+    "count": 1,
+    "event": "Schematics CTF 2026 – Penyisihan",
+    "category": "crypto",
+    "origin": "import"
+  },
+  {
+    "id": "ctf-schematics-ctf-2026-penyisihan-2026-10-25-3",
+    "uid": "solve:ctbvxjpusvmt",
+    "day": "2026-10-25",
+    "source": "ctf",
+    "kind": "solve",
+    "count": 1,
+    "event": "Schematics CTF 2026 – Penyisihan",
+    "category": "crypto",
+    "origin": "import"
+  },
+  {
+    "id": "ctf-schematics-ctf-2026-penyisihan-2026-10-25-4",
+    "uid": "solve:enghofsibrti",
+    "day": "2026-10-25",
+    "source": "ctf",
+    "kind": "solve",
+    "count": 1,
+    "event": "Schematics CTF 2026 – Penyisihan",
+    "category": "misc",
+    "origin": "import"
+  }
+]
