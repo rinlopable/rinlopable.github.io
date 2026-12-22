@@ -6,6 +6,7 @@ import { openEditor } from "./editor.js"
 import { newWriteup, writeupsPage } from "./writeups.js"
 import { historyPage } from "./history.js"
 import { interruptedPublish, reviewPage } from "./review.js"
+import { importPage, openImport } from "./import.js"
 
 const root = document.documentElement
 /** the open editor: it survives a lock, and is asked before you leave it */
@@ -15,7 +16,7 @@ let route = location.hash.startsWith("#/") ? location.hash : "#/"
 const SECTIONS = [
   ["dashboard", "trophy", "#/"],
   ["writeups", "notes", "#/writeups"],
-  ["import center", "misc"],
+  ["import center", "misc", "#/import"],
   ["competitions", "pwn"],
   ["practice", "crypto"],
   ["calendar", "rev"],
@@ -24,7 +25,7 @@ const SECTIONS = [
 ]
 
 function sidebar() {
-  const here = /^#\/(writeups|new|edit|history|review|unpublish)/.test(route) ? "writeups" : "dashboard"
+  const here = /^#\/(writeups|new|edit|history|review|unpublish)/.test(route) ? "writeups" : route.startsWith("#/import") ? "import center" : "dashboard"
   $("#nav").replaceChildren(
     ...SECTIONS.map(([name, icon, to]) =>
       el(
@@ -230,12 +231,12 @@ function dashboard(data) {
           { class: "actions" },
           el("button", { class: "btn solid", type: "button", disabled: !latest, onclick: () => go(`#/edit/${latest.id}`) }, "keep writing"),
           el("button", { class: "btn lav", type: "button", onclick: () => go("#/new") }, "new writeup"),
-          soon("import a file"),
+          el("button", { class: "btn lav", type: "button", onclick: () => go("#/import") }, "import a file"),
           soon("add ctf solves"),
           soon("sync practice"),
           el("a", { class: "btn", href: "https://rinlopable.github.io/", target: "_blank", rel: "noreferrer" }, "live site ↗"),
         ),
-        el("p", { class: "sub" }, "importing and syncing come in later checkpoints."),
+        el("p", { class: "sub" }, "syncing and adding solves come in a later checkpoint."),
       ),
       pixelCat(),
     ),
@@ -305,8 +306,11 @@ async function show() {
     else if (route.startsWith("#/unpublish/")) await reviewPage(decodeURIComponent(route.slice(12)), true)
     else if (route === "#/writeups") await writeupsPage()
     else if (route === "#/new") await newWriteup()
+    else if (route === "#/import") await importPage(pixelCat)
+    else if (route.startsWith("#/import/")) editor = await openImport(route.slice(9), (opened) => (editor = opened))
     else if (route === "#/backups") await showBackups()
     else await showDashboard()
+    wakeCat()
   } catch (error) {
     if (error.status !== 401) message(`something went wrong: ${error.message}`)
   }

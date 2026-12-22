@@ -191,7 +191,7 @@ export const currentHash = (root: string, id: string) => createStore(root).hash(
 /* writing */
 
 const slugLike = /^[a-z0-9][a-z0-9.+_-]*$/
-const newSlug = /^[a-z0-9][a-z0-9-]*$/
+export const newSlug = /^[a-z0-9][a-z0-9-]*$/
 
 const realDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value)
 
@@ -221,7 +221,7 @@ export function check(key: string, value: unknown): unknown {
 }
 
 /** only drafts/ is ever written, and only while git ignores it */
-function writable(root: string, path: string) {
+export function writable(root: string, path: string) {
   if (!path.startsWith("drafts/")) throw new NotAllowed(path)
   requireIgnored(root, [path])
   return path
@@ -281,9 +281,9 @@ export function saveWriteup(root: string, id: string, change: Change, now: Date)
   return { hash: sha256(next), path: target, edited: statSync(join(root, target)).mtime.toISOString() }
 }
 
-const slugFrom = (title: string) => eventSlug(title).replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "")
+export const slugFrom = (title: string) => eventSlug(title).replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "")
 
-const taken = (root: string, id: string) =>
+export const taken = (root: string, id: string) =>
   listWriteups(root).some((w) => w.id === id) || [PUBLISHED, "drafts"].some((top) => existsSync(join(root, top, id)) || existsSync(join(root, top, `${id}.md`)))
 
 type New = { title: string; category: string; event?: string; eventName?: string; slug?: string }

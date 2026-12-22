@@ -25,6 +25,7 @@ import { createSafeFs } from "./safe-fs"
 import { Conflict } from "./store"
 import { listVersions, readVersion, restoreVersion, saveVersion } from "../services/history"
 import { previewOg } from "../services/og"
+import { importRoutes } from "../services/import/routes"
 import { pendingPublish, plan, publish, recoverPublish, siteBuild, type Build } from "../services/publish"
 
 const HERE = join(import.meta.dirname, "..")
@@ -36,6 +37,7 @@ const FILES: Record<string, [path: string, type: string]> = {
   "/preview.js": [join(HERE, "app/preview.js"), "text/javascript; charset=utf-8"],
   "/theme.js": [join(HERE, "app/theme.js"), "text/javascript; charset=utf-8"],
   "/app.css": [join(HERE, "app/app.css"), "text/css; charset=utf-8"],
+  "/import.css": [join(HERE, "app/import.css"), "text/css; charset=utf-8"],
   ...Object.fromEntries(
     [["sans", 400], ["sans", 500], ["sans", 600], ["mono", 400], ["mono", 500]].map(([family, weight]) => [
       `/fonts/${family}-${weight}.woff2`,
@@ -92,6 +94,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       headers: { ...SECURITY, "content-type": "application/json; charset=utf-8" },
     })
 
+  const imports = importRoutes(root, now, reply)
   const nonce = token()
   const serve = (content: string | Uint8Array<ArrayBuffer>, type: string, extra: Record<string, string> = {}) =>
     new Response(content, { headers: { ...SECURITY, "content-type": type, "x-dns-prefetch-control": "off", ...extra } })
@@ -321,6 +324,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       }
       if (publishing && pathname !== "/api/render") return reply(409, { error: "publishing is running. try again in a moment" })
       if (/^\/api\/(history|publish|og)/.test(pathname)) return workflow(request, url)
+      if (/^\/api\/import(\/|$)/.test(pathname)) return imports(request, url)
       return /^\/api\/(writeups|render)/.test(pathname) ? writeups(request, url) : backups(request, pathname)
     }
 
@@ -329,6 +333,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     if (pathname === "/api/art") return reply(200, loadArt(createSafeFs(root)))
     if (pathname.startsWith("/api/writeups")) return writeups(request, url)
     if (/^\/api\/(history|publish)/.test(pathname)) return workflow(request, url)
+    if (/^\/api\/import(\/|$)/.test(pathname)) return imports(request, url)
     return backups(request, pathname)
   }
 

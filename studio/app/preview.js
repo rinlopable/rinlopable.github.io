@@ -93,6 +93,7 @@ addEventListener("message", (event) => {
   if (event.source !== parent) return
   if (event.data?.type === "show") show(event.data)
   if (event.data?.type === "follow") follow(event.data)
+  if (event.data?.type === "top") scrollTo({ top: 0, behavior: "instant" })
   if (event.data?.type === "theme") document.documentElement.dataset.theme = event.data.theme
 })
 

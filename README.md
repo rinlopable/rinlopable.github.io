@@ -329,7 +329,7 @@ bun run studio
 it prints a link that works once, within two minutes (press enter for a new one). `ctrl+c`
 stops it. it listens on `127.0.0.1` only. `STUDIO_PORT` changes the port (default 4310).
 
-it has a dashboard, a write-up editor, version history, a publish review, and backups.
+it has a dashboard, a write-up editor, an import center, version history, a publish review, and backups.
 
 ### writing
 
@@ -358,6 +358,17 @@ article's `assets/` folder.
 "history" in the editor lists earlier versions, compares one with now (details and text), and
 restores it. what you had stays in the list, and nothing is deleted automatically. restoring
 a published article only changes its working copy.
+
+### importing old writeups
+
+"import center" reads a .pdf or .docx on this computer, next to an editor. you choose the
+sections that are yours, fix the text, fill in the details and look at the pictures. after a last review
+each chosen section becomes a private draft. nothing is chosen, guessed, rewritten or published for you,
+and recorded solves do not change.
+
+it needs a separate converter, which is private and not in this repository. import center says
+what to do when it is missing. the website and the rest of studio work without it. how it
+connects, and how long unfinished imports are kept: [studio/services/import](studio/services/import/README.md).
 
 ### publishing
 

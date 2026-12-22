@@ -10,6 +10,8 @@ export type Check = {
   message: string
   /** in the text as the editor shows it, counted from 1 */
   line?: number
+  /** about people, accounts or secrets rather than the article */
+  personal?: true
 }
 
 type Reference = { target: string; image: boolean; alt: string; line: number }
@@ -122,7 +124,7 @@ export type Subject = {
 
 export function checkArticle({ meta, body, has, assets, published, draftTitles, privateNames }: Subject) {
   const found: Check[] = []
-  const add = (level: Check["level"], message: string, line?: number) => found.push({ level, message, ...(line && { line }) })
+  const add = (level: Check["level"], message: string, line?: number, personal?: true) => found.push({ level, message, ...(line && { line }), ...(personal && { personal }) })
   const { references, prose, withoutMaths } = readBody(body)
 
   for (const key of META) {
@@ -172,7 +174,7 @@ export function checkArticle({ meta, body, has, assets, published, draftTitles, 
     ...Object.values(meta).filter((v) => typeof v === "string").map((v): [string] => [v as string]),
   ]
   for (const [text, line, words = text] of everything) {
-    const say = (message: string) => add("warning", line ? message : `in the details: ${message}`, line)
+    const say = (message: string) => add("warning", line ? message : `in the details: ${message}`, line, true)
     for (const [label, pattern] of SENSITIVE) {
       const match = text.match(pattern)?.[0]
       if (match) say(`${label}: ${HIDDEN.has(label) ? mask(match) : match.slice(0, 48)}`)

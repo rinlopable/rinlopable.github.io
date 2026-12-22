@@ -1,6 +1,6 @@
 /*
   The only way studio changes project files. Every change names the version it
-  read, is written atomically, and nothing is ever deleted outright.
+  read, is written atomically, and nothing of yours is ever deleted outright.
 
   All of it is synchronous on purpose: between "is this still the version I
   read?" and the rename, no other studio request can run.
@@ -75,6 +75,12 @@ export function createStore(root: string) {
       expectVersion(path, expect)
       writeAtomic(locate(path), data)
       return sha256(data)
+    },
+
+    /** takes back a file that was only just added, and only while it is still the same */
+    unwrite(path: string, expect: string) {
+      expectVersion(path, expect)
+      rmSync(locate(path), { maxRetries: 10, retryDelay: 50 })
     },
 
     /** moves a file to .studio/trash and returns what `untrash` needs */

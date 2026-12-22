@@ -3,14 +3,10 @@
   stop. Until the server has it, a copy stays in this browser, so a crash, a
   closed tab or an ended session loses nothing.
 */
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands"
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown"
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language"
-import { search, searchKeymap } from "@codemirror/search"
 import { Compartment, EditorState } from "@codemirror/state"
-import { drawSelection, EditorView, highlightActiveLine, keymap } from "@codemirror/view"
-import { tags } from "@lezer/highlight"
+import { EditorView } from "@codemirror/view"
 import * as md from "./commands.js"
+import { button, formattingToolbar, group, sourceEditing } from "./source.js"
 import { act, ago, api, art, confirmation, count, dialog, drawing, el, $, go, notice, remember, send, size } from "./ui.js"
 import { dateInput, effectiveTheme, ogCard } from "./parts.js"
 import { categoryPicker, slugOf } from "./writeups.js"
@@ -18,32 +14,6 @@ import { categoryPicker, slugOf } from "./writeups.js"
 const SAVE_AFTER_MS = 1200
 const RENDER_AFTER_MS = 350
 const META = ["title", "category", "solved", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt"]
-
-const highlight = HighlightStyle.define([
-  { tag: tags.heading, color: "var(--lav)", fontWeight: "600" },
-  { tag: tags.strong, fontWeight: "600" },
-  { tag: tags.emphasis, fontStyle: "italic" },
-  { tag: tags.strikethrough, textDecoration: "line-through" },
-  { tag: [tags.link, tags.url], color: "var(--lav)" },
-  { tag: tags.monospace, color: "var(--code)" },
-  { tag: [tags.quote, tags.comment], color: "var(--soft)" },
-  { tag: [tags.processingInstruction, tags.contentSeparator, tags.meta, tags.labelName], color: "var(--faint)" },
-  { tag: [tags.keyword, tags.tagName], color: "var(--lav)" },
-  { tag: [tags.string, tags.number], color: "var(--code)" },
-])
-
-const theme = EditorView.theme({
-  "&": { height: "100%", backgroundColor: "transparent", color: "var(--text)", fontSize: "14px" },
-  "&.cm-focused": { outline: "none" },
-  ".cm-scroller": { fontFamily: "PlexMono, monospace", lineHeight: "1.75", overflow: "auto" },
-  ".cm-content": { maxWidth: "76ch", margin: "0 auto", padding: "24px 20px 45vh", caretColor: "var(--lav)" },
-  ".cm-cursor": { borderLeftColor: "var(--lav)", borderLeftWidth: "2px" },
-  ".cm-activeLine": { backgroundColor: "var(--line-soft)" },
-  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--select)" },
-  ".cm-panels": { backgroundColor: "var(--panel)", color: "var(--text)", borderColor: "var(--line)" },
-  ".cm-textfield, .cm-button": { background: "var(--raise)", border: "1px solid var(--line)", color: "var(--text)" },
-  ".cm-searchMatch": { backgroundColor: "var(--lav-bg)", outline: "1px solid var(--lav)" },
-})
 
 const readAsDataUrl = (file) =>
   new Promise((resolve, reject) => {
@@ -98,31 +68,8 @@ export async function openEditor(id) {
     state: EditorState.create({
       doc: doc.body,
       extensions: [
-        EditorView.cspNonce.of($('meta[name="csp-nonce"]').content),
         readOnly.of(EditorState.readOnly.of(false)),
-        history(),
-        drawSelection(),
-        highlightActiveLine(),
-        EditorView.lineWrapping,
-        markdown({ base: markdownLanguage }),
-        syntaxHighlighting(highlight),
-        theme,
-        search({ top: true }),
-        EditorView.contentAttributes.of({ "aria-label": "markdown source", spellcheck: "false" }),
-        keymap.of([
-          { key: "Mod-b", run: md.wrap("**") },
-          { key: "Mod-i", run: md.wrap("*") },
-          { key: "Mod-Shift-x", run: md.wrap("~~") },
-          { key: "Mod-`", run: md.wrap("`", "`", "code") },
-          { key: "Mod-k", run: md.link },
-          { key: "Mod-Alt-m", run: md.wrap("$", "$", "x^2") },
-          { key: "Mod-Alt-Shift-m", run: md.mathBlock },
-          { key: "Mod-Alt-h", run: md.wrap(":spoiler[", "]") },
-          ...[1, 2, 3, 4].map((n) => ({ key: `Mod-Alt-${n}`, run: md.prefix(() => `${"#".repeat(n)} `) })),
-          ...searchKeymap,
-          ...historyKeymap,
-          ...defaultKeymap,
-        ]),
+        sourceEditing(),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) changed()
           if (update.selectionSet) rememberCursor()
@@ -623,50 +570,14 @@ export async function openEditor(id) {
 
   /* ---- layout ---- */
 
+  const toolbar = formattingToolbar(() => view, () => picker.click())
+
   const chip = el("span", { class: "status", "aria-live": "polite" })
   const words = el("span", { class: "faint words" })
   function updateCount() {
     const n = text().split(/\s+/).filter(Boolean).length
     words.textContent = `${count(n, "word")} · ${Math.max(1, Math.ceil(n / 200))} min`
   }
-
-  const button = (label, title, onclick, props = {}) => {
-    const keys = title.match(/\((ctrl\+[^,)]+)/)?.[1].split("+").map((k) => (k === "ctrl" ? "Control" : k.length === 1 ? k.toUpperCase() : k[0].toUpperCase() + k.slice(1))).join("+")
-    return el("button", { class: "tool", type: "button", title, "aria-label": title, "aria-keyshortcuts": keys, onmousedown: (e) => e.preventDefault(), onclick, ...props }, label)
-  }
-
-  const run = (command) => () => command(view)
-
-  async function askCode() {
-    const language = el("input", { id: "code-lang", placeholder: "python", autofocus: true })
-    const file = el("input", { id: "code-file", placeholder: "solve.py" })
-    const ok = await dialog("code block", el("div", { class: "form" },
-      el("div", { class: "field" }, el("label", { for: "code-lang" }, "language (optional)"), language),
-      el("div", { class: "field" }, el("label", { for: "code-file" }, "filename (optional)"), file)), [{ label: "insert", value: true }])
-    if (ok) md.codeBlock(view, language.value.trim(), file.value.trim())
-  }
-
-  const group = (...buttons) => el("span", { class: "tool-group" }, buttons)
-  const toolbar = el("div", { class: "toolbar", role: "toolbar", "aria-label": "formatting" },
-    group(...[1, 2, 3, 4].map((n) => button(`H${n}`, `heading ${n} (ctrl+alt+${n})`, run(md.prefix(() => `${"#".repeat(n)} `))))),
-    group(
-      button(el("b", {}, "B"), "bold (ctrl+b)", run(md.wrap("**"))),
-      button(el("i", {}, "I"), "italic (ctrl+i)", run(md.wrap("*"))),
-      button(el("s", {}, "S"), "strikethrough (ctrl+shift+x)", run(md.wrap("~~"))),
-    ),
-    group(button("`x`", "inline code (ctrl+`)", run(md.wrap("`", "`", "code"))), button("{ }", "code block", askCode)),
-    group(button("$x$", "inline math (ctrl+alt+m)", run(md.wrap("$", "$", "x^2"))), button("$$", "display math (ctrl+alt+shift+m)", run(md.mathBlock))),
-    group(button("spoiler", "inline spoiler (ctrl+alt+h)", run(md.wrap(":spoiler[", "]"))), button("▒▒", "spoiler block", run(md.spoilerBlock))),
-    group(button("link", "link (ctrl+k)", run(md.link)), button("image", "image", () => picker.click())),
-    group(
-      button("❝", "blockquote", run(md.prefix(() => "> "))),
-      button("1.", "numbered list", run(md.prefix((i) => `${i + 1}. `))),
-      button("•", "bulleted list", run(md.prefix(() => "- "))),
-      button("table", "table", run(md.table)),
-      button("―", "divider", run(md.divider)),
-    ),
-    group(button("↶", "undo (ctrl+z)", run(md.history.undo)), button("↷", "redo (ctrl+y)", run(md.history.redo))),
-  )
 
   const modeButtons = ["write", "split", "preview"].map((name) =>
     button(name, `${name} mode (ctrl+alt+${name[0]})`, () => setMode(name), { "data-mode": name }))

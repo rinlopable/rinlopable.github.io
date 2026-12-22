@@ -1,0 +1,131 @@
+/* the import center: landing, desk and final review. colours and controls come from app.css */
+.drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 210px; padding: 28px 20px; border: 1.5px dashed var(--line); border-radius: 14px; background: var(--panel); text-align: center }
+.drop.over { border-color: var(--lav); background: var(--lav-bg) }
+.drop.waiting { border-style: solid }
+.drop .btn { margin-top: 8px }
+.drop-title { font-size: 17px; font-weight: 500 }
+.plain li { border: 0; min-height: 0; padding: 4px 0; color: var(--soft); align-items: baseline }
+.setup { border: 1px solid var(--warn); border-radius: 14px; padding: 20px 24px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start }
+.setup h2 { font-size: 17px }
+.setup .path { padding: 0 }
+.setup ol { padding-left: 20px; list-style: decimal }
+.setup ol li { display: list-item; border: 0; min-height: 0; padding: 3px 0 }
+.setup code, .hint code { font: 12.5px PlexMono, monospace; background: var(--raise); border-radius: 4px; padding: 1px 5px }
+.file-name { overflow-wrap: anywhere }
+.reading { display: flex; flex-direction: column; gap: 12px; max-width: 560px }
+progress { width: 100%; height: 8px; accent-color: var(--lav) }
+
+/* desk */
+.desk .editor-top .doc-title { max-width: 30ch }
+.desk-body { flex: 1; min-height: 0; display: flex }
+.desk-doc { flex: 0 0 var(--docWidth, 36%); min-width: 0; display: flex; flex-direction: column; background: var(--panel) }
+.desk-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; position: relative }
+.desk .desk-side { display: flex; flex: 0 0 var(--sideWidth, 306px); padding: 0; gap: 0; overflow: hidden; border-left: 0 }
+/* the write-up editor hides its divider outside split mode; here both always divide something */
+.desk .desk-body > .divider { display: block; margin: 0 -3px; z-index: 1 }
+.desk-text > .toolbar, .doc-bar { flex: none }
+.no-doc .desk-doc, .no-doc .desk-doc + .divider, .no-side .desk-side, .no-side .desk-text + .divider { display: none !important }
+.doc-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 40px; padding: 5px 10px; border-bottom: 1px solid var(--line) }
+.doc-bar .spacer { flex: 1 }
+.doc-bar .doc-title { max-width: 26ch; white-space: nowrap }
+.doc-bar .tool:disabled { opacity: .4 }
+input.page-number { width: 40px; min-height: 26px !important; padding: 0 4px !important; text-align: center }
+.page-of, .zoom { font-size: 12.5px; color: var(--soft); align-self: center; white-space: nowrap }
+.zoom { min-width: 38px; text-align: center }
+.doc-scroll { flex: 1; min-height: 0; overflow: auto; padding: 12px; scrollbar-gutter: stable }
+.sheet { position: relative; margin: 0 auto; background: #fff; box-shadow: 0 0 0 1px var(--line); min-height: 200px }
+.sheet img { display: block; width: 100%; height: auto }
+.sheet.loading img { opacity: .5 }
+.spot { position: absolute; border-radius: 3px; border: 1px solid transparent }
+.spot:disabled { pointer-events: none }
+.spot.mine { background: #7956a517; border-color: #7956a540 }
+.spot.odd { border: 1px dashed #b27400 }
+.spot.now { border: 2px solid #7956a5 }
+.spot:hover { background: #7956a52e; border-color: #7956a5 }
+.doc-note { font-size: 12.5px; color: var(--soft); padding: 4px 4px 12px }
+.parts { display: flex; flex-direction: column; gap: 2px }
+.part { display: block; width: 100%; text-align: left; padding: 5px 9px; border-left: 3px solid transparent; border-radius: 4px; font-size: 13px; overflow-wrap: anywhere; white-space: pre-line }
+.part:disabled { color: var(--faint); text-decoration: line-through }
+.part.mine { border-left-color: var(--lav) }
+.part.odd { border-left-color: var(--warn) }
+.part.now { background: var(--lav-bg) }
+.part:hover:not(:disabled) { background: var(--raise) }
+.part .l1, .part .l2 { font-size: 15.5px }
+.part-code { display: block; white-space: pre; overflow-x: auto; font: 12px/1.55 PlexMono, monospace; background: var(--raise); border-radius: 5px; padding: 6px 8px }
+.part-picture { max-width: 100%; object-fit: contain; border: 1px solid var(--line); display: block }
+
+.desk .pane-edit { flex: 1 }
+.desk .pane-preview { flex: 1 }
+.desk[data-mode="write"] .pane-preview, .desk[data-mode="preview"] .pane-edit { display: none }
+.desk[data-mode="preview"] .toolbar { display: none }
+.desk-line:not(:empty) { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 8px 12px; border: 1px solid var(--lav); border-radius: 8px; background: var(--bg); font-size: 13px; z-index: 3 }
+
+.desk-tabs { display: flex; flex-wrap: wrap; gap: 1px; padding: 6px 8px; border-bottom: 1px solid var(--line) }
+.desk-tabs .tool[aria-selected="true"] { background: var(--lav-bg); color: var(--lav) }
+.desk-panel { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 40px; display: flex; flex-direction: column; gap: 14px; scrollbar-gutter: stable }
+.desk-panel > * { flex-shrink: 0 }
+.desk-panel:focus { outline: none }
+.desk-panel input[type="checkbox"] { width: 16px; height: 16px; flex: none; accent-color: var(--lav); min-height: 0 }
+.desk-section { align-items: flex-start; padding: 8px 6px; gap: 9px; border-radius: 6px }
+.desk-section.now { background: var(--lav-bg) }
+.desk-section input { margin-top: 3px }
+.desk-section .grow, .check .grow, .picture .grow, .checks .grow { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; font-size: 12px }
+.section-name { text-align: left; font-size: 13.5px; font-weight: 500; overflow-wrap: anywhere }
+.section-name:hover { color: var(--lav) }
+.says { font-size: 12px; color: var(--soft); overflow-wrap: anywhere }
+.mini-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.mini-actions .back { padding: 3px 4px 3px 0 }
+.btn.small, select.small { min-height: 28px !important; padding: 2px 9px !important; font-size: 12.5px }
+.desk-side select.small { width: auto }
+.path.small { font-size: 11.5px; padding: 0; color: var(--faint) }
+.alike { border: 1px solid var(--warn); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px }
+.picture { flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 0 }
+.picture-top { display: flex; gap: 10px }
+.thumb { flex: none; width: 84px; height: 62px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--bg) }
+.thumb img { width: 100%; height: 100%; object-fit: contain }
+.thumb.covered img { filter: blur(6px) }
+.part-picture.covered { filter: blur(9px) }
+.decide { border: 1px solid var(--warn); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px }
+.desk-panel .checks li { align-items: flex-start }
+.check.done { opacity: .75 }
+.check.done .section-name { text-decoration: line-through }
+.look-frame { overflow: auto; max-height: 62vh; border: 1px solid var(--line); border-radius: 6px; text-align: center }
+.look { max-width: 100%; max-height: 60vh; object-fit: contain }
+.look-frame.real .look { max-width: none; max-height: none }
+dialog.ask:has(.look-box) { width: min(1100px, calc(100vw - 32px)) }
+
+.narrow-tabs { display: none; gap: 2px; padding: 5px 10px; border-bottom: 1px solid var(--line) }
+
+/* final review */
+.in-review .editor-top > .tool-group { display: none }
+.desk-review { flex: 1; min-height: 0; overflow-y: auto; padding: 28px clamp(16px, 4vw, 48px) 0 }
+.desk-review .page { gap: 22px }
+.draft-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 16px; align-items: start }
+.draft-card { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 9px; min-width: 0 }
+.draft-card.stuck { border-color: var(--warn) }
+.draft-card header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px }
+.draft-card header .spacer { flex: 1 }
+.draft-card h3 { font-size: 15.5px; font-weight: 600; overflow-wrap: anywhere }
+.draft-card details { margin: 0 }
+.thumbs { display: flex; flex-wrap: wrap; gap: 8px }
+.thumbs li { flex-direction: column; border: 0; padding: 0; gap: 2px; font-size: 11px }
+.thumbs img { width: 96px; height: 68px; object-fit: contain; border: 1px solid var(--line); border-radius: 5px }
+.stack-small { display: flex; flex-direction: column; gap: 9px }
+.stack-small .confirm { align-items: flex-start }
+.confirm input { flex: none }
+.page:has(> .publish-bar) .publish-bar { z-index: 2 }
+
+@media (max-width: 1100px) {
+  .narrow-tabs { display: flex }
+  .desk .editor-top > .tool-group, .desk .desk-body > .divider { display: none }
+  .desk .desk-doc, .desk .desk-text, .desk .desk-side { display: none !important; flex: 1 1 100% }
+  .desk[data-tab="document"] .desk-doc, .desk[data-tab="text"] .desk-text, .desk[data-tab="side"] .desk-side { display: flex !important }
+}
+@media (min-width: 701px) and (max-width: 1100px) { .desk .editor-top .doc-title { display: block } }
+@media (max-width: 700px) {
+  .desk .desk-panel li { flex-wrap: nowrap }
+  .desk .desk-panel li.picture { flex-wrap: wrap }
+  .desk .desk-panel li > .grow { flex-basis: 0 }
+  .desk .editor-top { gap: 6px }
+  .desk .editor-top .spacer { flex: 1 1 0 }
+}

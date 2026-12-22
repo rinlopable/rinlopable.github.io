@@ -158,7 +158,7 @@ function eventFile(root: string, changes: Changes, event: string, renamed: [stri
 const day = (value: unknown) =>
   value instanceof Date ? value.toISOString().slice(0, 10) : typeof value === "string" && value ? value.slice(0, 10) : undefined
 
-function privateNames(root: string, event: string) {
+export function privateNames(root: string, event: string) {
   const names: string[] = []
   for (const path of [`drafts/${event}/event.yaml`, `${PUBLISHED}/${event}/event.yaml`]) {
     const team = yamlOf(textOf(root, path))?.team

@@ -1,0 +1,63 @@
+# import center
+
+turns an old document into private drafts. studio does not read documents itself: a separate
+converter on your own computer does. it is not part of this repository, and neither are its
+dependencies. the website, its build and its tests never need it, and without it everything
+else in studio works as usual.
+
+## where studio looks for the converter
+
+1. `STUDIO_IMPORTER_DIR`
+2. `"importerDir"` in `.studio/settings.json`
+3. `Documents/rinverse-tools/importer`
+
+that folder needs a `converter.json`:
+
+```json
+{ "name": "my converter", "protocol": 1, "command": ["path/to/program", "an-argument"] }
+```
+
+the program is a path inside that folder or a full path, never something found on `PATH`.
+
+## how they talk
+
+studio starts the command once per question, without a shell and with only the few environment
+variables a program needs. it writes one JSON request to stdin and reads one JSON answer from
+stdout. `progress <step> <done> <total>` lines on stderr move the progress bar.
+
+```
+{"action": "check"}                                                   → versions, missing
+{"action": "info", "source": "…"}                                     → pages
+{"action": "page", "source": "…", "workspace": "…", "page": 1, "width": 1200}
+{"action": "read", "source": "…", "workspace": "…"}                   → pieces, pictures, sections, warnings
+```
+
+answers are `{"ok": true, "result": …}` or `{"ok": false, "error": "a sentence to show"}`. the
+types are in `sections.ts`, and `tests/fixtures/fake-converter.ts` is a small working example.
+studio checks what comes back: picture names, sizes and paths are never trusted.
+
+## files
+
+- `converter.ts`: finds the converter, asks it, and stops it when it takes too long
+- `sessions.ts`: one unfinished import on disk, and what gets deleted when
+- `sections.ts`: splitting, joining, moving and undoing. shared with the browser, no file access
+- `drafts.ts`: the last review, duplicates, and writing the drafts all together or not at all
+- `routes.ts`: the only addresses the browser can use for this
+
+## what is kept, and for how long
+
+everything is in `.studio/import/<random id>/`, which git ignores.
+
+| what | until |
+| --- | --- |
+| a document that was not read to the end | you discard it, or 1 day |
+| the .docx itself | right after reading |
+| the pdf, a matching pdf, and page pictures | the drafts are made, you discard it, or 14 days without use |
+| your choices, details, edits and the pictures from the document | the drafts are made, or you discard it |
+
+old files go when studio starts. the last bit of typing also waits in the browser tab
+(sessionStorage) until it is saved. backups do not include unfinished imports.
+
+while drafts are being written, `.studio/journal/import.json` lists them. if studio stops half-way,
+the import center offers to finish or undo it. undo removes only files that it wrote and that did
+not change since.

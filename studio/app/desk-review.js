@@ -1,0 +1,90 @@
+// The last look before drafts are made, and what was made.
+import { act, api, art, count, drawing, el, $, go, send } from "./ui.js"
+import { duplicateList, pagesText } from "./desk-panels.js"
+import { prettyDay } from "./parts.js"
+import { KINDS } from "../services/import/sections.ts"
+
+const LABELS = { category: "category", solved: "solved", written: "written", challengeAuthor: "challenge author", difficulty: "difficulty", points: "points", tags: "tags", description: "description", cover: "cover", coverAlt: "cover alt text" }
+const shown = (key, value) => (key === "solved" || key === "written" ? prettyDay(value) : Array.isArray(value) ? value.join(", ") : String(value))
+
+export async function reviewDrafts(desk, host, message) {
+  const { review, token } = await api(`/api/import/review?id=${desk.id}`)
+  const again = async () => {
+    if (await desk.save()) await reviewDrafts(desk, host)
+  }
+  const { drafts, excluded } = review
+  const pictures = drafts.reduce((n, d) => n + d.pictures.length, 0)
+  const held = drafts.reduce((n, d) => n + d.held.length, 0)
+
+  const card = (d) => {
+    const problems = d.errors.length + d.duplicates.length
+    return el("article", { class: problems ? "draft-card stuck" : "draft-card", "aria-label": d.title || "no title yet" },
+      el("header", {}, d.meta.category && drawing("icon", art.icons[d.meta.category]), el("h3", {}, d.title || "no title yet"),
+        el("span", { class: "faint" }, d.event.name || "no event"), d.event.isNew && d.event.name && el("span", { class: "pill" }, "new event"),
+        el("span", { class: "spacer" }), el("button", { class: "back", type: "button", onclick: () => { desk.closeReview(); desk.open(d.section, { page: true }) } }, "go back to it")),
+      el("p", { class: "path small" }, d.event.slug ? d.path : `drafts/…/${d.id.slice(1)}/index.md`),
+      el("p", { class: "faint" }, [pagesText(d.pages), count(d.words, "word"), count(d.pictures.length, "picture"), d.held.length && `${d.held.length} held back`].filter(Boolean).join(" · ")),
+      d.errors.map((e) => el("p", { class: "field-error" }, e, " ", el("button", { class: "back", type: "button", onclick: () => desk.goToField(d.section, /event/.test(e) ? "d-event" : /address/.test(e) ? "d-slug" : /category/.test(e) ? "d-category" : /cover/.test(e) ? "d-cover" : "d-title") }, "fix it"))),
+      d.duplicates.length > 0 && el("div", { class: "field" }, el("p", { class: "field-error" }, "this may already be a write-up. nothing is ever overwritten, so choose what to do:"),
+        duplicateList(desk, desk.work.sections.find((s) => s.id === d.section), d.duplicates, again)),
+      el("table", { class: "summary" }, el("tbody", {}, Object.entries(LABELS).filter(([key]) => d.meta[key] !== undefined && d.meta[key] !== "").map(([key, label]) =>
+        el("tr", {}, el("th", { scope: "row" }, label), el("td", {}, shown(key, d.meta[key])))),
+        d.solve && el("tr", {}, el("th", { scope: "row" }, "linked solve"), el("td", {}, d.solve.name)))),
+      d.pictures.length > 0 && el("ul", { class: "thumbs" }, d.pictures.map((p) => el("li", {}, desk.picture(p.name, "", p.as), el("span", { class: "faint" }, p.as)))),
+      d.warnings.length > 0 && el("details", { open: d.warnings.length < 5 }, el("summary", {}, `${d.warnings.length} still to check`),
+        el("ul", { class: "checks" }, d.warnings.map((w) => el("li", {}, el("div", { class: "grow" },
+          el("button", { class: "section-name", type: "button", onclick: () => { desk.closeReview(); w.at === undefined ? desk.open(d.section, { page: w.page }) : desk.reveal(d.section, w.at, w.piece) } }, KINDS[w.kind] ?? KINDS.text),
+          el("span", { class: "faint" }, `${w.page ? `page ${w.page}: ` : ""}${w.message}`)))))))
+  }
+
+  const boxes = [
+    "i worked on these parts myself, or the text is mine to use",
+    pictures > 0 && `i looked at ${pictures === 1 ? "the picture" : `all ${pictures} pictures`} for names, tokens and other people's things`,
+    review.open > 0 && `${count(review.open, "thing")} ${review.open === 1 ? "is" : "are"} still marked to check. i will look at ${review.open === 1 ? "it" : "them"} in the ${drafts.length === 1 ? "draft" : "drafts"}`,
+  ].filter(Boolean).map((text) => {
+    const box = el("input", { type: "checkbox", onchange: () => ready() })
+    return [box, el("label", { class: "confirm" }, box, text)]
+  })
+  const keep = el("input", { type: "checkbox", id: "keep-import" })
+  const make = el("button", { class: "btn solid", type: "button", id: "make-drafts", disabled: true, onclick: (e) => act(e.currentTarget, "writing…", async () => {
+    try {
+      const result = await send("/api/import/create", { id: desk.id, token, confirm: true, keep: keep.checked })
+      desk.finish()
+      done(result)
+    } catch (error) {
+      if (error.status !== 409 && error.status !== 400) throw error
+      // something moved since this was drawn: show it as it is now, with the reason
+      await reviewDrafts(desk, host, error.message)
+    }
+  }) }, `make ${count(drafts.length, "private draft")}`)
+  const ready = () => (make.disabled = !review.ready || !boxes.every(([box]) => box.checked))
+
+  const events = new Set(drafts.map((d) => d.event.slug)).size
+  host.replaceChildren(el("div", { class: "page" },
+    el("header", {}, el("button", { class: "back", type: "button", onclick: desk.closeReview }, "← back to the desk"), el("h1", { tabindex: "-1" }, "one last look"),
+      el("p", { class: "soft" }, `${count(drafts.length, "private draft")} in ${count(events, "event")}, ${count(pictures, "picture")}${held ? `, ${held} held back` : ""}. nothing has been written yet.`)),
+    message && el("p", { class: "notice problem", role: "alert" }, message),
+    el("div", { class: "draft-cards" }, drafts.map(card)),
+    el("details", {}, el("summary", {}, `${count(excluded.length, "section")} left out`), el("ul", { class: "excluded" }, excluded.map((x) => el("li", {}, el("span", { class: "grow" }, x.title), el("span", { class: "faint" }, [pagesText(x.pages), x.made && "already a draft"].filter(Boolean).join(" · ")))))),
+    el("div", { class: "stack-small" }, boxes.map(([, label]) => label)),
+    el("div", { class: "publish-bar" },
+      make, !review.ready && el("span", { class: "problem" }, "some drafts still need something from you"),
+      el("span", { class: "grow" }),
+      el("label", { class: "confirm soft" }, keep, "keep this import open, there is more to take from it")),
+    el("p", { class: "hint" }, "they stay private until you publish them. your solves and activity do not change, and the document itself is not copied.")))
+  host.scrollTop = 0
+  host.querySelector("h1").focus({ preventScroll: true })
+}
+
+function done({ drafts, kept }) {
+  document.body.classList.remove("editing")
+  $("#main").replaceChildren(el("div", { class: "page narrow" },
+    el("header", {}, el("h1", { tabindex: "-1" }, drafts.length === 1 ? "one more writeup came home ^^" : `${drafts.length} writeups came home ^^`),
+      el("p", { class: "soft" }, `private drafts, ready to be polished. ${kept ? "the import is still open in the import center." : "studio's copies of the document are gone."}`)),
+    el("ul", {}, drafts.map((d) => el("li", {}, el("span", { class: "grow" }, d.title, el("br"), el("span", { class: "path small" }, `drafts/${d.id}/`)),
+      el("button", { class: "btn lav", type: "button", onclick: () => go(`#/edit/${d.id}`) }, "open editor")))),
+    el("div", { class: "actions" },
+      el("button", { class: "btn solid", type: "button", onclick: () => go("#/writeups") }, "view all writeups"),
+      el("button", { class: "btn", type: "button", onclick: () => go("#/import") }, kept ? "back to the import center" : "import another"))))
+  $("#main h1").focus({ preventScroll: true })
+}

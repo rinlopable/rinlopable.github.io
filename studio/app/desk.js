@@ -1,0 +1,667 @@
+/*
+  The desk: the original document, its text as Markdown, and what should become of
+  each section. Every section keeps its own cursor, scroll position and undo steps.
+
+  Everything is saved in .studio/import/ a moment after a change. If the page goes
+  away before that, the last changes wait in this tab's sessionStorage and are put
+  back when the import is opened again.
+*/
+import { invertedEffects } from "@codemirror/commands"
+import { EditorState, StateEffect, StateField } from "@codemirror/state"
+import { EditorView } from "@codemirror/view"
+import * as md from "./commands.js"
+import { createPanels, pagesText } from "./desk-panels.js"
+import { reviewDrafts } from "./desk-review.js"
+import { createViewer } from "./desk-viewer.js"
+import { discardImport } from "./import.js"
+import { effectiveTheme } from "./parts.js"
+import { button, formattingToolbar, group, sourceEditing } from "./source.js"
+import { act, api, confirmation, count, el, $, go, remember, send } from "./ui.js"
+import { assemble, change, HELD_NOTE, isHeld, pagesOf, pieceAt, pieceMap, replacePictures, warningsOf } from "../services/import/sections.ts"
+
+const SAVE_AFTER_MS = 700
+const RENDER_AFTER_MS = 350
+
+/* where each piece of the document starts, kept with the text so that undo brings it back too */
+const setMarks = StateEffect.define()
+const marksField = StateField.define({
+  create: () => [],
+  update(marks, tr) {
+    const kept = tr.effects.filter((e) => e.is(setMarks)).at(-1)
+    if (kept) return kept.value
+    return tr.docChanged ? marks.map((m) => ({ ...m, at: tr.changes.mapPos(m.at, -1) })) : marks
+  },
+})
+const rememberMarks = invertedEffects.of((tr) => (tr.docChanged ? [setMarks.of(tr.startState.field(marksField))] : []))
+
+/** the same choices, details and text? the server leaves out empty fields and orders the rest its own way */
+const sameWork = (a, b) => {
+  const plain = (w) => JSON.stringify([w.shown, w.checked, w.distinct, w.sections.map((s) => [s.id, s.title, s.chosen, s.slug, s.event, s.eventName, s.solve, s.text, Object.entries(s.meta).filter(([, v]) => v !== "" && v !== undefined).sort()])])
+  return plain(a) === plain(b)
+}
+
+export async function openDesk(id) {
+  const [data, center] = await Promise.all([api(`/api/import/open?id=${id}`), api("/api/import")])
+  if (location.hash !== `#/import/${id}`) return null
+  // half a batch comes first
+  if (center.pending?.session === id) {
+    go("#/import")
+    return null
+  }
+  const { document: doc } = data
+  const of = pieceMap(doc)
+  const unsavedKey = `studio-import-unsaved:${id}`
+  const placeKey = `studio-import-place:${id}`
+  const tabStore = {
+    get: (key) => { try { return JSON.parse(sessionStorage.getItem(key)) } catch { return null } },
+    set: (key, value) => { try { sessionStorage.setItem(key, JSON.stringify(value)) } catch {} },
+    drop: (key) => sessionStorage.removeItem(key),
+  }
+
+  let rev = data.session.rev
+  let found = {}
+  let status = "saved"
+  let edits = 0
+  let savedEdits = 0
+  let saving = null
+  let saveTimer
+  let drawTimer
+  let renderTimer
+  let finished = false
+  let destroyed = false
+  let reviewing = false
+  let mode = "write"
+  const undoSteps = []
+  const states = new Map()
+  const images = new Map()
+  const controller = new AbortController()
+  const listen = (target, type, handler, options) => target.addEventListener(type, handler, { ...options, signal: controller.signal })
+  const prefs = remember.get("studio-desk", {})
+
+  const desk = {
+    id, doc, of,
+    work: data.work,
+    events: data.events,
+    solves: data.solves,
+    reference: data.session.reference,
+    canShowPages: data.canShowPages,
+    current: "",
+    post: send,
+    /** where you were, for after a refresh */
+    place: tabStore.get(placeKey) ?? {},
+    keep(change_) {
+      Object.assign(desk.place, change_)
+      tabStore.set(placeKey, desk.place)
+    },
+    pref(key, value) {
+      if (value === undefined) return prefs[key]
+      prefs[key] = value
+      remember.set("studio-desk", prefs)
+    },
+    section: () => desk.work.sections.find((s) => s.id === desk.current),
+    found: (sectionId) => (found[sectionId] ??= { personal: [], duplicates: [] }),
+    warnings(section) {
+      const checked = new Set(desk.work.checked)
+      return [...warningsOf(section, doc, desk.work, of), ...desk.found(section.id).personal].map((w) => ({ ...w, checked: checked.has(w.key) }))
+    },
+    cursor: () => view.state.selection.main.head,
+    currentPiece: () => pieceAt(desk.section(), view.state.selection.main.head),
+
+    /** a picture of the document, loaded once */
+    picture(name, className = "", alt = "") {
+      const node = el("img", { class: className, alt })
+      if (!images.has(name)) images.set(name, api(`/api/import/picture?id=${id}&name=${encodeURIComponent(name)}`).then((p) => `data:${p.mime};base64,${p.data}`))
+      images.get(name).then((src) => (node.src = src)).catch(() => images.delete(name))
+      return node
+    },
+
+    say(text) {
+      line.textContent = text
+      clearTimeout(line.timer)
+      line.timer = setTimeout(() => (line.textContent = ""), 9000)
+    },
+
+    /** something changed that has to be saved */
+    touched() {
+      edits++
+      if (status !== "conflict" && status !== "locked") {
+        setStatus("unsaved")
+        clearTimeout(saveTimer)
+        saveTimer = setTimeout(save, SAVE_AFTER_MS)
+      }
+      drawTop()
+    },
+
+    /** details of the open section. typing is not an undo step */
+    patch(with_) {
+      desk.work.sections = change(desk.work.sections, desk.current, with_)
+      desk.touched()
+      scheduleRender()
+    },
+
+    choose(ids, on) {
+      desk.restructure(on ? "choosing" : "leaving out", desk.work.sections.map((s) => (ids.includes(s.id) && s.chosen !== on ? { ...s, chosen: on } : s)))
+    },
+    rename(title) {
+      desk.restructure("the new title", change(desk.work.sections, desk.current, { title }))
+    },
+
+    /** one change to the text of the open section, that ctrl+z can take back */
+    edit(change_) {
+      if (change_) view.dispatch({ changes: change_ })
+      desk.refresh()
+    },
+
+    /** a change to the sections themselves. the old list is the way back */
+    restructure(label, next, open = desk.current) {
+      keepPlace()
+      const before = desk.work.sections
+      undoSteps.push({ label, before, after: next, current: desk.current, states: new Map(states) })
+      if (undoSteps.length > 50) undoSteps.shift()
+      desk.work.sections = next
+      settle(open)
+    },
+
+    undoLabel: () => undoSteps.at(-1)?.label,
+    async undo() {
+      const step = undoSteps.at(-1)
+      if (!step) return
+      keepPlace()
+      const now = new Map(desk.work.sections.map((s) => [s.id, s]))
+      const after = new Map(step.after.map((s) => [s.id, s]))
+      const plain = (s) => s && JSON.stringify({ ...s, chosen: 0, marks: 0 })
+      // sections this step did not touch keep whatever happened to them since
+      const touched = step.after.filter((s) => !step.before.includes(s))
+      const lost = touched.filter((s) => now.has(s.id) && plain(now.get(s.id)) !== plain(s))
+      if (lost.length && !(await confirmation(`undo ${step.label}?`, `you changed ${lost.map((s) => `“${s.title}”`).join(" and ")} after that. those later changes are lost.`, "undo anyway"))) return
+      undoSteps.pop()
+      desk.work.sections = step.before.map((s) => {
+        const current = now.get(s.id)
+        if (after.get(s.id) === s) return current ?? s
+        return step.label.startsWith("choosing") || step.label === "leaving out" || !current ? s : { ...s, chosen: current.chosen }
+      })
+      for (const [key, kept] of step.states) {
+        const s = desk.work.sections.find((x) => x.id === key)
+        if (s && kept.state.doc.toString() === s.text && !(states.get(key)?.state.doc.toString() === s.text)) states.set(key, kept)
+      }
+      settle(desk.work.sections.some((s) => s.id === desk.current) ? desk.current : step.current)
+    },
+
+    /** opens a section where you left it */
+    open(sectionId, { page } = {}) {
+      if (sectionId !== desk.current) {
+        keepPlace()
+        load(sectionId)
+        desk.refresh()
+      }
+      if (typeof page === "number") viewer.goTo(doc.pieces.find((p) => p.page === page)?.id)
+      else if (page) viewer.goTo(desk.section().heading?.piece ?? desk.section().marks[0]?.piece)
+    },
+
+    /** shows a place in the text, and the piece it came from */
+    reveal(sectionId, at, piece) {
+      desk.open(sectionId)
+      if (mode !== "write") setMode("write")
+      showTab("text")
+      const anchor = Math.min(at, view.state.doc.length)
+      view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: "center" }) })
+      view.focus()
+      if (piece) viewer.goTo(piece)
+    },
+    revealPiece(sectionId, piece) {
+      const s = desk.work.sections.find((x) => x.id === sectionId)
+      const mark = s?.marks.find((m) => m.piece === piece)
+      desk.reveal(sectionId, mark?.at ?? 0)
+      viewer.mark()
+    },
+    goToField(sectionId, fieldId) {
+      closeReview()
+      desk.open(sectionId)
+      openSide()
+      panels.show("details")
+      document.getElementById(fieldId)?.focus()
+    },
+
+    refresh() {
+      drawTop()
+      panels.draw()
+      viewer.mark()
+    },
+    save,
+    finish() {
+      finished = true
+      tabStore.drop(unsavedKey)
+      tabStore.drop(placeKey)
+    },
+    closeReview,
+  }
+
+  /* ---- text ---- */
+
+  const makeState = (s) => EditorState.create({
+    doc: s.text,
+    extensions: [
+      marksField.init(() => s.marks),
+      rememberMarks,
+      sourceEditing(),
+      EditorView.updateListener.of((update) => {
+        if (update.docChanged) {
+          desk.work.sections = change(desk.work.sections, desk.current, { text: update.state.doc.toString(), marks: update.state.field(marksField) })
+          desk.touched()
+          scheduleRender()
+          clearTimeout(drawTimer)
+          drawTimer = setTimeout(() => !destroyed && !panels.busy() && desk.refresh(), 400)
+        } else if (update.selectionSet) {
+          clearTimeout(drawTimer)
+          drawTimer = setTimeout(() => !destroyed && viewer.mark(), 200)
+        }
+      }),
+    ],
+  })
+  const view = new EditorView({ state: EditorState.create({ extensions: sourceEditing() }) })
+
+  /** remembers the open section's cursor, scroll position and undo steps */
+  function keepPlace() {
+    if (!desk.current) return
+    states.set(desk.current, { state: view.state, top: mode === "write" && !reviewing ? view.scrollDOM.scrollTop : keptTop })
+  }
+  function load(sectionId, place) {
+    desk.current = sectionId
+    const s = desk.section()
+    const kept = states.get(sectionId)
+    const fits = kept && kept.state.doc.toString() === s.text
+    view.setState(fits ? kept.state : makeState(s))
+    if (!fits && (kept || place)) view.dispatch({ selection: { anchor: Math.min(kept ? kept.state.selection.main.head : place.head, s.text.length) } })
+    const top = kept?.top ?? place?.top ?? 0
+    keptTop = top
+    // twice: the first pass measures the lines, the second lands on the right one
+    const settleScroll = () => { if (!destroyed && desk.current === sectionId) view.scrollDOM.scrollTop = top }
+    requestAnimationFrame(() => { settleScroll(); requestAnimationFrame(settleScroll) })
+    desk.keep({ current: sectionId })
+    scheduleRender(true)
+  }
+  /** after the list changed: the open section may have other text, or be gone */
+  function settle(open) {
+    for (const key of states.keys()) if (!desk.work.sections.some((s) => s.id === key)) states.delete(key)
+    const target = desk.work.sections.some((s) => s.id === open) ? open : desk.work.sections[0].id
+    if (target !== desk.current || view.state.doc.toString() !== desk.section().text) load(target)
+    desk.touched()
+    desk.refresh()
+  }
+
+  let keptTop = 0
+  async function startOver() {
+    const s = desk.section()
+    const pieces = [...new Set(s.marks.map((m) => m.piece))]
+    if (desk.work.sections.some((x) => x.id !== s.id && x.marks.some((m) => pieces.includes(m.piece)))) {
+      return desk.say("a part of this section was split off or moved, so its first version cannot be put back in one step. undo the split first.")
+    }
+    const fresh = assemble(pieces.flatMap((p) => of.get(p) ?? []))
+    if (fresh.text === s.text) return desk.say("this is still exactly what the converter made.")
+    if (!(await confirmation("throw away your edits to this section?", "its text goes back to what the converter made. title and details stay, and you can undo it.", "throw them away"))) return
+    desk.restructure("going back to the first version", change(desk.work.sections, s.id, fresh))
+  }
+
+  /* ---- saving ---- */
+
+  const STATUS = { saved: "saved", saving: "saving…", unsaved: "unsaved", error: "not saved", conflict: "conflict", locked: "locked" }
+  function setStatus(next, why = "") {
+    status = next
+    chip.textContent = STATUS[next]
+    chip.dataset.status = next
+    chip.title = why
+  }
+  const dirty = () => edits !== savedEdits
+  const mirror = () => (dirty() && !finished ? tabStore.set(unsavedKey, { rev, work: desk.work }) : tabStore.drop(unsavedKey))
+
+  /** true when everything is on disk */
+  async function save() {
+    clearTimeout(saveTimer)
+    if (saving) await saving
+    if (finished) return true
+    if (status === "conflict" || status === "locked") return false
+    if (!dirty()) return setStatus("saved"), true
+    const sending = edits
+    setStatus("saving")
+    saving = send("/api/import/save", { id, rev, work: desk.work })
+      .then((result) => {
+        rev = result.rev
+        savedEdits = sending
+        setStatus(dirty() ? "unsaved" : "saved")
+        mirror()
+        dismiss("error")
+        if (dirty()) saveTimer = setTimeout(save, SAVE_AFTER_MS)
+        else inspectSoon()
+        return true
+      })
+      .catch(async (error) => {
+        mirror()
+        if (error.status === 401) return locked(), false
+        // a conflict, or studio is only busy publishing something
+        const now = error.status === 409 && (await api(`/api/import/progress?id=${id}`).catch(() => null))
+        if (now && now.rev !== rev) return conflict(), false
+        setStatus("error", error.message)
+        banner("error", `not saved yet: ${error.message}`, [["try again", save]])
+        if (error.status === 409 || error.status === 0) saveTimer = setTimeout(save, 4000)
+        return false
+      })
+    const ok = await saving
+    saving = null
+    return ok
+  }
+
+  async function inspectSoon() {
+    const at = edits
+    const fresh = await api(`/api/import/inspect?id=${id}`).catch(() => null)
+    if (!fresh || destroyed || at !== edits) return
+    const same = JSON.stringify(fresh) === JSON.stringify(found)
+    found = fresh
+    if (!same && !panels.busy()) desk.refresh()
+  }
+
+  const banners = el("div", { class: "editor-banners" })
+  const dismiss = (kind) => banners.querySelector(`[data-kind="${kind}"]`)?.remove()
+  function banner(kind, message, actions = []) {
+    dismiss(kind)
+    banners.append(el("div", { class: "banner", "data-kind": kind, role: "alert" }, el("span", { class: "grow" }, message),
+      actions.map(([label, run]) => el("button", { class: "btn", type: "button", onclick: (e) => act(e.target, "", run) }, label))))
+  }
+
+  /** starts again from this work, with this version as its base */
+  function replaceWork(work, base) {
+    desk.work = work
+    rev = base
+    undoSteps.length = 0
+    states.clear()
+    found = {}
+    load(work.sections.some((s) => s.id === desk.current) ? desk.current : work.sections[0].id)
+    desk.refresh()
+  }
+  function conflict() {
+    setStatus("conflict", "changed in another tab")
+    banner("conflict", "this import changed in another tab. nothing was overwritten, and saving is paused.", [
+      ["keep mine", async () => {
+        if (!(await confirmation("replace the other version with this one?", "the choices and edits from the other tab are lost.", "keep mine"))) return
+        rev = (await api(`/api/import/progress?id=${id}`)).rev
+        dismiss("conflict")
+        setStatus("unsaved")
+        edits++
+        await save()
+      }],
+      ["use the other one", async () => {
+        if (!(await confirmation("use the other version?", "what you changed in this tab and is not saved is lost.", "use the other one"))) return
+        const fresh = await api(`/api/import/open?id=${id}`)
+        savedEdits = edits
+        replaceWork(fresh.work, fresh.session.rev)
+        dismiss("conflict")
+        setStatus("saved")
+        mirror()
+      }],
+    ])
+  }
+  function locked() {
+    setStatus("locked", "the session ended")
+    mirror()
+    banner("locked", "your session ended. everything is still here. press enter in the terminal and open the new link in this tab to carry on.")
+  }
+
+  /* ---- rendered preview ---- */
+
+  const frame = el("iframe", { sandbox: "allow-scripts", src: "/preview.html", title: "rendered preview" })
+  let ready = false
+  let sent = new Set()
+  let turn = 0
+  let toTop = false
+  function scheduleRender(fresh) {
+    if (fresh) toTop = true
+    clearTimeout(renderTimer)
+    renderTimer = setTimeout(render, RENDER_AFTER_MS)
+  }
+  async function render() {
+    if (!ready || mode === "write" || destroyed) return
+    const mine = ++turn
+    const s = desk.section()
+    try {
+      const { cover, ...meta } = s.meta
+      const body = replacePictures(s.text, (all, name) => (isHeld(name, doc, desk.work) ? HELD_NOTE : all))
+      const shown = cover && !isHeld(cover.slice(9), doc, desk.work) ? { cover } : {}
+      const result = await send("/api/render", { body, meta: { ...meta, ...shown, title: s.title }, group: s.eventName || desk.events.find((e) => e.slug === s.event)?.name || "", draft: true })
+      const fresh = {}
+      await Promise.all(result.assets.filter((ref) => !sent.has(ref) && doc.pictures.some((p) => `./assets/${p.name}` === ref)).map(async (ref) => {
+        desk.picture(ref.slice(9))
+        const src = await images.get(ref.slice(9)).catch(() => null)
+        if (src) fresh[ref] = src
+      }))
+      if (mine !== turn || destroyed) return
+      Object.keys(fresh).forEach((ref) => sent.add(ref))
+      frame.contentWindow.postMessage({ type: "show", html: result.html, images: fresh, theme: effectiveTheme(), blocks: md.blocks(view.state.doc).map((b) => b.key) }, "*")
+      if (toTop) frame.contentWindow.postMessage({ type: "top" }, "*")
+      toTop = false
+      dismiss("preview")
+    } catch (error) {
+      if (error.status !== 401) banner("preview", `the preview could not be made: ${error.message}`)
+    }
+  }
+  listen(window, "message", (event) => {
+    if (event.source !== frame.contentWindow) return
+    if (event.data?.type === "ready") {
+      ready = true
+      sent = new Set()
+      render()
+    }
+    if (event.data?.type === "key" && event.data.key === "save") save()
+  })
+
+  /* ---- layout ---- */
+
+  const viewer = createViewer(desk)
+  const panels = createPanels(desk)
+  const chip = el("span", { class: "status", "aria-live": "polite" })
+  const line = el("span", { class: "desk-line", role: "status" })
+  const heading = el("span", { class: "doc-title" })
+  const where = el("span", { class: "faint desk-where" })
+  const reviewButton = el("button", { class: "btn solid publish", type: "button", id: "desk-review", onclick: (e) => act(e.currentTarget, "", openReview) })
+  const modes = [["write", "markdown"], ["preview", "rendered"]].map(([name, label]) => button(label, `${label} (ctrl+alt+p switches)`, () => setMode(name), { "data-mode": name }))
+  const docToggle = button("document", "show or hide the original document", () => { desk.pref("doc", prefs.doc === false); layout() })
+  const sideToggle = button("sections & details", "show or hide sections and details", () => { desk.pref("side", prefs.side === false); layout() })
+  const narrowTabs = el("div", { class: "narrow-tabs", role: "group", "aria-label": "what to show" }, [["document", "document"], ["text", "text"], ["side", "sections & details"]].map(([name, label]) =>
+    el("button", { class: "tool", type: "button", "data-tab": name, onclick: () => showTab(name) }, label)))
+
+  const textPane = el("section", { class: "desk-text", "aria-label": "converted text" },
+    el("div", { class: "doc-bar" }, heading, where, group(...modes), el("span", { class: "spacer" }),
+      button("find in document", "show where the cursor's text came from (ctrl+alt+o)", () => findSource(), { class: "tool find" }),
+      button("start over", "go back to what the converter made", startOver)),
+    formattingToolbar(() => view),
+    el("div", { class: "pane pane-edit" }, view.dom),
+    el("div", { class: "pane pane-preview" }, frame),
+    line)
+  const dividers = [["docWidth", "resize the document", 1], ["sideWidth", "resize sections and details", -1]].map(([key, label, sign]) => {
+    const node = el("div", { class: "divider", role: "separator", tabindex: "0", "aria-orientation": "vertical", "aria-label": label })
+    const panelOf = () => (key === "docWidth" ? viewer.node : panels.node)
+    const resize = (px) => {
+      const limit = key === "docWidth" ? [240, body.clientWidth * 0.6] : [250, 460]
+      const value = Math.round(Math.min(limit[1], Math.max(limit[0], px)))
+      desk.pref(key, value)
+      node.setAttribute("aria-valuenow", String(value))
+      body.style.setProperty(`--${key}`, `${value}px`)
+    }
+    listen(node, "pointerdown", (e) => { node.setPointerCapture(e.pointerId); node.start = [e.clientX, panelOf().offsetWidth]; root.classList.add("dragging") })
+    listen(node, "pointermove", (e) => node.start && resize(node.start[1] + sign * (e.clientX - node.start[0])))
+    for (const type of ["pointerup", "pointercancel"]) listen(node, type, () => { node.start = null; root.classList.remove("dragging") })
+    listen(node, "keydown", (e) => {
+      const step = { ArrowLeft: -24, ArrowRight: 24 }[e.key]
+      if (!step) return
+      e.preventDefault()
+      resize(panelOf().offsetWidth + sign * step)
+    })
+    listen(node, "dblclick", () => { desk.pref(key, 0); body.style.removeProperty(`--${key}`) })
+    return node
+  })
+  const body = el("div", { class: "desk-body" }, viewer.node, dividers[0], textPane, dividers[1], panels.node)
+  const reviewHost = el("div", { class: "desk-review", hidden: true })
+  const facts = [doc.pages && count(doc.pages, "page"), "read on this computer"].filter(Boolean).join(" · ")
+  const root = el("div", { class: "editor desk" },
+    el("header", { class: "editor-top" },
+      button("←", "back to the import center", () => (reviewing ? closeReview() : go("#/import"))),
+      el("span", { class: "doc-title" }, data.session.name), chip, el("span", { class: "faint words" }, facts),
+      el("span", { class: "spacer" }),
+      group(docToggle, sideToggle),
+      el("button", { class: "tool", type: "button", onclick: (e) => act(e.currentTarget, "", () => discardImport(id, data.session.name, () => { desk.finish(); go("#/import") })) }, "discard"),
+      reviewButton),
+    banners, narrowTabs, body, reviewHost)
+
+  function drawTop() {
+    const chosen = desk.work.sections.filter((s) => s.chosen).length
+    reviewButton.textContent = chosen ? `review ${count(chosen, "draft")}` : "choose a section"
+    reviewButton.disabled = !chosen || reviewing
+    const s = desk.section()
+    heading.textContent = s.title || "no title yet"
+    where.textContent = pagesText(pagesOf(s, of, doc))
+  }
+  function layout() {
+    root.classList.toggle("no-doc", prefs.doc === false)
+    root.classList.toggle("no-side", prefs.side === false)
+    docToggle.setAttribute("aria-pressed", String(prefs.doc !== false))
+    sideToggle.setAttribute("aria-pressed", String(prefs.side !== false))
+    for (const key of ["docWidth", "sideWidth"]) if (prefs[key]) body.style.setProperty(`--${key}`, `${prefs[key]}px`)
+    view.requestMeasure()
+  }
+  const openSide = () => { desk.pref("side", true); layout(); showTab("side") }
+  function showTab(name) {
+    if (root.dataset.tab === "text" && name !== "text" && mode === "write") keptTop = view.scrollDOM.scrollTop
+    root.dataset.tab = name
+    narrowTabs.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === name)))
+    view.requestMeasure()
+  }
+  function setMode(next) {
+    if (mode === "write") keptTop = view.scrollDOM.scrollTop
+    mode = next
+    root.dataset.mode = next
+    modes.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === next)))
+    if (next === "write") requestAnimationFrame(() => { view.requestMeasure(); view.scrollDOM.scrollTop = keptTop })
+    else render()
+  }
+  function findSource() {
+    const piece = desk.currentPiece()
+    if (!piece) return
+    if (prefs.doc === false) { desk.pref("doc", true); layout() }
+    showTab("document")
+    if (doc.pages === null && desk.reference) desk.say("a word file and its pdf are not linked page by page. choose “parts” to jump to the exact place.")
+    viewer.goTo(piece)
+  }
+
+  /* ---- review ---- */
+
+  async function openReview() {
+    if (!(await save())) throw new Error("your last changes are not saved yet. try again in a moment")
+    keepPlace()
+    reviewing = true
+    root.classList.add("in-review")
+    body.hidden = narrowTabs.hidden = true
+    reviewHost.hidden = false
+    drawTop()
+    await reviewDrafts(desk, reviewHost)
+    // act() puts the button back the way it was, so it is set right after that
+    queueMicrotask(() => setTimeout(drawTop))
+  }
+  function closeReview() {
+    if (!reviewing) return
+    reviewing = false
+    root.classList.remove("in-review")
+    reviewHost.hidden = true
+    reviewHost.replaceChildren()
+    body.hidden = narrowTabs.hidden = false
+    const top = states.get(desk.current)?.top ?? 0
+    requestAnimationFrame(() => { view.requestMeasure(); view.scrollDOM.scrollTop = top })
+    desk.refresh()
+  }
+
+  listen(window, "keydown", (event) => {
+    const mod = event.ctrlKey || event.metaKey
+    if (mod && !event.altKey && event.code === "KeyS") {
+      event.preventDefault()
+      return save()
+    }
+    if (reviewing || $("dialog[open]")) return
+    if (mod && event.altKey && event.code === "KeyP") {
+      event.preventDefault()
+      return setMode(mode === "write" ? "preview" : "write")
+    }
+    if (mod && event.altKey && event.code === "KeyO") {
+      event.preventDefault()
+      findSource()
+    }
+  })
+  // a refresh does not ask anything: what is not on disk yet is put back afterwards
+  listen(window, "pagehide", () => {
+    mirror()
+    if (!finished) desk.keep({ head: view.state.selection.main.head, top: mode === "write" && !reviewing ? view.scrollDOM.scrollTop : keptTop })
+  })
+  listen(document, "visibilitychange", () => document.hidden && dirty() && (mirror(), save()))
+
+  /* ---- start ---- */
+
+  document.body.classList.add("editing")
+  $("#main").replaceChildren(root)
+  setStatus("saved")
+  let kept = tabStore.get(unsavedKey)
+  // often the last save did arrive, only its answer did not
+  if (kept && sameWork(kept.work, desk.work)) {
+    tabStore.drop(unsavedKey)
+    kept = null
+  }
+  if (kept?.rev === rev) {
+    desk.work = kept.work
+    edits++
+  }
+  const first = desk.work.sections.find((s) => s.id === desk.place.current) ?? desk.work.sections.find((s) => s.chosen) ?? desk.work.sections.find((s) => s.looks === "section") ?? desk.work.sections[0]
+  load(first.id, desk.place.current === first.id && desk.place.head !== undefined ? desk.place : undefined)
+  showTab("side")
+  setMode("write")
+  layout()
+  viewer.draw()
+  desk.refresh()
+  viewer.goTo(first.heading?.piece ?? first.marks[0]?.piece)
+  if (kept?.rev === rev) {
+    desk.say("your last changes are back.")
+    save()
+  } else if (kept) {
+    banner("recover", "there are changes from before that were not saved, and this import was changed since.", [
+      ["use them", async () => {
+        if (!(await confirmation("use those changes?", "they replace the version that is open now.", "use them"))) return
+        replaceWork(kept.work, rev)
+        dismiss("recover")
+        desk.touched()
+      }],
+      ["forget them", async () => { tabStore.drop(unsavedKey); dismiss("recover") }],
+    ])
+  }
+  if (!dirty()) inspectSoon()
+
+  return {
+    locked,
+    async resume() {
+      dismiss("locked")
+      if (status === "locked") setStatus(dirty() ? "unsaved" : "saved")
+      await save()
+    },
+    async check() {
+      if (saving || finished || status === "conflict" || status === "locked") return
+      const now = await api(`/api/import/progress?id=${id}`).catch(() => null)
+      if (now && !saving && now.rev !== rev) conflict()
+    },
+    theme: () => frame.contentWindow?.postMessage({ type: "theme", theme: effectiveTheme() }, "*"),
+    async leave() {
+      if (finished || !dirty()) return true
+      if (await save()) return true
+      return confirmation("leave with unsaved changes?", "they stay in this tab until you close it.", "leave")
+    },
+    destroy() {
+      destroyed = true
+      for (const timer of [saveTimer, drawTimer, renderTimer, line.timer]) clearTimeout(timer)
+      controller.abort()
+      viewer.destroy()
+      view.destroy()
+    },
+  }
+}

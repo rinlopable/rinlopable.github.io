@@ -77,6 +77,10 @@ export async function api(path, options = {}) {
 export const send = (path, body) =>
   api(path, { method: "POST", headers: { "content-type": "application/json", "x-studio-csrf": session?.csrf ?? "" }, body: JSON.stringify(body) })
 
+/** a document as it is, for the import center */
+export const sendFile = (path, file) =>
+  api(path, { method: "POST", headers: { "x-studio-csrf": session?.csrf ?? "", "x-file-name": encodeURIComponent(file.name), "content-type": "application/octet-stream" }, body: file })
+
 export function notice(text, problem) {
   $("#main .notice")?.remove()
   const host = $("#main .page") ?? $("#main .editor-banners")
