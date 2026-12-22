@@ -6,12 +6,27 @@
 */
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
-import { createStore, writeAtomic } from "../server/store"
+import { Conflict, createStore, writeAtomic } from "../server/store"
 import { prune, PUBLISHED } from "./writeups"
 
 /** path → new content, or null for a file that goes away */
 export type Changes = Map<string, Buffer | null>
 export type Op = { path: string; before: string | null; after: string | null }
+
+/** everything that writes several files at once. only one of them at a time, and never over half of another */
+const WRITERS = {
+  import: "making drafts was interrupted. finish or undo that first, in the import center",
+  competitions: "saving your competitions was interrupted. open that page and finish or undo it first",
+  practice: "saving your practice was interrupted. open that page and finish or undo it first",
+  publish: "publishing was interrupted. finish or undo that first, on the dashboard",
+}
+export type Writer = keyof typeof WRITERS
+export const interruptedIn = (root: string, ...except: Writer[]) =>
+  (Object.keys(WRITERS) as Writer[]).find((name) => !except.includes(name) && existsSync(join(root, ".studio/journal", `${name}.json`))) ?? null
+export function requireQuiet(root: string, me: Writer) {
+  const other = interruptedIn(root, me)
+  if (other) throw new Conflict(WRITERS[other])
+}
 
 export function createJournal<Note extends object>(root: string, name: string) {
   type Entry = Note & { started: string; ops: Op[] }
@@ -43,7 +58,7 @@ export function createJournal<Note extends object>(root: string, name: string) {
     },
 
     /** puts each file in its before or after state */
-    apply({ ops }: { ops: Op[] }, direction: "after" | "before") {
+    apply({ ops }: { ops: Op[] }, direction: "after" | "before", onFile?: (path: string) => void) {
       const store = createStore(root)
       const skipped: string[] = []
       ops.forEach((op, i) => {
@@ -52,6 +67,7 @@ export function createJournal<Note extends object>(root: string, name: string) {
         const current = store.hash(op.path)
         if (current === goal) return
         if (current !== other) return void skipped.push(op.path)
+        onFile?.(op.path)
         if (goal === null) store.trash(op.path, current!)
         else store.write(op.path, readFileSync(join(dir, `${i}.${direction}`)), { expect: current })
       })

@@ -26,7 +26,7 @@ export type CtfSolve = {
   tags?: string[]
   notes?: string
   /** how it got here, when that is known */
-  from?: "hand" | "table" | "ctfd"
+  from?: "hand" | "table" | "ctfd" | "import"
 }
 export type CtfEvent = {
   name: string

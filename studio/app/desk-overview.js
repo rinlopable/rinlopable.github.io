@@ -41,15 +41,16 @@ export function overview(desk, host, { close, batch }) {
   }
 
   const states = new Map()
+  // under the name, so both stay in view however far the table is scrolled
   const status = (id) => states.get(id)?.replaceChildren(stateMark(desk.state(desk.byId(id))))
 
   function row(s) {
     const event = desk.eventOf(s)
-    const state = el("td", { class: "c-state" })
+    const state = el("span", { class: "c-state", role: "status" })
     states.set(s.id, state)
     status(s.id)
     return el("tr", {},
-      el("th", { scope: "row" }, el("button", { class: "section-name", type: "button", title: "open its details", onclick: () => { close(); desk.goToField(s.id, "d-title") } }, s.title || "no title yet")),
+      el("th", { scope: "row" }, el("button", { class: "section-name", type: "button", title: "open its details", onclick: () => { close(); desk.goToField(s.id, "d-title") } }, s.title || "no title yet"), state),
       el("td", { class: "c-event", "data-origin": event.origin }, el("div", { class: "cell" },
         el("div", { class: "event-pick" }, eventPicker(desk, { event: event.origin === "none" ? "" : event.slug, eventName: desk.events.some((e) => e.slug === event.slug) ? "" : event.name }, (v) => {
           desk.patchIn(s.id, (x) => ({ ...x, ...v }))
@@ -58,8 +59,7 @@ export function overview(desk, host, { close, batch }) {
         }, `o-${s.id}-event`)),
         el("span", { class: "cell-side" }, originMark(event.origin, { small: true }),
           (s.event || s.eventName) && el("button", { class: "tiny", type: "button", title: "use the shared event again", "aria-label": `reset the event of ${s.title}`, onclick: () => { desk.patchIn(s.id, (x) => ({ ...x, event: "", eventName: "" })); desk.refresh(); draw(`o-${s.id}-event`) } }, "↺")))),
-      COLUMNS.map((key) => cell(s, key)),
-      state)
+      COLUMNS.map((key) => cell(s, key)))
   }
 
   function draw(focus) {
@@ -75,7 +75,7 @@ export function overview(desk, host, { close, batch }) {
       el("p", { class: "legend" }, ["document", "solve", "default", "edited"].map((o) => originMark(o)), originMark("none", { review: "something to decide" }), originMark("none")),
       list.length ? el("div", { class: "overview-box", tabindex: "0", role: "region", "aria-label": "details of the chosen sections" },
         el("table", { class: "overview" },
-          el("thead", {}, el("tr", {}, ["challenge", "event", ...COLUMNS.map((c) => SHORT[c]), "state"].map((c) => el("th", { scope: "col" }, c)))),
+          el("thead", {}, el("tr", {}, ["challenge", "event", ...COLUMNS.map((c) => SHORT[c])].map((c) => el("th", { scope: "col" }, c)))),
           el("tbody", {}, list.map(row)))) : el("p", { class: "empty" }, "choose some sections first."),
       el("p", { class: "hint" }, `${ORIGINS.default[0]} means: ${ORIGINS.default[1]}. a dot tells where a value is from, ↺ goes back to it.`)))
     host.querySelector(".overview-box")?.scrollTo({ left })

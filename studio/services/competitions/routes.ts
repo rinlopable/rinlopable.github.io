@@ -8,7 +8,8 @@ export function competitionRoutes(root: string, backupDir: string, now: () => Da
     const input = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
     const change = () => {
       const { op, base } = input
-      if (typeof op !== "object" || op === null || (base !== null && typeof base !== "string")) throw new Invalid("something is missing in that request")
+      // an import is only recorded together with its drafts
+      if (typeof op !== "object" || op === null || (op as Op).type === "import" || (base !== null && typeof base !== "string")) throw new Invalid("something is missing in that request")
       return { op: op as Op, base }
     }
     switch (pathname) {

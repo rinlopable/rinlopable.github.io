@@ -15,22 +15,27 @@ import { createBackup, Invalid, pendingRecovery, requireIgnored, resolveBackupDi
 import type { Check } from "../checks"
 import { statistics } from "../dashboard"
 import { joinDocument, patchFrontmatter, readHead, splitDocument } from "../frontmatter"
-import { type Changes, createJournal } from "../journal"
-import { json, lostFrom, pendingPublish, PRIVATE_LIST, publicLists } from "../publish"
+import { type Changes, createJournal, requireQuiet } from "../journal"
+import { type Measured, measure, unmeasured } from "../preview"
+import { json, lostFrom, PRIVATE_LIST, publicLists } from "../publish"
 import { ctfEvents, createWriteup, eventChoices, listWriteups, saveWriteup, solveList, writable } from "../writeups"
+import { readAliases } from "../import/aliases"
+import { oddDates } from "../import/metadata"
 import { emptyRow, matchOf, type Problems, readRow, type Row, rowOf, type Solve } from "./rows"
 
 export const DETAILS = ["name", "stage", "start", "end", "url", "format", "team", "rank", "teams", "score", "notes", "folder"] as const
 type Fields = Partial<Record<(typeof DETAILS)[number], unknown>>
 /** what to do with a row that is already there, or may be */
 export type Decision = "" | "skip" | "add" | "fill"
-export type AddRow = { row: Row; notes?: string; ref?: number; decision?: Decision }
+export type AddRow = { row: Row; notes?: string; ref?: number; decision?: Decision; uid?: string }
 
 export type Op =
   | { type: "create"; fields: Fields; rows?: AddRow[]; from?: CtfSolve["from"] }
   | { type: "details"; event: string; fields: Fields }
   | { type: "delete"; event: string }
   | { type: "add"; event: string; rows: AddRow[]; from?: CtfSolve["from"] }
+  /** what an import records along with its drafts: solves for competitions you have, or new ones */
+  | { type: "import"; groups: { event?: string; fields?: Fields; rows: AddRow[] }[] }
   | { type: "edit"; uid: string; row: Row; notes?: string }
   | { type: "batch"; uids: string[]; category?: string; day?: string }
   | { type: "remove"; uids: string[] }
@@ -92,22 +97,7 @@ function solveOf(events: CtfEvent[], uid: string) {
   throw new Invalid("that solve is not there any more")
 }
 
-/** the project as it will be, for the same counting the site does */
-function after(root: string, changes: Changes): SafeFs {
-  const fs = createSafeFs(root)
-  const wrote = (path: string) => changes.get(path)
-  return {
-    ...fs,
-    list: (scope) => {
-      const paths = fs.list(scope).filter((p) => wrote(p) !== null)
-      const fresh = scope === "competitions" ? ["data/competitions.json"] : scope === "activity" ? ["data/activity/ctf-solved.json"] : []
-      return [...new Set([...paths, ...fresh.filter((p) => wrote(p))])].sort()
-    },
-    read: (scope, path) => wrote(path)?.toString("utf8") ?? fs.read(scope, path),
-  }
-}
-
-export type Preview = {
+export type Preview = Measured & {
   /** the rows to decide about or correct, by their place in the request */
   rows: { index: number; state: "new" | "skip" | "fill" | "decide" | "wrong"; problems?: Problems; why?: string; recorded?: string }[]
   errors: string[]
@@ -117,13 +107,6 @@ export type Preview = {
   changed: { before: string; after: string }[]
   removed: string[]
   links: string[]
-  totals: Record<"all" | "practice" | "competitions", [before: number, after: number]>
-  /** days whose square in the calendar changes */
-  days: { day: string; before: number; after: number }[]
-  newDays: number
-  files: { path: string; change: "add" | "change" | "remove"; public: boolean }[]
-  /** whether the website looks different after you commit and push */
-  visible: boolean
 }
 
 export function planChange(root: string, op: Op, base: string | null, now: Date) {
@@ -133,7 +116,7 @@ export function planChange(root: string, op: Op, base: string | null, now: Date)
   const before = withUids(original)
   let events: CtfEvent[] = structuredClone(before)
   const changes: Changes = new Map()
-  const out: Preview = { rows: [], errors: [], warnings: [], infos: [], added: [], changed: [], removed: [], links: [], totals: { all: [0, 0], practice: [0, 0], competitions: [0, 0] }, days: [], newDays: 0, files: [], visible: false }
+  const out: Preview = { rows: [], errors: [], warnings: [], infos: [], added: [], changed: [], removed: [], links: [], ...unmeasured() }
   const writeups = listWriteups(root)
   const linked = new Map(solveList(root).flatMap((s) => (s.writeup ? [[s.uid, s.writeup] as const] : [])))
   let opened = ""
@@ -153,10 +136,15 @@ export function planChange(root: string, op: Op, base: string | null, now: Date)
     return read
   }
 
+  /** rows of earlier groups in the same request */
+  let seen = 0
   const add = (event: CtfEvent, rows: AddRow[], from: CtfSolve["from"]) => {
     if (!Array.isArray(rows) || rows.length > 500) throw new Invalid("up to 500 solves at once")
     const earlier = [...event.solves]
-    rows.forEach((input, index) => {
+    const first = seen
+    seen += rows.length
+    rows.forEach((input, at) => {
+      const index = first + at
       const { solve: read, problems } = written(input.row, index)
       if (Object.keys(problems).length) return
       const solve: Solve = { ...read, ...(typeof input.ref === "number" && { ref: input.ref }), ...(input.notes?.trim() && { notes: input.notes.trim().slice(0, 5000) }) }
@@ -176,11 +164,14 @@ export function planChange(root: string, op: Op, base: string | null, now: Date)
           return void out.rows.push({ index, state: "fill", why: match.why, recorded })
         }
       }
-      const made: CtfSolve = { uid: newUid(), ...solve, from: from ?? "hand" }
+      const own = op.type === "import" ? input.uid : undefined
+      const made: CtfSolve = { uid: own ?? newUid(), ...solve, from: from ?? "hand" }
       event.solves.push(made)
       out.added.push(says(made))
       out.rows.push({ index, state: "new" })
     })
+  }
+  const settleRows = () => {
     const wrong = out.rows.filter((r) => r.state === "wrong").length
     const open = out.rows.filter((r) => r.state === "decide").length
     if (wrong) out.errors.push(`${count(wrong, "row")} ${wrong === 1 ? "needs" : "need"} a correction`)
@@ -208,12 +199,27 @@ export function planChange(root: string, op: Op, base: string | null, now: Date)
     changes.set(path, Buffer.from(joinDocument({ ...parts, head: patchFrontmatter(parts.head, { uid }) })))
   }
 
+  const create = (fields: Fields) => {
+    const event = withDetails(newEvent(events, String(fields.name ?? "").trim()), fields, events)
+    events.push(event)
+    return event
+  }
+
   switch (op.type) {
+    case "import":
+      for (const { event, fields = {}, rows } of op.groups) {
+        const target = event ? eventOf(events, event) : create(fields)
+        if (!event) out.infos.push(`“${target.name}” becomes a competition in your list`)
+        add(target, rows, "import")
+        opened ||= eventId(target)
+      }
+      settleRows()
+      break
     case "create": {
-      const event = withDetails(newEvent(events, String(op.fields.name ?? "").trim()), op.fields, events)
-      events.push(event)
+      const event = create(op.fields)
       opened = eventId(event)
       if (op.rows?.length) add(event, op.rows, op.from)
+      settleRows()
       // with nothing but a name it would be gone after the next edit
       if (!isTracked(event)) event.id = eventId(event)
       out.infos.push(event.solves.length ? `“${event.name}” is new` : `“${event.name}” is new, and has no solves yet. it stays off the site until it has one`)
@@ -243,6 +249,7 @@ export function planChange(root: string, op: Op, base: string | null, now: Date)
     case "add":
       opened = op.event
       add(eventOf(events, op.event), op.rows, op.from)
+      settleRows()
       break
     case "edit": {
       const { event, solve } = solveOf(events, op.uid)
@@ -325,6 +332,12 @@ export function planChange(root: string, op: Op, base: string | null, now: Date)
       throw new Invalid("unknown change")
   }
 
+  /* dates that do not fit, only where this change made them so */
+  const odd = (list: CtfEvent[]) => list.flatMap((e) => [...oddDates(e), ...e.solves.flatMap((s) => oddDates(e, s.day).slice(oddDates(e).length).map((why) => `${s.name}: ${why}`))])
+  const oddBefore = new Set(odd(before))
+  const fresh = op.type === "restore" ? [] : odd(events).filter((why) => !oddBefore.has(why))
+  out.warnings.push(...fresh.slice(0, 5), ...(fresh.length > 5 ? [`${count(fresh.length - 5, "more date")} like this`] : []))
+
   /* write-ups that lose their solve */
   const left = new Set(events.flatMap((e) => e.solves.map((s) => s.uid)))
   for (const [uid, id] of linked) {
@@ -341,7 +354,7 @@ export function planChange(root: string, op: Op, base: string | null, now: Date)
   if (looksLikeFlag(notes) && notes !== JSON.stringify(before.flatMap((e) => [e.notes, ...e.solves.map((s) => s.notes)]))) out.warnings.push("something in your notes looks like a flag. they are private, but do you need it there?")
 
   /* files, and what the site makes of them */
-  const same = JSON.stringify(events) === JSON.stringify(original)
+  const same = JSON.stringify(events) === JSON.stringify(original) || (op.type === "import" && !op.groups.length)
   if (!same) {
     changes.set(PRIVATE_LIST, json(events))
     const checks: Check[] = []
@@ -349,21 +362,8 @@ export function planChange(root: string, op: Op, base: string | null, now: Date)
     out.errors.push(...checks.filter((c) => c.level === "error").map((c) => c.message))
     out.warnings.push(...checks.filter((c) => c.level === "warning").map((c) => c.message))
   }
-  const [was, will] = [statistics(createSafeFs(root), now), statistics(after(root, changes), now)]
-  for (const key of ["all", "practice", "competitions"] as const) out.totals[key] = [was.totals[key], will.totals[key]]
-  out.days = [...new Set([...Object.keys(was.activity), ...Object.keys(will.activity)])].sort()
-    .map((day) => ({ day, before: was.activity[day] ?? 0, after: will.activity[day] ?? 0 })).filter((d) => d.before !== d.after)
-  out.newDays = out.days.filter((d) => !d.before).length
-
-  const store = createStore(root)
-  const files = [...changes].map(([path, data]) => ({ path, before: store.hash(path), after: data === null ? null : sha256(data) })).filter((f) => f.before !== f.after)
-  out.files = files.map((f) => ({
-    path: f.path,
-    change: f.after === null ? "remove" as const : f.before === null ? "add" as const : "change" as const,
-    public: !f.path.startsWith("data/activity/private/") && !f.path.startsWith("drafts/"),
-  }))
-  out.visible = out.files.some((f) => f.public)
-  if (!files.length && !out.errors.length) out.infos.push("nothing changes")
+  const files = measure(root, changes, now, out)
+  if (!files.length && !out.errors.length && op.type !== "import") out.infos.push("nothing changes")
   // new solves get a fresh id each time this is worked out, so the files' new contents are not part of it
   const token = sha256(JSON.stringify([op, base, files.map((f) => [f.path, f.before]), out]))
   return { preview: out, token, files, changes, opened, empty: !files.length }
@@ -377,7 +377,8 @@ type Save = { root: string; backupDir: string; op: Op; base: string | null; toke
 export function saveChange({ root, backupDir, op, base, token, now, onWrite }: Save) {
   const journals = journalOf(root)
   if (journals.pending()) throw new Conflict("an earlier save was interrupted. finish it or undo it first")
-  if (pendingPublish(root) || pendingRecovery(root)) throw new Conflict("something else was interrupted. finish or undo that first, on the dashboard")
+  requireQuiet(root, "competitions")
+  if (pendingRecovery(root)) throw new Conflict("something else was interrupted. finish or undo that first, on the dashboard")
   const work = planChange(root, op, base, now)
   if (work.token !== token) throw new Conflict("something changed since you looked at this. look at it again")
   if (work.preview.errors.length) throw new Invalid(work.preview.errors.join("; "))
@@ -435,6 +436,8 @@ export function competitionsOf(root: string, now: Date) {
     base: hashOf(root),
     today,
     pending: pendingSave(root),
+    /** your own names, to point at yourself in a team's file */
+    aliases: readAliases(root),
     lost: lost?.name,
     events: events.map((e) => {
       const { solves, id: _, ...details } = e

@@ -2,7 +2,7 @@
 import { el } from "./ui.js"
 import { dateInput } from "./parts.js"
 import { eventPicker } from "./desk-panels.js"
-import { SITE_ZONE, ZONES } from "../services/import/metadata.ts"
+import { oddDates, SITE_ZONE, ZONES } from "../services/import/metadata.ts"
 
 const ZONE_LABEL = { "Asia/Jakarta": "WIB (Jakarta)", "Asia/Makassar": "WITA (Makassar)", "Asia/Jayapura": "WIT (Jayapura)", UTC: "UTC" }
 const PREFILLED = ["stage", "start", "end", "solved", "solvedTime", "written", "zone"]
@@ -40,9 +40,11 @@ export function setupStep(desk, host, { first, done }) {
     }
     const text = (key, label, props) => field(key, label, el("input", { ...props, value: values[key] ?? "", oninput: (e) => { values[key] = e.target.value.trim(); delete why[key] } }))
     const day = (key, label, hint) => {
-      const { input, note } = dateInput(values[key] ?? "", (iso) => { values[key] = iso; delete why[key] })
+      const { input, note } = dateInput(values[key] ?? "", (iso) => { values[key] = iso; delete why[key]; compare() })
       return field(key, label, input, note, hint && el("p", { class: "hint" }, hint))
     }
+    const odd = el("div", { role: "status" })
+    const compare = () => odd.replaceChildren(...oddDates({ name: values.eventName || known?.name || "", start: values.start || undefined, end: values.end || undefined }, values.solved || undefined).map((why) => el("p", { class: "hint warn" }, `${why}. fine if that is right.`)))
     const similar = found.similar.filter((e) => e.slug !== values.event)
     const time = el("input", { value: values.solvedTime ?? "", placeholder: "14:05", onchange: (e) => {
       const m = e.target.value.trim().match(/^(\d{1,2})[:.](\d\d)$/)
@@ -76,7 +78,7 @@ export function setupStep(desk, host, { first, done }) {
             similar.length > 0 && el("div", { class: "mini-actions" }, el("span", { class: "hint" }, "or do you mean"), similar.slice(0, 4).map((e) => el("button", { class: "btn small", type: "button", onclick: () => { Object.assign(values, { event: e.slug, eventName: "" }); delete why.event; draw() } }, e.name))),
             values.eventName && el("p", { class: "hint" }, "a new event is only prepared for the drafts. it does not add a competition or any solves.")),
           text("stage", "round or stage", { placeholder: "qualifier, final…" }),
-          el("div", { class: "two" }, day("start", "it started on"), day("end", "it ended on"))),
+          el("div", { class: "two" }, day("start", "it started on"), day("end", "it ended on")), odd),
         el("section", {}, el("h2", {}, "your part"),
           el("div", { class: "two" },
             day("solved", "solved date"),
@@ -92,6 +94,7 @@ export function setupStep(desk, host, { first, done }) {
         el("button", { class: "btn solid", type: "button", id: "setup-save", onclick: () => save(true) }, first ? "continue" : "use these"),
         first && el("button", { class: "btn", type: "button", id: "setup-skip", onclick: () => save(false) }, "skip for now"),
         el("span", { class: "hint" }, first ? "nothing is saved to your competitions." : "what you typed into a challenge yourself stays as it is."))))
+    compare()
   }
   draw()
   host.scrollTop = 0

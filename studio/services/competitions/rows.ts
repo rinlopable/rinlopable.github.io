@@ -15,7 +15,7 @@ export const COLUMNS: Column[] = ["name", "category", "day", "time", "points", "
 export const emptyRow = (): Row => ({ name: "", category: "", day: "", time: "", points: "", difficulty: "", author: "", tags: "" })
 export const isBlank = (row: Row) => COLUMNS.every((c) => !row[c].trim())
 
-const HEADERS: [Column, RegExp][] = [
+export const HEADERS: [Column, RegExp][] = [
   ["name", /^(challenge|chall|problem|name|title|soal|nama( soal| challenge)?|judul)( name)?$/i],
   ["category", /^(category|kategori|cat|type)$/i],
   ["day", /^(date|day|tanggal|solved?( (on|at|date))?|tanggal solve|hari)$/i],
@@ -58,7 +58,7 @@ function cut(lines: string[]) {
 }
 
 /** what a column holds, when no header says so. one mistyped cell is a row to correct, not a column to lose */
-function kindOf(cells: string[]): Column | undefined {
+export function kindOf(cells: string[]): Column | undefined {
   const all = cells.filter(Boolean)
   if (!all.length) return undefined
   const most = (test: (cell: string) => unknown) => all.filter(test).length > all.length / 2
@@ -69,16 +69,17 @@ function kindOf(cells: string[]): Column | undefined {
   return undefined
 }
 
-/** pasted text as rows, and what was left out of it */
-export function parsePaste(text: string): { rows: Row[]; ignored: string[] } {
+/** pasted text as cells under the names of their columns, and what was left out of it */
+export function tableOf<C extends string>(text: string, headers: [C, RegExp][], kind: (cells: string[]) => C | undefined): { rows: Partial<Record<C | "name" | "category", string>>[]; ignored: string[] } {
+  type Column = C | "name" | "category"
   const lines = text.split(/\r?\n/).filter((l) => l.trim())
   if (!lines.length) return { rows: [], ignored: [] }
   const table = cut(lines)
   const width = Math.max(...table.map((r) => r.length))
-  const header = table[0].map((cell) => HEADERS.find(([, pattern]) => pattern.test(cell))?.[0])
+  const header = table[0].map((cell) => headers.find(([, pattern]) => pattern.test(cell))?.[0])
   const headed = header.filter(Boolean).length > 1 || (width === 1 && header[0] === "name")
   const body = headed ? table.slice(1) : table
-  const columns: (Column | undefined)[] = Array.from({ length: width }, (_, i) => (headed ? header[i] : kindOf(body.map((r) => r[i] ?? ""))))
+  const columns: (Column | undefined)[] = Array.from({ length: width }, (_, i) => (headed ? header[i] : kind(body.map((r) => r[i] ?? ""))))
   if (!headed) {
     // a second date or number is not a second day or score
     columns.forEach((c, i) => { if (c && columns.indexOf(c) < i) columns[i] = undefined })
@@ -88,14 +89,23 @@ export function parsePaste(text: string): { rows: Row[]; ignored: string[] } {
     if (!columns.includes("category") && at < width && columns[at] === undefined) columns[at] = "category"
   }
   const rows = body.map((cells) => {
-    const row = emptyRow()
+    const row: Partial<Record<Column, string>> = {}
     columns.forEach((c, i) => { if (c && !row[c]) row[c] = cells[i] ?? "" })
-    const at = readDate(row.day)
-    if (at.day && at.time && !row.time) row.time = at.time
     return row
-  }).filter((r) => !isBlank(r))
+  })
   const ignored = columns.flatMap((c, i) => (c ? [] : [headed ? table[0][i] || `column ${i + 1}` : body.find((r) => r[i])?.[i] ?? ""])).filter(Boolean)
   return { rows, ignored }
+}
+
+/** a date with its time in one cell fills both */
+export const withTime = <T extends { day: string; time: string }>(row: T): T => {
+  const at = readDate(row.day)
+  return at.day && at.time && !row.time ? { ...row, time: at.time } : row
+}
+
+export function parsePaste(text: string): { rows: Row[]; ignored: string[] } {
+  const { rows, ignored } = tableOf(text, HEADERS, kindOf)
+  return { rows: rows.map((r) => withTime({ ...emptyRow(), ...r })).filter((r) => !isBlank(r)), ignored }
 }
 
 export type Solve = Omit<CtfSolve, "uid" | "writeup">
@@ -148,7 +158,7 @@ export const rowOf = (s: Partial<CtfSolve>): Row => ({
   points: s.points === undefined ? "" : String(s.points), difficulty: s.difficulty ?? "", author: s.author ?? "", tags: (s.tags ?? []).join(", "),
 })
 
-const plain = (text: string) => text.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+export const plain = (text: string) => text.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim()
 
 export type Match<T> = { with: T; kind: "same" | "alike"; why: string }
 /**

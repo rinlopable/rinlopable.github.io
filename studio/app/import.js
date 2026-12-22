@@ -74,12 +74,12 @@ function setupBox(status, again) {
 
 const interrupted = (pending) =>
   el("div", { class: "banner", role: "alert" },
-    el("span", { class: "grow" }, `studio was stopped while it made ${count(pending.drafts.length, "draft")} from “${pending.name}”.`),
+    el("span", { class: "grow" }, `studio was stopped while it made ${count(pending.drafts.length, "draft")}${pending.solves ? ` and recorded ${count(pending.solves, "solve")}` : ""} from “${pending.name}”.`),
     [["finish", "finish it"], ["undo", "undo it"]].map(([direction, label]) =>
       el("button", { class: "btn", type: "button", onclick: (e) => act(e.target, "working…", async () => {
-        const { drafts, left } = await send("/api/import/recover", { direction })
+        const { drafts, left, undone, solves } = await send("/api/import/recover", { direction })
         await importPage()
-        notice([direction === "finish" ? `done: ${count(drafts.length, "draft")} made.` : "undone. your import is still here.", left.length && `changed since, so left alone: ${left.join(", ")}`].filter(Boolean).join(" "))
+        notice([undone && direction === "finish" ? "your solve list was changed in the meantime, so everything was put back instead. your import is still here." : direction === "finish" ? `done: ${count(drafts.length, "draft")} made${solves ? ` and ${count(solves, "solve")} recorded` : ""}.` : "undone. your import is still here.", left.length && `changed since, so left alone: ${left.join(", ")}`].filter(Boolean).join(" "))
       }) }, label)))
 
 let cat

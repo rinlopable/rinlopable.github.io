@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import activity from "../data/activity/picoctf.json"
-import { LEVELS, summarize, type Stats } from "../src/lib/solved"
+import { LEVELS, platformStats, summarize, type Stats } from "../src/lib/solved"
 
 const item = { id: 1, name: "secret name", category: "Cryptography", difficulty: "Easy" }
 const levels = LEVELS.picoctf
@@ -15,6 +15,15 @@ describe("the public solve counts", () => {
   test("count a challenge once", () => {
     const again = { ...item, id: 2, name: "Secret Name" }
     expect(summarize([item, item, again, { ...item, name: "other" }], levels).total).toBe(2)
+  })
+
+  test("a platform's own number is never added to the list it already includes", () => {
+    const list = [item, { ...item, name: "b", difficulty: undefined }]
+    expect(platformStats(list, levels)).toEqual({ total: 2, categories: [["Cryptography", 2]], difficulty: [["Easy", 1], ["Unrated", 1]] })
+    expect(platformStats(list, levels, 68)).toEqual({ total: 68, categories: [["Cryptography", 2], ["Not listed", 66]], difficulty: [["Easy", 1], ["Unrated", 1], ["Not listed", 66]] })
+    expect(platformStats([...list, { ...item, name: "c", extra: true }], levels, 68).total).toBe(69)
+    // a list that outgrew an old number is right
+    expect(platformStats(list, levels, 1).total).toBe(2)
   })
 
   test("refuse entries they cannot vouch for", () => {
@@ -40,8 +49,10 @@ test("the committed counts match the private lists, where those exist", () => {
     const list = new URL(`../data/activity/private/${platform}-solved.json`, import.meta.url)
     if (!existsSync(list) || !JSON.parse(readFileSync(list, "utf8")).length) continue
     const committed = new URL(`../data/solved/${platform}.json`, import.meta.url)
+    const own = new URL("../data/activity/private/practice.json", import.meta.url)
+    const total = existsSync(own) ? JSON.parse(readFileSync(own, "utf8")).platforms?.[platform]?.total : undefined
     expect(JSON.parse(readFileSync(committed, "utf8"))).toEqual(
-      summarize(JSON.parse(readFileSync(list, "utf8")), LEVELS[platform]),
+      platformStats(JSON.parse(readFileSync(list, "utf8")), LEVELS[platform], total),
     )
   }
 })

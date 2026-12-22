@@ -16,10 +16,11 @@ import { folderFor, lostEvent, publicFiles, type CtfEvent, type PublicEvent } fr
 import { Conflict, createStore, sha256 } from "../server/store"
 import { createBackup, Invalid, requireIgnored, resolveBackupDir } from "./backup"
 import { checkArticle, localPath, references, relativeLink, type Check } from "./checks"
+import { readAliases } from "./import/aliases"
 import { explain } from "./failure"
 import { joinDocument, patchFrontmatter, readHead, splitDocument } from "./frontmatter"
 import { places } from "./history"
-import { type Changes, createJournal } from "./journal"
+import { type Changes, createJournal, requireQuiet } from "./journal"
 import { ctfEvents, filesIn, find, listWriteups, PUBLISHED, solveList, WORKING } from "./writeups"
 
 export type Action = "publish" | "update" | "unpublish"
@@ -181,7 +182,8 @@ export function privateNames(root: string, event: string) {
       if (account?.username) names.push(account.username)
     }
   }
-  return [...new Set(names)]
+  // your own names are for finding your sections, not for readers
+  return [...new Set([...names, ...readAliases(root)])]
 }
 
 export function plan(root: string, input: Request, now: Date) {
@@ -436,7 +438,7 @@ export const pendingPublish = (root: string) => journalOf(root).pending()
 type Run = Request & { root: string; backupDir: string; token: string; now: Date; build: Build; onWrite?: () => void }
 
 export async function publish({ root, backupDir, token, now, build, onWrite, ...input }: Run) {
-  if (createJournal(root, "competitions").pending()) throw new Conflict("saving your competitions was interrupted. open that page and finish or undo it first")
+  requireQuiet(root, "publish")
   if (pendingPublish(root)) throw new Conflict("an earlier publish was interrupted. finish it or undo it first")
   const work = plan(root, input, now)
   if (work.token !== token) throw new Conflict("files changed since the review. look at it again")

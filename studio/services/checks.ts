@@ -3,6 +3,7 @@
   article: errors stop publishing, warnings are yours to decide.
 */
 import { markdownLanguage } from "@codemirror/lang-markdown"
+import { peopleLines } from "./import/metadata"
 import { check, META } from "./writeups"
 
 export type Check = {
@@ -190,6 +191,7 @@ export function checkArticle({ meta, body, has, assets, published, draftTitles, 
       if (title.length > 3 && text.toLowerCase().includes(title.toLowerCase())) say(`mentions "${title}", a challenge that is still a draft`)
     }
   }
+  for (const { line, name, role } of peopleLines(prose)) add("warning", `names a person: ${name} (${role})`, line, true)
   if (/:spoiler\[|^:::spoiler/m.test(body)) {
     add("warning", "a spoiler does not make anything private: it only blurs text on screen, and anyone can read it in the page source")
   }

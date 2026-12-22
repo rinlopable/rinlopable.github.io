@@ -9,6 +9,9 @@ import { interruptedPublish, reviewPage } from "./review.js"
 import { importPage, openImport } from "./import.js"
 import { competitionPage, competitionsPage, newCompetition } from "./competitions.js"
 import { addSolvesPage } from "./add-solves.js"
+import { newPlatform, platformPage, practicePage } from "./practice.js"
+import { addPracticePage } from "./practice-add.js"
+import { backlogPage } from "./practice-backlog.js"
 
 const root = document.documentElement
 /** the open editor: it survives a lock, and is asked before you leave it */
@@ -21,14 +24,14 @@ const SECTIONS = [
   ["writeups", "notes", "#/writeups"],
   ["import center", "misc", "#/import"],
   ["competitions", "pwn", "#/competitions"],
-  ["practice", "crypto"],
+  ["practice", "crypto", "#/practice"],
   ["calendar", "rev"],
   ["media", "forensics"],
   ["settings", "web"],
 ]
 
 function sidebar() {
-  const here = /^#\/(writeups|new|edit|history|review|unpublish)/.test(route) ? "writeups" : route.startsWith("#/import") ? "import center" : route.startsWith("#/competition") ? "competitions" : "dashboard"
+  const here = /^#\/(writeups|new|edit|history|review|unpublish)/.test(route) ? "writeups" : route.startsWith("#/import") ? "import center" : route.startsWith("#/competition") ? "competitions" : /^#\/(practice|platform)/.test(route) ? "practice" : "dashboard"
   $("#nav").replaceChildren(
     ...SECTIONS.map(([name, icon, to]) =>
       el(
@@ -92,8 +95,6 @@ function heatmap(data) {
   return node
 }
 
-const soon = (label) => el("button", { class: "btn", type: "button", disabled: true, title: "coming soon" }, label)
-
 /* the homepage cat, with its own styles and script. one node, kept across redraws */
 let cat
 function pixelCat() {
@@ -132,7 +133,7 @@ const fix = (button, action) =>
 const fileList = (title, files, open) =>
   files.length > 0 && el("details", { open }, el("summary", {}, `${title} · ${files.length}`), el("ul", { class: "files" }, files.map((f) => el("li", {}, f))))
 
-const BACKUP_KINDS = { auto: "automatic", "before-restore": "safety copy", "before-delete": "safety copy", "before-publish": "safety copy", "before-competitions": "safety copy" }
+const BACKUP_KINDS = { auto: "automatic", "before-restore": "safety copy", "before-delete": "safety copy", "before-publish": "safety copy", "before-competitions": "safety copy", "before-practice": "safety copy" }
 
 async function showBackups() {
   const { dir, backups, interrupted: broken } = await api("/api/backups")
@@ -192,6 +193,8 @@ async function showRestore(backup) {
   )
 }
 
+const UNSAVED = { competitions: ["saving your competitions", "#/competitions"], practice: ["saving your practice", "#/practice"], import: ["making drafts from a document", "#/import"] }
+
 function dashboard(data) {
   const all = [...data.drafts, ...data.published]
   // what you had open last, or else the draft saved most recently
@@ -236,15 +239,15 @@ function dashboard(data) {
           el("button", { class: "btn lav", type: "button", onclick: () => go("#/new") }, "new writeup"),
           el("button", { class: "btn lav", type: "button", onclick: () => go("#/import") }, "import a file"),
           el("button", { class: "btn lav", type: "button", onclick: () => go("#/competitions/add") }, "add ctf solves"),
-          soon("sync practice"),
+          el("button", { class: "btn lav", type: "button", onclick: () => go("#/practice/add") }, "add practice"),
           el("a", { class: "btn", href: "https://rinlopable.github.io/", target: "_blank", rel: "noreferrer" }, "live site ↗"),
         ),
-        el("p", { class: "sub" }, "syncing practice comes in a later checkpoint."),
+        el("p", { class: "sub" }, "syncing practice from here comes later. until then: bun run activity:sync"),
       ),
       pixelCat(),
     ),
     data.interrupted && interrupted(),
-    data.unsaved && el("div", { class: "banner", role: "alert" }, el("span", { class: "grow" }, "saving your competitions was interrupted."), el("button", { class: "btn", type: "button", onclick: () => go("#/competitions") }, "have a look")),
+    data.unsaved && el("div", { class: "banner", role: "alert" }, el("span", { class: "grow" }, `${UNSAVED[data.unsaved][0]} was interrupted.`), el("button", { class: "btn", type: "button", onclick: () => go(UNSAVED[data.unsaved][1]) }, "have a look")),
     el(
       "div",
       { class: "columns" },
@@ -320,6 +323,12 @@ async function show() {
     else if (route === "#/competitions/add") await addSolvesPage()
     else if (/^#\/competition\/[^/]+\/add$/.test(route)) await addSolvesPage(decodeURIComponent(route.split("/")[2]))
     else if (route.startsWith("#/competition/")) await competitionPage(decodeURIComponent(route.slice(14)))
+    else if (route === "#/practice") await practicePage()
+    else if (route === "#/practice/new") await newPlatform()
+    else if (route === "#/practice/add") await addPracticePage()
+    else if (route === "#/practice/backlog") await backlogPage()
+    else if (/^#\/platform\/[^/]+\/add$/.test(route)) await addPracticePage(decodeURIComponent(route.split("/")[2]))
+    else if (route.startsWith("#/platform/")) await platformPage(decodeURIComponent(route.slice(11)))
     else if (route === "#/backups") await showBackups()
     else await showDashboard()
     wakeCat()

@@ -26,6 +26,7 @@ import { Conflict } from "./store"
 import { listVersions, readVersion, restoreVersion, saveVersion } from "../services/history"
 import { previewOg } from "../services/og"
 import { competitionRoutes } from "../services/competitions/routes"
+import { practiceRoutes } from "../services/practice/routes"
 import { importRoutes } from "../services/import/routes"
 import { pendingPublish, plan, publish, recoverPublish, siteBuild, type Build } from "../services/publish"
 
@@ -96,8 +97,9 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       headers: { ...SECURITY, "content-type": "application/json; charset=utf-8" },
     })
 
-  const imports = importRoutes(root, now, reply)
+  const imports = importRoutes(root, backupDir, now, reply)
   const competitions = competitionRoutes(root, backupDir, now, reply)
+  const practice = practiceRoutes(root, backupDir, now, reply)
   const nonce = token()
   const serve = (content: string | Uint8Array<ArrayBuffer>, type: string, extra: Record<string, string> = {}) =>
     new Response(content, { headers: { ...SECURITY, "content-type": type, "x-dns-prefetch-control": "off", ...extra } })
@@ -329,6 +331,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       if (/^\/api\/(history|publish|og)/.test(pathname)) return workflow(request, url)
       if (/^\/api\/import(\/|$)/.test(pathname)) return imports(request, url)
       if (/^\/api\/competitions(\/|$)/.test(pathname)) return competitions(request, url)
+      if (/^\/api\/practice(\/|$)/.test(pathname)) return practice(request, url)
       return /^\/api\/(writeups|render)/.test(pathname) ? writeups(request, url) : backups(request, pathname)
     }
 
@@ -339,6 +342,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     if (/^\/api\/(history|publish)/.test(pathname)) return workflow(request, url)
     if (/^\/api\/import(\/|$)/.test(pathname)) return imports(request, url)
     if (/^\/api\/competitions(\/|$)/.test(pathname)) return competitions(request, url)
+    if (/^\/api\/practice(\/|$)/.test(pathname)) return practice(request, url)
     return backups(request, pathname)
   }
 

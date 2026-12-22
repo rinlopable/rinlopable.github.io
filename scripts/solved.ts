@@ -15,6 +15,7 @@ import { dayIn, parseDay, parseEntries } from "../src/lib/activity"
 import {
   calendarEntries,
   LEVELS,
+  platformStats,
   solveKey,
   summarize,
   type SolvedPlatform,
@@ -23,16 +24,19 @@ import {
 import { ask, Cancel, run, say, until, yes } from "./prompt"
 import { DATA, PRIVATE, readJson, requireIgnored, ROOT, writeJson } from "./store"
 
-type Item = { name: string; category: string; difficulty: string; day?: string }
+type Item = { name: string; category: string; difficulty: string; day?: string; extra?: boolean }
 
 const PUBLIC = process.env.SOLVED_DIR ?? join(ROOT, "data/solved")
 const platforms = Object.keys(LEVELS) as SolvedPlatform[]
 const listFile = (p: SolvedPlatform) => join(PRIVATE, `${p}-solved.json`)
+/** the platform's own number, if studio has one */
+const ownTotal = (p: SolvedPlatform) => readJson<{ platforms?: Record<string, { total?: number }> }>(join(PRIVATE, "practice.json"), {}).platforms?.[p]?.total
+const statsOf = (p: SolvedPlatform, items: Item[]) => platformStats(items, LEVELS[p], ownTotal(p))
 const load = (p: SolvedPlatform) => readJson<Item[]>(listFile(p), [])
 
 /** a list shorter than what is published was lost or is old: build nothing on it */
 function guard(p: SolvedPlatform, items: Item[]) {
-  const have = items.length ? summarize(items, LEVELS[p]).total : 0
+  const have = statsOf(p, items).total
   const published = readJson<Stats | null>(join(PUBLIC, `${p}.json`), null)
   if (published && published.total > have) {
     throw new Error(
@@ -43,13 +47,13 @@ function guard(p: SolvedPlatform, items: Item[]) {
 }
 
 const today = dayIn(new Date())
-const show = (i: Item) => `${i.day ?? "date unknown"}  ${i.name}  ${i.category}  ${i.difficulty}`
+const show = (i: Item) => `${i.day ?? "date unknown"}  ${i.name}  ${i.category}  ${i.difficulty ?? "unrated"}`
 const categoriesOf = (items: Item[]) => [...new Set(items.map((i) => i.category))].sort()
 
 /** writes counts and calendar for one list; an empty or missing list leaves them alone */
 function publish(p: SolvedPlatform) {
   const items = load(p)
-  const stats = summarize(items, LEVELS[p])
+  const stats = statsOf(p, items)
   if (!stats.total) return say(`${p}: no private list, the public files are left alone`)
   const dated = parseEntries(calendarEntries(p, items))
   writeJson(join(PUBLIC, `${p}.json`), stats)
@@ -130,7 +134,7 @@ async function add(p: SolvedPlatform) {
   if (!added.length) return say("nothing to add.")
   say("\nabout to add:")
   for (const i of added) say(`  ${show(i)}`)
-  say(`total: ${before} → ${summarize([...existing, ...added], LEVELS[p]).total}`)
+  say(`total: ${before} → ${statsOf(p, [...existing, ...added]).total}`)
   say(`dated, so also on the calendar: ${added.filter((i) => i.day).length}`)
   if (!(await yes("save?", "y"))) throw new Cancel()
   save(p, [...existing, ...added])
@@ -177,7 +181,7 @@ async function remove(p: SolvedPlatform) {
   say(`  ${show(doomed)}`)
   const last = items.length === 1
   if (!(await yes(last ? "remove it? this empties the list" : "remove it?", "n"))) throw new Cancel()
-  if (!last) return save(p, items.filter((i) => i !== doomed))
+  if (!last || ownTotal(p)) return save(p, items.filter((i) => i !== doomed))
   requireIgnored()
   writeJson(listFile(p), [])
   writeJson(join(DATA, `${p}-solved.json`), [])

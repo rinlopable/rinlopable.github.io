@@ -52,6 +52,8 @@ export type Section = {
   event: string
   eventName: string
   solve: string
+  /** also a solve of yours: "new", or "other" when it is not the look-alike you already have. nothing is a draft only */
+  record?: "" | "new" | "other"
   /** only what you filled in yourself; null is a field you emptied. see detailsOf */
   meta: Record<string, unknown>
   /** the draft that was made from it */
@@ -365,6 +367,7 @@ export const KINDS: Record<string, string> = {
   personal: "potential personal information",
   decision: "picture waiting for your decision",
   field: "detail to check",
+  date: "dates that do not fit",
 }
 
 /** the pages a section came from */

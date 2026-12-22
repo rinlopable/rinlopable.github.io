@@ -329,8 +329,8 @@ bun run studio
 it prints a link that works once, within two minutes (press enter for a new one). `ctrl+c`
 stops it. it listens on `127.0.0.1` only. `STUDIO_PORT` changes the port (default 4310).
 
-it has a dashboard, a write-up editor, an import center, a competition manager, version history,
-a publish review, and backups.
+it has a dashboard, a write-up editor, an import center, a competition manager, a practice
+manager, version history, a publish review, and backups.
 
 ### writing
 
@@ -364,8 +364,12 @@ a published article only changes its working copy.
 
 "import center" reads a .pdf or .docx on this computer, next to an editor. you choose the
 sections that are yours, fix the text, fill in the details and look at the pictures. after a last review
-each chosen section becomes a private draft. nothing is chosen, guessed, rewritten or published for you,
-and recorded solves do not change.
+each chosen section becomes a private draft. nothing is chosen, guessed, rewritten or published for you.
+
+drafts are all it makes, unless you tick "also put these in my competition solves" in that review. then you say per
+challenge: my solve, the same as one i have, or only a draft. you see the new totals first, and
+drafts and solves are saved together or not at all. "said twice?" lists lines such as `points: 100`
+that are in the details already, so you can take them out of the text.
 
 first it asks where the document is from: the event, its dates, the day most were solved. what
 the document says is filled in for you to check. every challenge gets these, one challenge can
@@ -391,6 +395,27 @@ details, ranks and notes stay on this computer. removing a solve never removes i
 connecting to a ctfd site directly, and showing challenge names, is still done with
 `bun run activity:ctfd`.
 
+### practice
+
+"practice" has your platforms, one by one, and a backlog of things to try.
+
+- **add solves**: type rows, paste from a spreadsheet, or open a csv. only a name is needed. an
+  unknown date stays empty: the solve counts, but is not on the calendar.
+- **a total**: when you only know the platform's number, "set a total". solves you list later are
+  part of that number, unless you say one is new. then it goes up by one.
+- **synced platforms** (cryptohack, pwn.college) still come from `bun run activity:sync`. you can
+  add notes, tags and links to those solves, and a sync never touches them.
+- **add platform**: any other one. it starts private: not on the website, and not in its numbers.
+  "show it on the website" publishes its name, counts per category and days, never challenge names.
+- **backlog**: want to try, in progress, stuck. never public, counts nowhere. "solved it" makes the
+  record and takes your notes along. "revisit" is only a mark, so nothing counts twice.
+- **write-ups** are optional: start a draft from a solve, or link one you have.
+
+picoctf, portswigger, tryhackme and hack the box use the same private lists as
+`bun run activity:solved`, so both keep working. everything else is in
+`data/activity/private/practice.json`. a public platform of your own also gets `data/practice.json`
+and nameless days in `data/activity/practice.json`.
+
 ### publishing
 
 "review & publish" shows everything first: the address, dates, social card, article, the
@@ -415,7 +440,7 @@ git and never deploys.
 ### backups
 
 one is made the first time you open studio each day, if something changed, and before a
-delete, a restore, a publish or a change to your competitions. a backup is a folder of copies with
+delete, a restore, a publish or a change to your competitions or practice. a backup is a folder of copies with
 checksums, in `Documents/rinverse-backups` (change it with `STUDIO_BACKUP_DIR` or `"backupDir"`
 in `.studio/settings.json`; it must be outside the project). a restore shows what it would
 change first, asks, saves a safety copy, and never deletes anything. backups include private

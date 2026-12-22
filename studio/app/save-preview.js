@@ -1,4 +1,4 @@
-// Nothing about competitions is saved without this: what would change, then your yes.
+// Nothing about your solves is saved without this: what would change, then your yes.
 import { api, count, el, notice, send } from "./ui.js"
 import { prettyDay } from "./parts.js"
 
@@ -51,6 +51,7 @@ export function previewNode(p) {
     list("changed", p.changed.map((c) => (c.before === c.after ? c.after : `${c.before}  →  ${c.after}`))),
     list("removed", p.removed, "del"),
     skipped > 0 && el("p", { class: "soft" }, `${count(skipped, "duplicate")} skipped.`),
+    p.platforms?.length > 0 && list("per platform", p.platforms.map((x) => `${x.name}: ${x.before} → ${x.after}${x.public ? "" : " (private, not in the numbers above)"}`)),
     list("write-up links", p.links),
     p.days.length > 0
       ? list(`calendar${p.newDays ? `, ${count(p.newDays, "new active day")}` : ""}`, p.days.map((d) => `${prettyDay(d.day)}: ${d.before} → ${d.after}`))
@@ -61,30 +62,30 @@ export function previewNode(p) {
 }
 
 /** shows what `op` would do, saves it on your yes. resolves to the result, or null. throws a 409 when the list moved on, also after you closed it */
-export async function review(op, base, title, label = "save") {
-  const planned = await send("/api/competitions/plan", { op, base })
+export async function review(op, base, title, label = "save", where = "competitions") {
+  const planned = await send(`/api/${where}/plan`, { op, base })
   const { errors } = planned.preview
   let stale
   const done = await modal(title, previewNode(planned.preview), {
     wide: true,
     label: errors.length || planned.empty ? undefined : label,
-    run: () => send("/api/competitions/save", { op, base, token: planned.token, confirm: true }).catch((error) => {
+    run: () => send(`/api/${where}/save`, { op, base, token: planned.token, confirm: true }).catch((error) => {
       if (error.status === 409) stale = error
       throw error
     }),
   })
   if (!done && stale) throw stale
-  return done
+  return done && { ...done, where }
 }
 
 /** says it is saved, with the way back */
-export function savedNotice(text, { undo }, after) {
+export function savedNotice(text, { undo, where = "competitions" }, after) {
   notice(text)
   if (!undo) return
   document.querySelector("#main .notice")?.append(" ", el("button", { class: "back", type: "button", onclick: async () => {
     try {
-      const { base } = await api("/api/competitions")
-      if (await review({ type: "restore", version: undo }, base, "go back to before this change?", "undo it")) {
+      const { base } = await api(`/api/${where}`)
+      if (await review({ type: "restore", ...(typeof undo === "string" ? { version: undo } : { files: undo }) }, base, "go back to before this change?", "undo it", where)) {
         await after()
         notice("undone.")
       }

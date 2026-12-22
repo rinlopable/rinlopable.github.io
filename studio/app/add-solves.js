@@ -1,8 +1,10 @@
 // Many solves at once: paste or type, see what each row is, correct it, then save it all or nothing.
 import { act, confirmation, count, el, $, go, send } from "./ui.js"
 import { competitionPage, load, picker, SOLVE_CATEGORIES } from "./competitions.js"
+import { entryTable, SAME } from "./entry-table.js"
 import { review, savedNotice } from "./save-preview.js"
 import { emptyRow, isBlank, parsePaste, rowOf } from "../services/competitions/rows.ts"
+import { isAlias } from "../services/import/metadata.ts"
 import { categoryNamed } from "../../src/lib/categories.ts"
 import { readCtfd } from "../../src/lib/ctfd.ts"
 
@@ -21,12 +23,11 @@ export async function addSolvesPage(id) {
   // half a table survives a reload, a lock and a look at another page, in this tab only
   const key = `studio-solves:${id ?? ""}`
   const kept = JSON.parse(sessionStorage.getItem(key) ?? "null")
-  let { rows, target, name, from, more } = kept ?? { rows: [blank(), blank(), blank()], target: id ?? data.events[0]?.id ?? "", name: "", from: undefined, more: false }
+  const { rows } = kept ?? { rows: [blank(), blank(), blank()] }
+  let { target, name, from, more } = kept ?? { target: id ?? data.events[0]?.id ?? "", name: "", from: undefined, more: false }
   if (target && !data.events.some((e) => e.id === target)) target = ""
-  const cells = []
   let timer, latest = 0
 
-  const filled = () => rows.map((r, at) => ({ ...r, at })).filter((r) => !isBlank(r.row))
   const remember = () => (filled().length || name ? sessionStorage.setItem(key, JSON.stringify({ rows, target, name, from, more })) : sessionStorage.removeItem(key))
   const op = () => {
     const sent = filled().map(({ row, ref, decision }) => ({ row, ...(ref !== undefined && { ref }), ...(decision && { decision }) }))
@@ -60,7 +61,7 @@ export async function addSolvesPage(id) {
     const mine = ++latest
     const sent = filled()
     const say = (text, ok) => { summary.textContent = text; save.disabled = !ok }
-    if (!sent.length) { cells.forEach((c) => c?.({})); return say("nothing in the table yet.") }
+    if (!sent.length) { table.show(new Map()); return say("nothing in the table yet.") }
     if (!target && !name.trim()) return say("give the new competition a name first.")
     let answer
     try {
@@ -74,8 +75,7 @@ export async function addSolvesPage(id) {
     }
     if (mine !== latest || !document.contains(summary)) return
     const { preview } = answer
-    const states = new Map(preview.rows.map((r) => [sent[r.index].at, r]))
-    cells.forEach((update, at) => update?.(states.get(at) ?? {}))
+    table.show(new Map(preview.rows.map((r) => [sent[r.index].at, r])))
     const n = (state) => preview.rows.filter((r) => r.state === state).length
     const [before, after] = preview.totals.competitions
     say([n("new") && `${n("new")} new`, n("fill") && `${n("fill")} filled in`, n("skip") && `${n("skip")} skipped`, n("decide") && `${n("decide")} for you to decide`, n("wrong") && `${n("wrong")} to correct`].filter(Boolean).join(" · ") +
@@ -83,60 +83,20 @@ export async function addSolvesPage(id) {
     save.disabled = answer.empty || preview.errors.length > 0
   }
 
-  const box = el("div", { class: "solve-table" })
-  const columns = () => ["name", "category", "day", "points", ...(more || rows.some((r) => MORE.some((c) => r.row[c])) ? MORE : [])]
-
-  /** rows land where you paste them, in place of empty ones */
-  function put(at, found) {
-    let end = at
-    while (end < rows.length && isBlank(rows[end].row)) end++
-    rows.splice(at, Math.min(end - at, found.length), ...found)
-    if (!isBlank(rows.at(-1).row)) rows.push(blank())
-    draw()
-    changed()
-  }
-
-  function draw() {
-    const cols = columns()
-    cells.length = 0
-    const line = (r, at) => {
-      const state = el("td", { class: "row-state", "aria-live": "polite" })
-      const inputs = {}
-      const control = (c) => {
-        const label = `${HEADS[c]}, row ${at + 1}`
-        if (c === "category") {
-          const known = categoryNamed(r.row.category)
-          const text = r.row.category.trim()
-          return picker(label, known ?? text, [["", "…"], ...(text && !known ? [[text, `${text}?`]] : []), ...SOLVE_CATEGORIES], (v) => { r.row.category = v; changed() })
-        }
-        return el("input", { "aria-label": label, value: r.row[c], placeholder: HINTS[c], oninput: (e) => { r.row[c] = e.target.value; delete r.decision; if (at === rows.length - 1 && !isBlank(r.row)) { rows.push(blank()); body.append(line(rows.at(-1), rows.length - 1)) } changed() },
-          onpaste: (e) => {
-            const text = e.clipboardData.getData("text/plain")
-            if (!/[\n\t]/.test(text.trim())) return
-            e.preventDefault()
-            take(text, at)
-          } })
-      }
-      cells[at] = ({ state: is, problems = {}, why, recorded }) => {
-        for (const c of cols) {
-          inputs[c].setAttribute("aria-invalid", String(Boolean(problems[c])))
-          inputs[c].title = problems[c] ?? ""
-        }
-        state.dataset.state = is ?? ""
-        const answer = ["skip", "decide", "fill"].includes(is) || (is === "new" && r.decision)
-        // keep the menu while you are in it
-        if (answer && state.querySelector("select") === document.activeElement) return state.querySelector("p")?.replaceChildren(why ?? "")
-        state.replaceChildren(...(is === "wrong" ? [el("span", { class: "problem" }, Object.entries(problems).map(([c, text]) => `${HEADS[c]}: ${text}`).join("; "))]
-          : answer ? [picker(`what is row ${at + 1}?`, r.decision ?? (is === "skip" ? "skip" : ""), [...(is === "decide" ? [["", "is it the same?"]] : []), ["skip", "same, skip it"], ["fill", "same, fill in what is missing"], ["add", "different, add it"]], (v) => { r.decision = v; changed() }, { class: "small" }), why ? el("p", { class: "hint" }, `${why}: ${recorded}`) : ""]
-          : [is === "new" ? el("span", { class: "ok" }, "new") : ""]))
-      }
-      return el("tr", {}, cols.map((c) => el("td", { class: `c-${c}`, "data-label": HEADS[c] }, (inputs[c] = control(c)))), state,
-        el("td", { class: "end" }, el("button", { class: "tiny", type: "button", "aria-label": `remove row ${at + 1}`, title: "remove this row", onclick: () => { rows.splice(at, 1); if (!rows.length) rows.push(blank()); draw(); changed() } }, "×")))
-    }
-    const body = el("tbody", {}, rows.map(line))
-    box.replaceChildren(el("table", { class: "records entry" }, el("thead", {}, el("tr", {}, cols.map((c) => el("th", { scope: "col" }, HEADS[c])), el("th", { scope: "col" }, "what it is"), el("th", {}, el("span", { class: "sr" }, "remove")))), body))
-    moreButton.hidden = cols.length > 4
-  }
+  const table = entryTable({
+    rows, blank, isBlank, heads: HEADS, hints: HINTS, changed,
+    columns: () => ["name", "category", "day", "points", ...(more || rows.some((r) => MORE.some((c) => r.row[c])) ? MORE : [])],
+    control: (c, r, label) => {
+      if (c !== "category") return
+      const known = categoryNamed(r.row.category)
+      const text = r.row.category.trim()
+      return picker(label, known ?? text, [["", "…"], ...(text && !known ? [[text, `${text}?`]] : []), ...SOLVE_CATEGORIES], (v) => { r.row.category = v; changed() })
+    },
+    take: (text, at) => take(text, at),
+    answer: (r, { state }, at) => (state !== "new" || r.decision) && picker(`what is row ${at + 1}?`, r.decision ?? (state === "skip" ? "skip" : ""), SAME(state), (v) => { r.decision = v; changed() }, { class: "small" }),
+    drawn: (cols) => (moreButton.hidden = cols.length > 4),
+  })
+  const { filled } = table
 
   const told = el("p", { class: "hint", role: "status" })
   const paste = el("textarea", { id: "paste", rows: 4, placeholder: "Paper Boat    crypto    25/10/2026    100\nGlass Key     misc      25/10/2026    200", onpaste: (e) => {
@@ -145,11 +105,11 @@ export async function addSolvesPage(id) {
     e.preventDefault()
     take(text)
   } })
-  function take(text, at = rows.findIndex((r) => isBlank(r.row)), source = "table") {
+  function take(text, at = table.firstBlank(), source = "table") {
     const { rows: found, ignored } = parsePaste(text)
     if (!found.length) return void (told.textContent = "there are no rows in that.")
     from = from && from !== source ? "table" : source
-    put(at < 0 ? rows.length : at, found.map((row) => ({ row })))
+    table.put(at, found.map((row) => ({ row })))
     paste.value = ""
     told.textContent = `${count(found.length, "row")} read into the table${ignored.length ? `. left out: ${ignored.join(", ")}` : ""}. nothing is saved yet.`
   }
@@ -166,14 +126,18 @@ export async function addSolvesPage(id) {
       try { json = JSON.parse(text) } catch { throw new Error("this file is not complete JSON.") }
       const { people: found, team } = readCtfd(json, data.today)
       if (!found.length) throw new Error("there are no solves in this file.")
+      // your own names only put you on top of the list. taking them is still your click
+      const you = (p) => Boolean(p.name) && isAlias(p.name, data.aliases)
+      found.sort((a, b) => you(b) - you(a))
       people.replaceChildren(el("div", { class: "solve-pick" },
         el("p", {}, team ? "this file has solves of several people. which ones are yours?" : found[0].name ? "are these your own solves?" : "this file does not say who solved these. are they yours?"),
         el("p", { class: "hint" }, "a team's solves are not all yours, so studio never decides this. whatever you take, you can still remove rows."),
-        el("ul", {}, found.map((p) => el("li", {}, el("span", { class: "grow" }, p.name ?? "nobody named", " ", el("span", { class: "faint" }, `· ${count(p.solves.length, "solve")}: ${p.solves.slice(0, 3).map((s) => s.name).join(", ")}${p.solves.length > 3 ? "…" : ""}`)),
+        team && !data.aliases.length && el("p", { class: "hint" }, "add your names in the import center (“which ones are yours?”), and studio points at you here."),
+        el("ul", {}, found.map((p) => el("li", {}, el("span", { class: "grow" }, p.name ?? "nobody named", " ", team && you(p) && el("span", { class: "pill" }, "maybe you"), " ", el("span", { class: "faint" }, `· ${count(p.solves.length, "solve")}: ${p.solves.slice(0, 3).map((s) => s.name).join(", ")}${p.solves.length > 3 ? "…" : ""}`)),
           el("button", { class: "btn small lav", type: "button", onclick: () => {
             people.replaceChildren()
             from = "ctfd"
-            put(Math.max(0, rows.findIndex((r) => isBlank(r.row))), p.solves.map((s) => ({ row: rowOf(s), ...(s.ref !== undefined && { ref: s.ref }) })))
+            table.put(table.firstBlank(), p.solves.map((s) => ({ row: rowOf(s), ...(s.ref !== undefined && { ref: s.ref }) })))
             told.textContent = `${count(p.solves.length, "solve")} read into the table. nothing is saved yet.`
           } }, "these are mine")))),
         el("button", { class: "back", type: "button", onclick: () => people.replaceChildren() }, "none of them")))
@@ -194,10 +158,10 @@ export async function addSolvesPage(id) {
         if (isBlank(row)) continue
         for (const c of ["category", "day"]) if (set[c] && (set.all || !row[c].trim())) row[c] = set[c]
       }
-      draw()
+      table.draw()
       changed()
     } }, "fill in"))
-  const moreButton = el("button", { class: "back", type: "button", onclick: () => { more = true; draw(); changed() } }, "more columns")
+  const moreButton = el("button", { class: "back", type: "button", onclick: () => { more = true; table.draw(); changed() } }, "more columns")
 
   const nameField = el("div", { class: "field", hidden: Boolean(target) }, el("label", { for: "new-name" }, "its name"), el("input", { id: "new-name", value: name, placeholder: "Schematics CTF 2026", oninput: (e) => { name = e.target.value; changed() } }))
   const event = data.events.find((e) => e.id === id)
@@ -210,17 +174,15 @@ export async function addSolvesPage(id) {
       el("div", { class: "mini-actions" }, el("button", { class: "btn small", type: "button", onclick: () => take(paste.value) }, "put in the table"),
         el("button", { class: "btn small", type: "button", onclick: () => chooser.click() }, "open a csv or ctfd file"), chooser, told)),
     people,
-    el("div", { class: "stack tight" }, fill, box, el("div", { class: "mini-actions" }, el("button", { class: "btn small", type: "button", onclick: () => { rows.push(blank()); draw(); box.querySelector("tbody tr:last-child input").focus() } }, "add a row"), moreButton,
+    el("div", { class: "stack tight" }, fill, table.node, el("div", { class: "mini-actions" }, el("button", { class: "btn small", type: "button", onclick: table.more }, "add a row"), moreButton,
       el("span", { class: "hint" }, "only a name and a category are needed. an unknown date stays empty."))),
     el("div", { class: "publish-bar" }, summary, el("button", { class: "btn", type: "button", onclick: async () => {
         if (filled().length > 2 && !(await confirmation("clear the table?", `${count(filled().length, "row")} go. nothing of it was saved.`, "clear it"))) return
-        rows = [blank(), blank(), blank()]
         from = undefined
         told.textContent = ""
-        draw()
-        changed()
+        table.clear()
       } }, "clear the table"), save)))
-  draw()
+  table.draw()
   if (kept && filled().length) told.textContent = "this is the table you left here."
   check()
 }

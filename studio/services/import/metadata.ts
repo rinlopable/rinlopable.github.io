@@ -10,7 +10,7 @@
   like sections.ts: no files, no network.
 */
 import { categoryNamed } from "../../../src/lib/categories"
-import { type Document, type Piece, type Section, slugOf, type Warning, withoutNumber, type Work } from "./sections"
+import { applyEdit, type Document, type Edit, type Piece, rangeOf, removal, type Section, slugOf, type Warning, withoutNumber, type Work } from "./sections"
 
 /** the details of a draft that can come from somewhere else than your keyboard */
 export const FIELDS = ["category", "solved", "solvedTime", "written", "challengeAuthor", "difficulty", "points", "tags", "description"] as const
@@ -181,7 +181,7 @@ function factsOf(field: Label, text: string, piece: string): Fact[] {
 
 /** "Category: Crypto | Points: 100", also when a pdf lost the line breaks in between */
 function labelled(line: string, piece: string): Fact[] {
-  const text = line.replace(/^\s*(?:[-*+•]|\d+[.)])\s+/, "").replace(/\*\*|__/g, "")
+  const text = line.replace(/^\s*(?:[-*+•]|\d+[.)])\s+/, "").replace(/\*\*|__/g, "").replace(/\\$/, "")
   const found = [...text.matchAll(LABELLED)]
   if (!found.length || text.slice(0, found[0].index).trim()) return []
   return found.flatMap((m, i) => {
@@ -410,6 +410,34 @@ export const fieldWarnings = (details: Details): Warning[] =>
     return review ? [{ key: review.key, kind: "field", message: `${LABEL[f]}: ${review.message}`, piece }] : []
   })
 
+/* dates that do not fit each other. only pointed at: none of them is ever changed for you */
+
+export type Held = { name: string; start?: string; end?: string }
+export function oddDates({ name, start, end }: Held, solved?: string): string[] {
+  const odd: string[] = []
+  const named = [...new Set(name.match(/(?<!\d)(?:19|20)\d{2}(?!\d)/g))]
+  const held = [...new Set([start, end].filter((d) => d !== undefined).map((d) => d.slice(0, 4)))]
+  if (named.length && held.length && !held.some((y) => named.includes(y))) odd.push(`“${name}” has ${named.join(" and ")} in its name, but its dates are in ${held.join(" and ")}`)
+  if (!solved) return odd
+  if ((start && solved < start) || (end && solved > end)) odd.push(`solved on ${solved}, but the competition was ${start && end ? `${start} to ${end}` : start ? `from ${start}` : `until ${end}`}`)
+  else if (named.length && !held.length && !named.includes(solved.slice(0, 4))) odd.push(`solved on ${solved}, but “${name}” has ${named.join(" and ")} in its name`)
+  return odd
+}
+
+/** is this the event that was given for the whole document? then its dates count for it too */
+export const isShared = (event: { slug: string; name: string }, { defaults }: Work) => (defaults.eventName ? slugOf(defaults.eventName) === event.slug || defaults.eventName === event.name : Boolean(event.slug) && defaults.event === event.slug)
+
+export function dateWarnings(section: Section, work: Work, doc: Document, details: Details, event: { slug: string; name: string }, events: EventChoice[]): Warning[] {
+  const known = events.find((e) => e.slug === event.slug)
+  const shared = isShared(event, work) ? work.defaults : {}
+  const [solved, written] = [details.solved.value, details.written.value].map((v) => (typeof v === "string" ? v : undefined))
+  const odd = oddDates({ name: event.name, start: known?.start ?? shared.start, end: known?.end ?? shared.end }, solved)
+  if (solved && written && written < solved) odd.push(`written on ${written}, before it was solved on ${solved}`)
+  const clock = details.solvedTime.origin === "document" && !work.defaults.zone ? saidAbout(section, doc).find((f) => f.field === "solvedTime" && f.sure) : undefined
+  if (clock && !clock.zone) odd.push(`the document says “${clock.raw}” without a time zone. it is read as WITA`)
+  return odd.map((message) => ({ key: `date|${section.id}|${message}`, kind: "date", message, piece: details.solved.piece }))
+}
+
 /** what you type into a field. empty means "nothing here", also where something would be inherited */
 export function withDetail(section: Section, field: string, value: unknown, below: (s: Section) => Details): Section {
   const { [field]: _, ...rest } = section.meta
@@ -475,6 +503,106 @@ export function likelyYours(section: Section, doc: Document, aliases: string[]) 
   const others = people.filter((p) => !you.includes(p) && p.role !== "challengeAuthor" && p.role !== "member")
   return { likely: you.length > 0, you, others }
 }
+
+/** is this one of the names you go by? it only ever makes a suggestion */
+export const isAlias = (name: string, aliases: string[]) => aliases.map(words).some((a) => a.trim().length > 1 && words(name).includes(a))
+
+/* lines like "Points: 100" that a draft would now say twice, and lines that name people */
+
+const PRIVATE: string[] = ["writer", "solver", "member", "team"]
+export type Leftover = {
+  key: string
+  from: number
+  to: number
+  text: string
+  /** what of it is in the details already */
+  moved: string[]
+  /** names someone who is nobody else's business */
+  people: string[]
+  /** what is in no field, so it would be gone */
+  extra: string[]
+}
+
+/** a table that is only labels and their values */
+const onlyFacts = (markdown: string) => {
+  const lines = markdown.split("\n").filter((l) => l.trim().startsWith("|") && !/^[\s|:-]+$/.test(l)).map(cellsOf)
+  const labels = (cells: string[]) => cells.length > 0 && cells.every((c) => labelOf(c))
+  return lines.length > 0 && ((lines.length === 2 && labels(lines[0])) || lines.every((cells) => cells.length % 2 === 0 && labels(cells.filter((_, i) => i % 2 === 0))))
+}
+
+/**
+ * Whole lines of the text that consist of labels and values. A sentence is never one
+ * of these, and nothing is taken out here: that is for you to say, line by line.
+ */
+export function leftovers(section: Section, work: Work, doc: Document, details: Details, event: { slug: string; name: string }): Leftover[] {
+  const { byPiece } = factsIn(doc)
+  const found: Leftover[] = []
+  const short = (f: Fact) => f.raw.length <= 80 && !/[.!?]\s+\S/.test(f.raw)
+  const isMoved = (f: Fact) => {
+    if (f.field === "title") return slugOf(String(f.value)) === slugOf(section.title)
+    if (f.field === "event") return slugOf(String(f.value)) === event.slug || f.value === event.name
+    if (f.field === "stage") return same(f.value, work.defaults.stage)
+    if (f.field === "eventDate") return f.value === work.defaults.start
+    if (f.field === "solved" || f.field === "solvedTime" || f.field === "written") return same(details[f.field].value, f.value) || details[f.field].origin === "document"
+    const field = f.field === "author" ? "challengeAuthor" : f.field
+    return Object.hasOwn(LABEL, field) && filled(f.value) && (f.sure || f.field === "author") && same(details[field as Field].value, f.value)
+  }
+  const look = (facts: Fact[], from: number, to: number) => {
+    if (!facts.length || !facts.every(short) || facts.some((f) => f.field === "description")) return
+    const text = section.text.slice(from, to)
+    const people = facts.filter((f) => PRIVATE.includes(f.field) || (f.field === "author" && !isMoved(f)))
+    const moved = facts.filter((f) => !people.includes(f) && isMoved(f))
+    if (!people.length && !moved.length) return
+    const says = (f: Fact) => LABEL[f.field as Field] ?? (f.field === "eventDate" ? "event date" : f.field)
+    found.push({
+      key: `twice|${section.id}|${text}`, from, to, text,
+      moved: [...new Set(moved.map(says))],
+      people: people.map((f) => `${f.raw} (${ROLES[f.field as Role] ?? "team"})`),
+      extra: [...new Set(facts.filter((f) => !people.includes(f) && !moved.includes(f)).map(says))],
+    })
+  }
+  for (const id of new Set(section.marks.map((m) => m.piece))) {
+    const range = byPiece.has(id) && rangeOf(section, id)
+    if (!range || range.to <= range.from) continue
+    const text = section.text.slice(range.from, range.to)
+    const kind = doc.pieces.find((p) => p.id === id)?.kind
+    if (kind === "heading" || kind === "code") continue
+    if (kind === "table") {
+      if (onlyFacts(text)) look(table({ id, markdown: text } as Piece).facts, range.from, range.to)
+      continue
+    }
+    let at = range.from
+    for (const line of text.split("\n")) {
+      look(labelled(line, id), at, at + line.length)
+      at += line.length + 1
+    }
+  }
+  return found.filter((f) => !work.checked.includes(f.key))
+}
+
+/** takes whole lines out, and leaves the ones around them as they were */
+export function withoutLines<T extends { text: string; marks: Section["marks"] }>(section: T, spots: { from: number; to: number }[]): T {
+  const runs: { from: number; to: number }[] = []
+  for (const { from, to } of [...spots].sort((a, b) => a.from - b.from)) {
+    const last = runs.at(-1)
+    if (last && section.text.slice(last.to, from) === "\n") last.to = to
+    else runs.push({ from, to })
+  }
+  const edit = (text: string, from: number, to: number): Edit => {
+    const above = from > 0 && text[from - 1] === "\n" && from > 1 && text[from - 2] !== "\n"
+    const below = text[to] === "\n" && to + 1 < text.length && text[to + 1] !== "\n"
+    if (!above && !below) return removal(text, from, to)
+    if (below) return { from, to: to + 1, insert: "" }
+    // the line above is the last one now, so its line break means nothing any more
+    const tail = text.slice(0, from - 1).match(/(?<!\\)\\$| {2,}$/)?.[0].length ?? 0
+    return { from: from - 1 - tail, to, insert: "" }
+  }
+  return runs.reverse().reduce((s, { from, to }) => applyEdit(s, edit(s.text, from, to)), section)
+}
+
+/** lines that say who wrote, solved or was in the team, in any article */
+export const peopleLines = (text: string) =>
+  text.split("\n").flatMap((line, i) => labelled(line, "").filter((f) => PRIVATE.includes(f.field) && f.raw.length <= 80).map((f) => ({ line: i + 1, name: f.raw, role: ROLES[f.field as Role] ?? "team name" })))
 
 /* the first step: what is the same for the whole document */
 

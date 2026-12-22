@@ -209,7 +209,8 @@ export function collect(entries: Entry[], writeups: WriteupSource[], today: stri
   for (const record of all) {
     const keys = [
       `id:${record.id}`,
-      record.kind !== "published" && record.uid && `uid:${record.kind}:${record.uid}`,
+      // a room is a solve too, so a write-up about one finds it
+      record.kind !== "published" && record.uid && `uid:${record.kind === "room" ? "solve" : record.kind}:${record.uid}`,
       record.kind !== "published" && record.writeup && `writeup:${record.writeup}`,
     ].filter(Boolean) as string[]
     const kept = keys.map((key) => seen.get(key)).find(Boolean)

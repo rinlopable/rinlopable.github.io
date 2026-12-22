@@ -8,7 +8,7 @@ import type { PublicEvent } from "@/lib/ctfd"
 import type { Stats } from "@/lib/solved"
 import { competitions } from "@/lib/competitions"
 import { dayOf } from "@/lib/utils"
-import { eventRow, practicePlatforms } from "@/lib/solved-page"
+import { eventRow, practicePlatforms, type OwnPlatform } from "@/lib/solved-page"
 
 // globs, so the site still builds when a platform has no data
 const records = import.meta.glob("../../../data/activity/{cryptohack,pwncollege}.json", { eager: true, import: "default" })
@@ -21,7 +21,8 @@ const writeups = new Map(
   (await getWriteups()).flatMap((w) => (w.entry.data.uid ? [[w.entry.data.uid, w.href] as const] : [])),
 )
 
-const platforms: Platform[] = practicePlatforms((name) => entries(name), stats, writeups)
+const added = import.meta.glob<OwnPlatform[]>("../../../data/practice.json", { eager: true, import: "default" })
+const platforms: Platform[] = practicePlatforms((name) => entries(name), stats, writeups, Object.values(added)[0])
 
 const imported = import.meta.glob<PublicEvent[]>("../../../data/competitions.json", { eager: true, import: "default" })
 const events = Object.values(imported)[0] ?? []

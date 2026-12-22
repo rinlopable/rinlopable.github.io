@@ -19,7 +19,8 @@ import { button, formattingToolbar, group, sourceEditing } from "./source.js"
 import { act, api, confirmation, count, el, $, go, remember, send, sendFile } from "./ui.js"
 import { overview } from "./desk-overview.js"
 import { setupStep } from "./desk-setup.js"
-import { detailsOf, eventFor, fieldWarnings, valuesOf } from "../services/import/metadata.ts"
+import { cleanup } from "./desk-cleanup.js"
+import { dateWarnings, detailsOf, eventFor, fieldWarnings, valuesOf } from "../services/import/metadata.ts"
 import { assemble, change, HELD_NOTE, isHeld, pagesOf, pieceAt, pieceMap, replacePictures, slugOf, warningsOf } from "../services/import/sections.ts"
 
 const SAVE_AFTER_MS = 700
@@ -39,7 +40,7 @@ const rememberMarks = invertedEffects.of((tr) => (tr.docChanged ? [setMarks.of(t
 
 /** the same choices, details and text? the server leaves out empty fields and orders the rest its own way */
 const sameWork = (a, b) => {
-  const plain = (w) => JSON.stringify([w.shown, w.checked, w.distinct, w.setup, Object.entries(w.replaced).sort(), Object.entries(w.defaults).filter(([, v]) => v).sort(), w.sections.map((s) => [s.id, s.title, s.chosen, s.slug, s.event, s.eventName, s.solve, s.text, Object.entries(s.meta).filter(([, v]) => v !== "" && v !== undefined).sort()])])
+  const plain = (w) => JSON.stringify([w.shown, w.checked, w.distinct, w.setup, Object.entries(w.replaced).sort(), Object.entries(w.defaults).filter(([, v]) => v).sort(), w.sections.map((s) => [s.id, s.title, s.chosen, s.slug, s.event, s.eventName, s.solve, s.record ?? "", s.text, Object.entries(s.meta).filter(([, v]) => v !== "" && v !== undefined).sort()])])
   return plain(a) === plain(b)
 }
 
@@ -72,7 +73,7 @@ export async function openDesk(id) {
   let renderTimer
   let finished = false
   let destroyed = false
-  /** what covers the desk: "setup", "overview", "review" or nothing */
+  /** what covers the desk: "setup", "overview", "cleanup", "review" or nothing */
   let cover = ""
   let reviewing = false
   let mode = "write"
@@ -132,10 +133,12 @@ export async function openDesk(id) {
     },
     openSetup: () => openCover("setup"),
     openOverview: () => openCover("overview"),
+    openCleanup: () => openCover("cleanup"),
     found: (sectionId) => (found[sectionId] ??= { personal: [], duplicates: [] }),
     warnings(section) {
       const checked = new Set(desk.work.checked)
-      return [...fieldWarnings(desk.details(section)), ...warningsOf(section, doc, desk.work, of), ...desk.found(section.id).personal].map((w) => ({ ...w, checked: checked.has(w.key) }))
+      const details = desk.details(section)
+      return [...fieldWarnings(details), ...dateWarnings(section, desk.work, doc, details, desk.eventOf(section), desk.events), ...warningsOf(section, doc, desk.work, of), ...desk.found(section.id).personal].map((w) => ({ ...w, checked: checked.has(w.key) }))
     },
     cursor: () => view.state.selection.main.head,
     currentPiece: () => pieceAt(desk.section(), view.state.selection.main.head),
@@ -643,6 +646,7 @@ export async function openDesk(id) {
     drawTop()
     if (what === "setup") setupStep(desk, reviewHost, { first: !desk.work.setup, done: closeCover })
     if (what === "overview") overview(desk, reviewHost, { close: closeCover, batch: panels.batch })
+    if (what === "cleanup") cleanup(desk, reviewHost, { close: closeCover })
   }
   function closeCover() {
     if (!cover) return

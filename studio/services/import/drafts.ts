@@ -3,20 +3,23 @@
   written, and only that review can be confirmed. Files are only ever added: an
   address that is taken stops everything before the first write.
 
-  A journal names every file of the batch before the first one is written. If a
-  write fails, what this batch added is taken out again. If studio is stopped in
-  the middle, the journal is still there and you choose: finish, or undo. A file
-  you changed in the meantime is left alone either way.
+  Solves you chose to record are part of the same batch: one journal holds the old
+  and the new version of every file before the first one is written. If a write
+  fails, everything goes back. If studio is stopped in the middle, the journal is
+  still there and you choose: finish, or undo. A file you changed in the meantime
+  is left alone either way.
 */
 import { existsSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { Conflict, createStore, sha256, writeAtomic } from "../../server/store"
-import { Invalid } from "../backup"
+import { createBackup, Invalid, pendingRecovery, requireIgnored, resolveBackupDir } from "../backup"
 import { checkArticle } from "../checks"
 import { patchFrontmatter } from "../frontmatter"
-import { privateNames } from "../publish"
-import { eventChoices, listWriteups, META, newSlug, prune, solveList, taken, writable } from "../writeups"
-import { detailsOf, type Details, eventFor, type Field, FIELDS, fieldWarnings, type Origin, privatePeople, valuesOf } from "./metadata"
+import { type Changes, createJournal, requireQuiet } from "../journal"
+import { PRIVATE_LIST, privateNames } from "../publish"
+import { eventChoices, listWriteups, META, newSlug, solveList, taken, writable } from "../writeups"
+import { dateWarnings, detailsOf, type Details, eventFor, type Field, FIELDS, fieldWarnings, isShared, type Origin, privatePeople, valuesOf } from "./metadata"
+import { type Recorded, recordPlan, uidFor } from "./record"
 import { fieldError, folderOf, readDocument, readSession, readWork } from "./sessions"
 import { type Document, HELD_NOTE, isHeld, pagesOf, picturesIn, pieceMap, replacePictures, type Section, slugOf, warningsOf, type Warning, withoutNumber, type Work, words } from "./sections"
 
@@ -38,6 +41,8 @@ export type Plan = {
   warnings: Warning[]
   duplicates: LookAlike[]
   errors: string[]
+  /** what happens with your solves. filled in by the review */
+  record?: Recorded
 }
 
 type File = { path: string; data: string | Uint8Array }
@@ -116,10 +121,9 @@ function lookAlikes(section: Section, work: Work, context: Context): LookAlike[]
 
 /** the same for every new event: what it is, its name, and its first day when you gave one */
 const eventFile = (event: { slug: string; name: string }, work: Work) =>
-  `${patchFrontmatter("kind: competition", { name: event.name, ...(work.defaults.start && belongs(event, work) && { start: work.defaults.start }) })}\n`
-const belongs = (event: { slug: string; name: string }, { defaults }: Work) => (defaults.eventName ? slugOf(defaults.eventName) === event.slug || defaults.eventName === event.name : defaults.event === event.slug)
+  `${patchFrontmatter("kind: competition", { name: event.name, ...(work.defaults.start && isShared(event, work) && { start: work.defaults.start }) })}\n`
 
-function prepare(section: Section, work: Work, doc: Document, folder: string, context: Context): { plan: Plan; files: File[] } {
+function prepare(section: Section, work: Work, doc: Document, folder: string, context: Context, newSolve?: string): { plan: Plan; files: File[] } {
   const of = pieceMap(doc)
   const event = eventOf(section, context)
   const id = addressOf(section, context)
@@ -180,7 +184,7 @@ function prepare(section: Section, work: Work, doc: Document, folder: string, co
     ...(solve && { solve: { uid: solve.uid, name: solve.name } }),
     origins: Object.fromEntries(FIELDS.flatMap((f) => (details[f].value === undefined ? [] : [[f, details[f].origin]]))),
     pages: pagesOf(section, of, doc), words: words(body), pictures, held,
-    warnings: [...fieldWarnings(details), ...warningsOf(section, doc, work, of), ...personal(section, context.namesOf(event.slug), values)].filter((w) => !checked.has(w.key)),
+    warnings: [...fieldWarnings(details), ...dateWarnings(section, work, doc, details, event, context.events), ...warningsOf(section, doc, work, of), ...personal(section, context.namesOf(event.slug), values)].filter((w) => !checked.has(w.key)),
     duplicates: lookAlikes(section, work, context), errors,
   }
   if (errors.length) return { plan, files: [] }
@@ -189,7 +193,7 @@ function prepare(section: Section, work: Work, doc: Document, folder: string, co
   let head = "draft: true"
   const fields: Record<string, unknown> = { title: plan.title }
   for (const key of order) if (meta[key] !== undefined) fields[key] = meta[key]
-  if (solve) fields.uid = `solve:${solve.uid}`
+  if (solve || newSolve) fields.uid = `solve:${solve?.uid ?? newSolve}`
   head = patchFrontmatter(head, fields)
   const [draft, ...rest] = head.split("\n")
   return {
@@ -202,14 +206,18 @@ function prepare(section: Section, work: Work, doc: Document, folder: string, co
   }
 }
 
-export function review(root: string, id: string) {
+export function review(root: string, id: string, now = new Date()) {
   const session = readSession(root, id)
   if (session.phase !== "ready") throw new Invalid("this document has not been read yet")
   const doc = readDocument(root, id)
   const work = readWork(root, id)
   const context = contextOf(root, work, doc)
   const of = pieceMap(doc)
-  const made = work.sections.filter((s) => s.chosen).map((s) => prepare(s, work, doc, folderOf(root, id), context))
+  const chosen = work.sections.filter((s) => s.chosen)
+  const used = new Set(context.solves.map((s) => s.uid))
+  // a solve you record gets its id here, so its draft can name it
+  const uids = chosen.map((s) => (s.record && !s.solve ? uidFor(id, s.id, used) : undefined))
+  const made = chosen.map((s, i) => prepare(s, work, doc, folderOf(root, id), context, uids[i]))
   for (const { plan } of made) {
     if (made.filter((m) => m.plan.id === plan.id).length > 1) plan.errors.push(TAKEN.batch)
   }
@@ -223,74 +231,83 @@ export function review(root: string, id: string) {
   }
   files.push(...made.flatMap((m) => m.files))
   const drafts = made.map((m) => m.plan)
-  const ready = drafts.length > 0 && drafts.every((d) => !d.errors.length && !d.duplicates.length)
+  const solves = recordPlan(root, made.map(({ plan }, i) => ({ section: chosen[i], uid: uids[i], title: plan.title, event: plan.event, meta: plan.meta })), work, now)
+  drafts.forEach((d, i) => (d.record = solves.found[i]))
+  solves.preview.files.push(...files.map((f) => ({ path: f.path, change: "add" as const, public: false })))
+  const ready = drafts.length > 0 && drafts.every((d) => !d.errors.length && !d.duplicates.length && !d.record?.problem) && !solves.preview.errors.length
   return {
     files,
+    solves,
     review: {
       name: session.name,
       drafts,
+      /** the same preview the competitions page shows */
+      solves: solves.preview,
       excluded: work.sections.filter((s) => !s.chosen).map((s) => ({ id: s.id, title: s.title, looks: s.looks, pages: pagesOf(s, of, doc), made: s.made })),
       ready,
       open: drafts.reduce((n, d) => n + d.warnings.length, 0),
     },
     // what you confirm is what gets written, down to the byte
-    token: sha256(JSON.stringify([files.map((f) => [f.path, sha256(f.data)]), drafts])),
+    token: sha256(JSON.stringify([files.map((f) => [f.path, sha256(f.data)]), drafts, solves.files.map((f) => [f.path, f.before]), solves.files.length ? [solves.base, solves.preview] : 0])),
   }
 }
 
 /* the batch */
 
-export type Journal = { session: string; name: string; token: string; started: string; keep: boolean; drafts: { id: string; title: string; section: string }[]; files: { path: string; hash: string }[] }
+export type Note = { session: string; name: string; token: string; keep: boolean; drafts: { id: string; title: string; section: string }[]; solves: number; competition: string }
 
-const journalFile = (root: string) => join(root, ".studio", "journal", "import.json")
-export const pendingImport = (root: string): Journal | null => (existsSync(journalFile(root)) ? (JSON.parse(readFileSync(journalFile(root), "utf8")) as Journal) : null)
-
-/** takes out what this batch added. a file that changed since is yours now */
-function takeOut(root: string, journal: Journal) {
-  const store = createStore(root)
-  const left: string[] = []
-  for (const { path, hash } of [...journal.files].reverse()) {
-    const now = store.hash(path)
-    if (now === null) continue
-    if (now === hash) store.unwrite(writable(root, path), hash)
-    else left.push(path)
-  }
-  for (const { id } of journal.drafts) prune(root, `drafts/${id}`)
-  rmSync(journalFile(root), { force: true })
-  return left
+const journalOf = (root: string) => createJournal<Note>(root, "import")
+export const pendingImport = (root: string) => {
+  const pending = journalOf(root).pending() as (NonNullable<ReturnType<ReturnType<typeof journalOf>["pending"]>> & { files?: { path: string; hash: string }[] }) | null
+  // written by an older studio: it only names what was added, which is enough to undo it
+  return pending && !pending.ops ? { ...pending, ops: (pending.files ?? []).map(({ path, hash }) => ({ path, before: null, after: hash })) } : pending
 }
 
-type Create = { token: string; keep?: boolean; now: Date; onFile?: (path: string) => void }
+type Create = { token: string; keep?: boolean; now: Date; backupDir?: string; onFile?: (path: string) => void }
 
-export function createDrafts(root: string, id: string, { token, keep = false, now, onFile }: Create) {
+/** the drafts, and the solves you chose to record with them: all of it, or nothing */
+export function createDrafts(root: string, id: string, { token, keep = false, now, backupDir, onFile }: Create) {
   if (pendingImport(root)) throw new Conflict("an earlier import was interrupted. finish or undo it first")
-  const { review: plan, files, token: fresh } = review(root, id)
+  const { review: plan, files, solves, token: fresh } = review(root, id, now)
   if (fresh !== token) throw new Conflict("something changed since you reviewed this. look at it once more")
   if (!plan.ready) throw new Invalid("some drafts still need something from you")
   const store = createStore(root)
   for (const { path } of files) {
     if (store.hash(writable(root, path)) !== null) throw new Conflict(`${path} already exists. nothing was written`)
   }
-  const journal: Journal = {
-    session: id, name: plan.name, token, started: now.toISOString(), keep,
-    drafts: plan.drafts.map((d) => ({ id: d.id, title: d.title, section: d.section })),
-    files: files.map((f) => ({ path: f.path, hash: sha256(f.data) })),
-  }
-  writeAtomic(journalFile(root), JSON.stringify(journal))
-  try {
-    for (const { path, data } of files) {
-      onFile?.(path)
-      store.write(path, data, { expect: null })
+  let undo: string | undefined
+  if (solves.files.length) {
+    requireQuiet(root, "import")
+    if (pendingRecovery(root)) throw new Conflict("a restore was interrupted. finish or undo that first, on the dashboard")
+    if (!backupDir) throw new Invalid("there is no place for a backup, so no solves can be recorded")
+    requireIgnored(root, [".studio/", ...solves.files.map((f) => f.path)])
+    createBackup({ root, dir: resolveBackupDir(root, backupDir), kind: "before-competitions", now })
+    if (solves.base !== null) {
+      store.snapshot(PRIVATE_LIST, now)
+      undo = store.snapshots(PRIVATE_LIST).find((name) => name.split(".")[0].endsWith(`-${solves.base!.slice(0, 12)}`))
     }
-    for (const { path, hash } of journal.files) if (store.hash(path) !== hash) throw new Error(`${path} was not written correctly`)
+  }
+
+  const changes: Changes = new Map([...solves.changes, ...files.map((f) => [f.path, Buffer.from(f.data as string)] as const)])
+  const ops = [...solves.files, ...files.map((f) => ({ path: f.path, before: null, after: sha256(f.data) }))]
+  const journals = journalOf(root)
+  const journal = journals.start(ops, changes, {
+    session: id, name: plan.name, token, keep, solves: plan.solves.added.length, competition: solves.competition,
+    drafts: plan.drafts.map((d) => ({ id: d.id, title: d.title, section: d.section })),
+  }, now)
+  try {
+    const skipped = journals.apply(journal, "after", onFile)
+    if (skipped.length) throw new Error(`${skipped.join(", ")} changed in the meantime`)
+    for (const { path, after } of ops) if (store.hash(path) !== after) throw new Error(`${path} was not written correctly`)
   } catch (error) {
-    const left = takeOut(root, journal)
+    const left = journals.apply(journal, "before")
+    journals.clear()
     throw new Invalid(`${(error as Error).message}. nothing was imported${left.length ? `, but these files changed meanwhile and were left: ${left.join(", ")}` : ", and what was already written was taken out again"}`)
   }
-  return finish(root, journal)
+  return { ...finish(root, journal), ...(undo && { undo }) }
 }
 
-function finish(root: string, journal: Journal) {
+function finish(root: string, journal: Note) {
   const folder = folderOf(root, journal.session)
   let leftover = false
   if (!journal.keep) {
@@ -305,51 +322,30 @@ function finish(root: string, journal: Journal) {
   } else {
     const work = readWork(root, journal.session)
     const made = new Map(journal.drafts.map((d) => [d.section, d.id]))
-    const sections = work.sections.map((s) => (made.has(s.id) ? { ...s, chosen: false, made: made.get(s.id) } : s))
+    const sections = work.sections.map(({ record, ...s }) => (made.has(s.id) ? { ...s, chosen: false, made: made.get(s.id) } : { ...s, ...(record && { record }) }))
     writeAtomic(join(folder, "work.json"), JSON.stringify({ ...work, sections }))
     const session = readSession(root, journal.session)
     writeAtomic(join(folder, "session.json"), JSON.stringify({ ...session, rev: session.rev + 1 }))
   }
   // last: while the journal is there, the batch is not over
-  rmSync(journalFile(root), { force: true })
-  return { drafts: journal.drafts.map(({ id, title }) => ({ id, title })), kept: journal.keep, leftover }
+  journalOf(root).clear()
+  return { drafts: journal.drafts.map(({ id, title }) => ({ id, title })), kept: journal.keep, leftover, solves: journal.solves ?? 0, competition: journal.competition ?? "" }
 }
 
 /** after studio was stopped in the middle of a batch */
 export function recoverImport(root: string, direction: "finish" | "undo") {
   const journal = pendingImport(root)
   if (!journal) throw new Invalid("there is nothing to recover")
-  if (direction === "undo") return { drafts: [], kept: true, left: takeOut(root, journal) }
-  let files: File[] | undefined
-  try {
-    files = rebuild(root, journal)
-  } catch {}
-  if (!files) throw new Invalid("the import behind this is gone or changed, so it cannot be finished. undo it, and your import stays")
-  const store = createStore(root)
-  const left: string[] = []
-  for (const { path, data } of files) {
-    const now = store.hash(path)
-    if (now === null) store.write(writable(root, path), data, { expect: null })
-    else if (now !== sha256(data)) left.push(path)
+  const journals = journalOf(root)
+  const undo = () => {
+    const left = journals.apply(journal, "before")
+    journals.clear()
+    return { drafts: [], kept: true, undone: true, left }
   }
-  return { ...finish(root, journal), left }
-}
-
-/** the same files again, from the same import, or nothing if they would differ */
-function rebuild(root: string, journal: Journal): File[] | undefined {
-  const work = readWork(root, journal.session)
-  const doc = readDocument(root, journal.session)
-  const context = contextOf(root, work, doc)
-  const events = new Set(journal.files.filter((f) => f.path.endsWith("/event.yaml")).map((f) => f.path.split("/")[1]))
-  const files: File[] = []
-  for (const s of work.sections.filter((x) => x.chosen)) {
-    const { plan, files: own } = prepare(s, work, doc, folderOf(root, journal.session), context)
-    const path = `drafts/${plan.event.slug}/event.yaml`
-    if (events.has(plan.event.slug) && !files.some((f) => f.path === path)) {
-      files.push({ path, data: eventFile(plan.event, work) })
-    }
-    files.push(...own)
-  }
-  const same = (a: { path: string; hash: string }[]) => JSON.stringify([...a].sort((x, y) => x.path.localeCompare(y.path)))
-  return same(files.map((f) => ({ path: f.path, hash: sha256(f.data) }))) === same(journal.files) ? files : undefined
+  if (direction === "undo") return undo()
+  if ("files" in journal) throw new Invalid("this import was started by an older studio, so it cannot be finished. undo it, and your import stays")
+  const left = journals.apply(journal, "after")
+  // your solve list changed since: half of it would leave numbers that do not add up
+  if (left.some((path) => !path.startsWith("drafts/"))) return undo()
+  return { ...finish(root, journal), undone: false, left }
 }

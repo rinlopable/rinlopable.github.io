@@ -12,23 +12,31 @@ export type SolvedPlatform = keyof typeof LEVELS
 export type Count = [name: string, count: number]
 export type Stats = { total: number; categories: Count[]; difficulty: Count[] }
 
+/** a solve nobody wrote a difficulty down for, and one that is only part of a total */
+export const UNRATED = "Unrated"
+export const UNLISTED = "Not listed"
+
 export const solveKey = (name: string, category: string) =>
   `${category.trim()}/${name.trim()}`.toLowerCase()
 
-/** one nameless calendar record per dated solve; undated ones stay off the calendar */
-export function calendarEntries(platform: SolvedPlatform, input: { day?: string }[]): Entry[] {
+/**
+ * One nameless calendar record per dated solve; undated ones stay off the calendar.
+ * A solve with a write-up carries what ties the two together, so that a published
+ * article about it is not counted as a second solve that day.
+ */
+export function calendarEntries(platform: SolvedPlatform, input: { day?: string; uid?: string; linked?: boolean; writeup?: string }[]): Entry[] {
   const seen = new Map<string, number>()
   return input
-    .flatMap(({ day }) => (day === undefined ? [] : [day]))
-    .sort()
-    .map((day) => {
+    .flatMap(({ day, ...item }) => (day === undefined ? [] : [{ ...item, day }]))
+    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
+    .map(({ day, uid, linked, writeup }) => {
       if (!isDay(day)) throw new Error(`bad date: ${day}`)
       const nth = (seen.get(day) ?? 0) + 1
       seen.set(day, nth)
       // count 1 each, so a number typed with activity:add on the same day absorbs them
       const id = `${platform}-solved-${day}-${nth}`
       const kind = platform === "tryhackme" ? "room" : "solve"
-      return { id, day, source: platform, kind, count: 1, origin: "import" }
+      return { id, day, source: platform, kind, count: 1, ...(linked && uid && { uid: `practice:${uid}` }), ...(writeup && { writeup }), origin: "import" }
     })
 }
 
@@ -51,13 +59,14 @@ export function datesToCheck(dated: Entry[], heatmap: Entry[]) {
 export function summarize(input: unknown, levels: readonly string[]): Stats {
   if (!Array.isArray(input)) throw new Error("expected a list of solved challenges")
   const seen = new Map<unknown, { category: string; difficulty: string }>()
+  const order = [...levels, UNRATED]
   for (const raw of input as Record<string, unknown>[]) {
-    const { category, difficulty } = raw ?? {}
+    const { category, difficulty = UNRATED } = raw ?? {}
     const name = raw?.name ?? raw?.title
     if (typeof name !== "string" || !name.trim() || typeof category !== "string" || !category.trim()) {
       throw new Error("every challenge needs a name and a category")
     }
-    if (typeof difficulty !== "string" || !levels.includes(difficulty)) {
+    if (typeof difficulty !== "string" || !order.includes(difficulty)) {
       throw new Error(`unknown difficulty for ${name}`)
     }
     // the same challenge twice is one solve
@@ -71,6 +80,21 @@ export function summarize(input: unknown, levels: readonly string[]): Stats {
   return {
     total: list.length,
     categories: count("category").sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
-    difficulty: count("difficulty").sort((a, b) => levels.indexOf(a[0]) - levels.indexOf(b[0])),
+    difficulty: count("difficulty").sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])),
+  }
+}
+
+/**
+ * A list, and the platform's own number if you wrote one down. The number already
+ * includes the listed solves, except the ones marked `extra`: those came after it.
+ */
+export function platformStats(items: { extra?: boolean }[], levels: readonly string[], total?: number): Stats {
+  const stats = summarize(items, levels)
+  const missing = total === undefined ? 0 : total + items.filter((i) => i.extra).length - stats.total
+  if (missing <= 0) return stats
+  return {
+    total: stats.total + missing,
+    categories: [...stats.categories, [UNLISTED, missing]],
+    difficulty: [...stats.difficulty, [UNLISTED, missing]],
   }
 }

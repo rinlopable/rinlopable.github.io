@@ -10,7 +10,7 @@ import { createImports, KEEP_SOURCE_DAYS, MAX_FILE } from "./sessions"
 
 type Reply = (status: number, body: unknown) => Response
 
-export function importRoutes(root: string, now: () => Date, reply: Reply) {
+export function importRoutes(root: string, backupDir: string, now: () => Date, reply: Reply) {
   const imports = createImports(root, now)
   try {
     imports.tidy()
@@ -61,7 +61,7 @@ export function importRoutes(root: string, now: () => Date, reply: Reply) {
         case "/api/import/page":
           return reply(200, await imports.page(id, Number(url.searchParams.get("page")), Number(url.searchParams.get("width"))))
         case "/api/import/review": {
-          const { review: plan, token } = review(root, id)
+          const { review: plan, token } = review(root, id, now())
           return reply(200, { review: plan, token })
         }
       }
@@ -105,7 +105,7 @@ export function importRoutes(root: string, now: () => Date, reply: Reply) {
       case "/api/import/create":
         if (input.confirm !== true) return reply(400, { error: "making drafts needs your confirmation" })
         if (input.keep !== true) await imports.quiet(text(input.id))
-        return reply(200, createDrafts(root, text(input.id), { token: text(input.token), keep: input.keep === true, now: now() }))
+        return reply(200, createDrafts(root, text(input.id), { token: text(input.token), keep: input.keep === true, now: now(), backupDir }))
       case "/api/import/recover":
         if (input.direction !== "finish" && input.direction !== "undo") return reply(400, { error: "choose finish or undo" })
         return reply(200, recoverImport(root, input.direction))

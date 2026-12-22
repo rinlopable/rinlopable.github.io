@@ -9,14 +9,14 @@ export const SOLVE_CATEGORIES = Object.entries(CATEGORIES).filter(([key]) => key
 export const picker = (label, value, options, onchange, props = {}) =>
   el("select", { "aria-label": label, ...props, onchange: (e) => onchange(e.target.value) }, options.map(([key, text]) => el("option", { value: key, selected: key === value }, text)))
 export const load = () => api("/api/competitions")
-const icon = (category) => drawing("icon", art.icons[category])
+export const icon = (category) => drawing("icon", art.icons[category])
 const on = (route) => location.hash === route
 
-const interrupted = (data, again) => data.pending &&
+export const interrupted = (data, again, where = "competitions") => data.pending &&
   el("div", { class: "banner", role: "alert" },
-    el("span", { class: "grow" }, "saving your competitions was interrupted before it finished."),
+    el("span", { class: "grow" }, `saving your ${where} was interrupted before it finished.`),
     [["finish", "finish it"], ["undo", "undo it"]].map(([direction, label]) => el("button", { class: "btn", type: "button", onclick: (e) => act(e.target, "working…", async () => {
-      const { undone, skipped } = await send("/api/competitions/recover", { direction })
+      const { undone, skipped } = await send(`/api/${where}/recover`, { direction })
       await again()
       notice([undone ? "everything is back to before." : "done. everything is saved.", skipped.length && `edited since, so look at them yourself: ${skipped.join(", ")}`].filter(Boolean).join(" "))
     }) }, label)))

@@ -28,6 +28,17 @@
 .batch input.small { width: 116px; min-height: 28px !important; padding: 2px 9px !important; font-size: 12.5px }
 .private-notes { white-space: pre-wrap; overflow-wrap: anywhere; padding: 6px 0; display: grid; gap: 6px }
 
+/* practice */
+h1.with-icon { display: flex; gap: 10px }
+.tabs { display: flex; flex-direction: row; gap: 18px; border-bottom: 1px solid var(--line); margin-top: -10px }
+.tabs a { padding: 6px 0; color: var(--soft); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px }
+.tabs a[aria-current] { color: var(--text); border-color: var(--lav) }
+.filters.flat { margin-top: 0 }
+.records th .pill { margin-left: 6px }
+.todo-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px }
+.todo-add .grow { flex: 1; min-width: min(260px, 100%) }
+.todo-add textarea { min-height: 38px }
+
 /* the table you type in */
 .entry th, .entry td { padding: 4px 6px 4px 0; vertical-align: top }
 .entry :is(input, select) { width: 100%; min-height: 32px }
@@ -35,7 +46,8 @@
 .entry .c-category { width: 128px }
 .entry .c-day { width: 122px }
 .entry .c-time, .entry .c-points { width: 78px }
-.entry .c-difficulty { width: 104px }
+.entry .c-difficulty { width: 116px }
+.entry :is(.c-url, .c-tags, .c-notes) { min-width: 100px }
 .entry [aria-invalid="true"] { border-color: var(--warn) !important }
 .entry .row-state { min-width: 170px; max-width: 270px; font-size: 12.5px; padding-top: 11px }
 .entry .row-state:has(select) { padding-top: 6px }

@@ -14,6 +14,7 @@ const SCOPES = {
   activity: { dirs: ["data/activity"], deep: false, name: /\.json$/ },
   solved: { dirs: ["data/solved"], deep: false, name: /\.json$/ },
   competitions: { files: ["data/competitions.json"] },
+  practice: { files: ["data/practice.json"] },
   art: { files: ["src/components/CatArt.astro", "src/components/PixelCat.astro"] },
   // the website's own look, for the article preview
   site: {

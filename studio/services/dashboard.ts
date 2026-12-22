@@ -7,8 +7,8 @@ import { collect, dayIn, parseEntries, type Entry, type WriteupSource } from "..
 import { competitions } from "../../src/lib/competitions"
 import type { PublicEvent } from "../../src/lib/ctfd"
 import type { Stats } from "../../src/lib/solved"
-import { practicePlatforms } from "../../src/lib/solved-page"
-import { createJournal } from "./journal"
+import { type OwnPlatform, practicePlatforms } from "../../src/lib/solved-page"
+import { interruptedIn } from "./journal"
 import { createSafeFs, type SafeFs } from "../server/safe-fs"
 import { backupStatus, pendingRecovery } from "./backup"
 
@@ -79,7 +79,7 @@ export function statistics(fs: SafeFs, now: Date) {
       return fallback
     }
   }
-  const json = <T>(scope: "activity" | "solved" | "competitions", path: string, fallback: T, shape: (data: unknown) => T) =>
+  const json = <T>(scope: "activity" | "solved" | "competitions" | "practice", path: string, fallback: T, shape: (data: unknown) => T) =>
     fs.list(scope).includes(path) ? safely(path, fallback, () => shape(JSON.parse(fs.read(scope, path)))) : fallback
 
   const all = readWriteups(fs)
@@ -92,7 +92,10 @@ export function statistics(fs: SafeFs, now: Date) {
   const stats = (name: string) =>
     json<Stats>("solved", `data/solved/${name}.json`, { total: 0, categories: [], difficulty: [] }, (data) => data as Stats)
 
-  const platforms = practicePlatforms((name) => activityFiles.get(`data/activity/${name}.json`) ?? [], stats)
+  const platforms = practicePlatforms((name) => activityFiles.get(`data/activity/${name}.json`) ?? [], stats, undefined, json<OwnPlatform[]>("practice", "data/practice.json", [], (data) => {
+    if (!Array.isArray(data)) throw new Error("expected a list of platforms")
+    return data as OwnPlatform[]
+  }))
   const events = json<PublicEvent[]>("competitions", "data/competitions.json", [], (data) => {
     if (!Array.isArray(data)) throw new Error("expected a list of events")
     return data as PublicEvent[]
@@ -141,8 +144,8 @@ export function loadDashboard({ root, backupDir, now }: { root: string; backupDi
     backup: backupStatus(root, backupDir),
     /** a restore that was cut off and needs a decision */
     interrupted: pendingRecovery(root) !== null,
-    /** the same for a save of the competitions */
-    unsaved: createJournal(root, "competitions").pending() !== null,
+    /** the same for a save: which page to finish or undo it on */
+    unsaved: interruptedIn(root, "publish"),
   }
 }
 

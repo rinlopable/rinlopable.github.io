@@ -7,6 +7,7 @@ import { dateInput } from "./parts.js"
 import { CATEGORIES, categoryPicker } from "./writeups.js"
 import { control, isEdited, originMark, question, reset } from "./desk-fields.js"
 import { chooseReplacement, cutFromPage } from "./desk-pictures.js"
+import { leftoversOf } from "./desk-cleanup.js"
 import { aliasForm } from "./desk-setup.js"
 import { LABEL, likelyYours, peopleIn, ROLES, saidAbout, withDetail } from "../services/import/metadata.ts"
 import {
@@ -174,8 +175,14 @@ export function createPanels(desk) {
       el("div", { class: "mini-actions" },
         el("button", { class: "btn small", type: "button", id: "do-undo", disabled: !desk.undoLabel(), onclick: () => desk.undo() }, desk.undoLabel() ? `undo ${desk.undoLabel()}` : "nothing to undo"),
         el("button", { class: "btn small", type: "button", id: "do-batch", disabled: !chosen.length, onclick: batch }, "fill in for all chosen…"),
-        el("button", { class: "btn small", type: "button", id: "do-overview", disabled: !chosen.length, onclick: desk.openOverview }, "compare details…")),
+        el("button", { class: "btn small", type: "button", id: "do-overview", disabled: !chosen.length, onclick: desk.openOverview }, "compare details…"),
+        cleanupButton()),
     ]
+  }
+
+  function cleanupButton() {
+    const lines = desk.work.sections.filter((s) => s.chosen).flatMap((s) => leftoversOf(desk, s))
+    return lines.length > 0 && el("button", { class: "btn small", type: "button", id: "do-cleanup", title: "lines that only repeat the details, or name somebody", onclick: desk.openCleanup }, `said twice · ${lines.length}…`)
   }
 
   function split() {
@@ -417,12 +424,13 @@ export function createPanels(desk) {
   /* ---- to check ---- */
 
   function warningRow(s, w) {
-    const go = () => (w.at !== undefined ? desk.reveal(s.id, w.at, w.piece) : desk.open(s.id, { page: w.page }))
+    const details = () => { desk.open(s.id); show("details"); (panel.querySelector(w.kind === "date" ? "#d-solved" : ".ask-field"))?.scrollIntoView({ block: "center" }) }
+    const go = () => w.kind === "date" ? details() : (w.at !== undefined ? desk.reveal(s.id, w.at, w.piece) : desk.open(s.id, { page: w.page }))
     return el("li", { class: w.checked ? "check done" : "check" },
       el("div", { class: "grow" },
         el("button", { class: "section-name", type: "button", title: "go there", onclick: go }, KINDS[w.kind] ?? KINDS.text),
         el("span", { class: "faint" }, `${w.page ? `page ${w.page}: ` : ""}${w.message}`)),
-      w.kind === "field" ? el("button", { class: "back", type: "button", onclick: () => { desk.open(s.id); show("details"); panel.querySelector(".ask-field")?.scrollIntoView({ block: "center" }) } }, "decide")
+      w.kind === "field" ? el("button", { class: "back", type: "button", onclick: details }, "decide")
         : w.kind === "decision" ? el("button", { class: "back", type: "button", onclick: () => { desk.open(s.id); show("pictures") } }, "decide")
         : el("button", { class: "back", type: "button", id: `ok-${s.id}-${w.key}`.replace(/\W+/g, "-").slice(0, 120), "aria-label": `${w.checked ? "not checked after all" : "i checked this"}: ${w.message}`, onclick: () => {
             const { work } = desk

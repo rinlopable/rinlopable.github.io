@@ -16,7 +16,7 @@ import { Conflict, createStore, rename, sha256, writeAtomic } from "../server/st
 
 export class Invalid extends Error {}
 
-export type Kind = "manual" | "auto" | "before-restore" | "before-delete" | "before-publish" | "before-competitions"
+export type Kind = "manual" | "auto" | "before-restore" | "before-delete" | "before-publish" | "before-competitions" | "before-practice"
 export type Manifest = {
   version: 1
   id: string

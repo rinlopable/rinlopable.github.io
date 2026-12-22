@@ -1,5 +1,6 @@
 /* Shapes the /solved page. Named lists only for platforms that allow it. */
 import type { Entry } from "./activity"
+import type { Category } from "./categories"
 import type { Competition } from "./competitions"
 import type { Stats } from "./solved"
 
@@ -63,11 +64,15 @@ const aggregate = (name: string, stats: Stats) => ({
   more: `/solved/${name}/`,
 })
 
+/** a platform added in studio and made public there: a name and counts, never a list */
+export type OwnPlatform = { name: string; icon: Category; total: number; categories: Stats["categories"] }
+
 /** the practice side of /solved: a new platform is one more line here */
 export function practicePlatforms(
   records: (name: "cryptohack" | "pwncollege") => Entry[],
   stats: (name: string) => Stats,
   writeups = new Map<string, string>(),
+  own: OwnPlatform[] = [],
 ) {
   const named = (groups: Group[]) => ({ groups, total: sumOf(groups) })
   const hack = named(cryptohackGroups(records("cryptohack"), writeups))
@@ -80,6 +85,7 @@ export function practicePlatforms(
     { label: "portswigger", icon: "web" as const, ...aggregate("portswigger", stats("portswigger")) },
     { label: "tryhackme", icon: "misc" as const, ...aggregate("tryhackme", stats("tryhackme")) },
     { label: "hack the box", icon: "rev" as const, ...aggregate("htb", stats("htb")) },
+    ...own.map(({ name, icon, total, categories }) => ({ label: name, icon, total, groups: countedGroups({ total, categories, difficulty: [] }) })),
   ].filter((p) => p.total > 0)
 }
 

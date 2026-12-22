@@ -129,6 +129,7 @@ export function checkWork(input: unknown): Work {
     return {
       id: s.id, title: s.title, chosen: s.chosen === true, looks: s.looks, says: s.says, heading: h && { markdown: h.markdown, level: h.level, ...(typeof h.piece === "string" && { piece: h.piece }) },
       text: s.text, marks: s.marks.map(({ piece, at }) => ({ piece, at })), slug: s.slug, event: s.event, eventName: s.eventName, solve: s.solve, meta,
+      ...((s.record === "new" || s.record === "other") && { record: s.record }),
       ...(typeof s.made === "string" && { made: s.made }),
     }
   })
