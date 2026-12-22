@@ -1,0 +1,106 @@
+---
+// spoilers and the image lightbox, for pages that render an article body
+import "@/styles/spoiler.css"
+import "@/styles/lightbox.css"
+---
+
+<script>
+  /** hovering should not undo a click that just closed it */
+  function toggle(box: HTMLElement) {
+    const open = box.classList.toggle("is-open")
+    box.classList.toggle("no-hover", !open)
+    return open
+  }
+  const rearm = (box: HTMLElement) =>
+    box.addEventListener("pointerleave", () => box.classList.remove("no-hover"))
+
+  for (const spoiler of document.querySelectorAll<HTMLElement>(".spoiler")) {
+    const text = spoiler.querySelector<HTMLElement>(".spoiler-text")!
+    const sync = (open: boolean) => {
+      spoiler.setAttribute("aria-pressed", String(open))
+      text.setAttribute("aria-hidden", String(!open))
+      // a hidden image or link must not be reachable by Tab either
+      text.inert = !open
+      if (open) spoiler.removeAttribute("aria-label")
+      else spoiler.setAttribute("aria-label", "hidden spoiler")
+    }
+    spoiler.tabIndex = 0
+    spoiler.setAttribute("role", "button")
+    sync(false)
+    rearm(spoiler)
+    spoiler.addEventListener("click", (event) => {
+      // once open, links inside work and text can be selected
+      if (spoiler.classList.contains("is-open")) {
+        if ((event.target as Element).closest("a")) return
+        if (!getSelection()?.isCollapsed) return
+      }
+      sync(toggle(spoiler))
+    })
+    spoiler.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return
+      if (event.target !== spoiler) return
+      event.preventDefault()
+      sync(toggle(spoiler))
+    })
+  }
+
+  for (const block of document.querySelectorAll<HTMLElement>(".spoiler-block")) {
+    const content = block.querySelector<HTMLElement>(".spoiler-content")!
+    const button = document.createElement("button")
+    const label = document.createElement("span")
+    button.type = "button"
+    button.className = "spoiler-toggle"
+    button.append(label)
+    const sync = (open: boolean) => {
+      content.inert = !open
+      label.textContent = open ? "hide" : "reveal"
+      button.setAttribute("aria-expanded", String(open))
+    }
+    button.addEventListener("click", () => sync(toggle(block)))
+    rearm(block)
+    block.prepend(button)
+    sync(false)
+  }
+
+  const images = [...document.querySelectorAll<HTMLImageElement>("prose-content img")].filter(
+    (img) => !img.closest("a, button"),
+  )
+  if (images.length) {
+    const dialog = document.createElement("dialog")
+    dialog.className = "lightbox"
+    dialog.setAttribute("aria-label", "image viewer")
+    dialog.innerHTML = `
+      <button type="button" class="close">close ×</button>
+      <div class="stage">
+        <button type="button" class="picture" aria-pressed="false" aria-label="actual size">
+          <img alt="">
+        </button>
+      </div>`
+    document.body.append(dialog)
+    const stage = dialog.querySelector<HTMLElement>(".stage")!
+    const picture = dialog.querySelector<HTMLButtonElement>(".picture")!
+    const large = picture.querySelector("img")!
+
+    dialog.querySelector(".close")!.addEventListener("click", () => dialog.close())
+    picture.addEventListener("click", () =>
+      picture.setAttribute("aria-pressed", String(picture.ariaPressed !== "true")),
+    )
+    // anywhere around the picture is the backdrop
+    stage.addEventListener("click", (event) => event.target === stage && dialog.close())
+
+    for (const img of images) {
+      const button = document.createElement("button")
+      button.type = "button"
+      button.className = "zoomable"
+      button.setAttribute("aria-label", `enlarge image: ${img.alt}`)
+      img.replaceWith(button)
+      button.append(img)
+      button.addEventListener("click", () => {
+        large.src = img.currentSrc || img.src
+        large.alt = img.alt
+        picture.setAttribute("aria-pressed", "false")
+        dialog.showModal()
+      })
+    }
+  }
+</script>

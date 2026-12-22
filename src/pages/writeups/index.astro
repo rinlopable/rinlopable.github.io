@@ -8,7 +8,12 @@ const items = await getWriteups()
 ---
 
 <Layout>
-  <MetaPage slot="head" title="writeups" />
+  <MetaPage
+    slot="head"
+    title="writeups"
+    description="my ctf write-ups: what i tried, where i got stuck, and how it worked out."
+    empty={items.length === 0}
+  />
   <h1 class="page-title">writeups</h1>
   {items.length > 0 ? (
       <WriteupArchive items={items} />

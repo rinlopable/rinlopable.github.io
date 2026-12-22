@@ -1,18 +1,22 @@
 ---
+import MetaImage from "@/components/MetaImage.astro"
 import { SITE } from "@/consts"
+import { CATEGORIES } from "@/lib/categories"
 import { pageTitle, type Writeup } from "@/lib/content"
+import { describe } from "@/lib/describe"
+import { author, jsonLd } from "@/lib/structured-data"
 
 type Props = { item: Writeup }
 
 const { item } = Astro.props
 const { data } = item.entry
 const title = item.title
-const description = data.description ?? `${title} — a ${item.group.name} write-up.`
-const published = data.date ?? data.imported!
+const description = describe(item)
+// drafts previewed locally have neither
+const published = data.date ?? data.imported
 
 const base = Astro.site ?? new URL(Astro.url.origin)
 const canonical = new URL(Astro.url.pathname, base)
-const image = data.cover && new URL(data.cover.src, base)
 ---
 
 <title>{pageTitle(title)}</title>
@@ -26,10 +30,31 @@ const image = data.cover && new URL(data.cover.src, base)
 <meta property="og:url" content={canonical}>
 <meta property="og:site_name" content={SITE.title}>
 <meta property="og:locale" content={SITE.locale.replace("-", "_")}>
-{image && <meta property="og:image" content={image} />}
-{image && <meta property="og:image:alt" content={data.coverAlt ?? title} />}
+<!-- the generated card, never a cover: article pictures may show things a link preview should not -->
+<MetaImage
+  slug={item.id}
+  alt={`${title}, a ${CATEGORIES[item.categories[0]]} write-up from ${item.group.name}`}
+/>
+<meta name="twitter:title" content={title}>
+<meta name="twitter:description" content={description}>
 
-<meta name="twitter:card" content={image ? "summary_large_image" : "summary"}>
-
-<meta property="article:published_time" content={published.toISOString()}>
+{published && <meta property="article:published_time" content={published.toISOString()} />}
 {data.updated && <meta property="article:modified_time" content={data.updated.toISOString()} />}
+<script
+  is:inline
+  type="application/ld+json"
+  set:html={jsonLd({
+    "@type": "BlogPosting",
+    headline: title,
+    description,
+    url: canonical.href,
+    mainEntityOfPage: canonical.href,
+    image: new URL(`/og/${item.id}.png`, base).href,
+    author: author(new URL("/", base)),
+    articleSection: CATEGORIES[item.categories[0]],
+    // left out entirely when unknown
+    keywords: item.tags.length ? item.tags.join(", ") : undefined,
+    datePublished: published?.toISOString(),
+    dateModified: data.updated?.toISOString(),
+  })}
+/>

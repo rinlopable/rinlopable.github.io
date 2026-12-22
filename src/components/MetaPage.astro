@@ -1,14 +1,19 @@
 ---
+import MetaImage from "@/components/MetaImage.astro"
 import { SITE } from "@/consts"
+import { TAGLINE } from "@/lib/og-size"
 import { pageTitle } from "@/lib/content"
+import { author, jsonLd } from "@/lib/structured-data"
 
 type Props = {
   title?: string
   description?: string
   noindex?: boolean
+  /** nothing to show yet: stays out of the sitemap */
+  empty?: boolean
 }
 
-const { title, description = SITE.description, noindex = false } = Astro.props
+const { title, description = SITE.description, noindex = false, empty = false } = Astro.props
 
 const base = Astro.site ?? new URL(Astro.url.origin)
 const ogTitle = title ?? SITE.title
@@ -20,6 +25,20 @@ const canonical = new URL(Astro.url.pathname, base)
 <meta name="description" content={description}>
 <link rel="canonical" href={canonical}>
 {noindex && <meta name="robots" content="noindex, nofollow" />}
+{empty && <meta name="page-state" content="empty">}
+{canonical.pathname === "/" && (
+  <script
+    is:inline
+    type="application/ld+json"
+    set:html={jsonLd({
+      "@type": "WebSite",
+      name: SITE.title,
+      url: canonical.href,
+      description,
+      author: author(canonical),
+    })}
+  />
+)}
 
 <meta property="og:title" content={ogTitle}>
 <meta property="og:description" content={description}>
@@ -27,6 +46,6 @@ const canonical = new URL(Astro.url.pathname, base)
 <meta property="og:type" content="website">
 <meta property="og:site_name" content={SITE.title}>
 <meta property="og:locale" content={SITE.locale.replace("-", "_")}>
-<meta name="twitter:card" content="summary">
+<MetaImage slug="default" alt={`${SITE.title}: ${TAGLINE}`} />
 <meta name="twitter:title" content={ogTitle}>
 <meta name="twitter:description" content={description}>

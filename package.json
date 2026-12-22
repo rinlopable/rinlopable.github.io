@@ -24,22 +24,30 @@
     "activity:remove": "bun scripts/activity.ts remove"
   },
   "dependencies": {
-    "@astrojs/markdown-satteri": "^0.3.2",
+    "@astrojs/markdown-satteri": "^0.3.8",
     "@astrojs/rss": "^4.0.18",
     "@astrojs/sitemap": "^3.7.3",
     "@expressive-code/plugin-collapsible-sections": "^0.42.0",
     "@expressive-code/plugin-line-numbers": "^0.42.0",
-    "astro": "^7.0.2",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "astro": "~7.2.10",
     "github-slugger": "^2.0.0",
     "hast-util-select": "^6.0.4",
     "hast-util-to-html": "^9.0.5",
     "hastscript": "^9.0.1",
+    "satori": "^0.67.1",
     "satteri-expressive-code": "^0.1.15",
+    "sharp": "^0.35.6",
     "temml": "^0.13.3"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.10",
     "@biomejs/biome": "^2.5.1",
     "typescript": "^6.0.3"
+  },
+  "overrides": {
+    "@types/hast": "3.0.5",
+    "http-cache-semantics": "4.3.0"
   }
 }

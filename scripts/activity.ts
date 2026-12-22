@@ -4,7 +4,7 @@
 
   Only ever writes data/activity/manual.json. No network, no git.
 */
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
@@ -20,10 +20,10 @@ import {
 } from "../src/lib/activity"
 import { CATEGORY_KEYS } from "../src/lib/categories"
 import { ask, Cancel, run, say, until, yes } from "./prompt"
+import { publishedWriteups } from "./writeups"
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..")
 const FILE = process.env.ACTIVITY_FILE ?? join(ROOT, "data/activity/manual.json")
-const WRITEUPS = join(ROOT, "src/content/writeups")
 const TODAY = dayIn(new Date())
 const PLATFORMS = (Object.keys(SOURCES) as Source[]).filter((s) => s !== "writeups")
 
@@ -40,25 +40,6 @@ function save(entries: Entry[]) {
   // write beside the file first, so an interrupted run cannot truncate it
   writeFileSync(`${FILE}.tmp`, `${JSON.stringify(sorted, null, 2)}\n`)
   renameSync(`${FILE}.tmp`, FILE)
-}
-
-/** published (non-draft) write-ups, as content ids */
-function writeupIds(dir = WRITEUPS): string[] {
-  if (!existsSync(dir)) return []
-  return readdirSync(dir, { withFileTypes: true }).flatMap((item) => {
-    const path = join(dir, item.name)
-    if (item.name.startsWith("_")) return []
-    if (item.isDirectory()) return writeupIds(path)
-    if (!item.name.endsWith(".md")) return []
-    if (/^draft:\s*true/m.test(readFileSync(path, "utf8"))) return []
-    return [
-      relative(WRITEUPS, path)
-        .replaceAll("\\", "/")
-        .replace(/\.md$/, "")
-        .replace(/\/index$/, "")
-        .toLowerCase(),
-    ]
-  })
 }
 
 const newId = (taken: Entry[]) => {
@@ -111,7 +92,7 @@ async function askDetails(entry: Entry) {
   entry.event = await optional("event name", entry.event)
   if (entry.count !== 1) return
   entry.uid = await optional("stable identifier, e.g. htb:machine-name", entry.uid)
-  const ids = writeupIds()
+  const ids = publishedWriteups().map((w) => w.id)
   if (!ids.length) return
   ids.forEach((id, i) => say(`  ${i + 1}. ${id}`))
   entry.writeup =

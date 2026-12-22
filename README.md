@@ -15,13 +15,14 @@ bun run build    # type check + static build into dist/
 
 1. pick a group folder in `src/content/writeups/`, one per competition
    (`example-ctf-2026`), platform (`cryptohack`) or your own notes (`notes`).
-2. for a competition or platform, copy `_template/event.yaml` into it once.
+2. for a competition or platform, copy `_template/event.yaml` into it once. `team` is optional and
+   not shown; each write-up is about a challenge you solved yourself.
 3. copy `_template/challenge.md` to `<group>/<challenge>.md`, or to
    `<group>/<challenge>/index.md` when it has images (put them in `assets/`
    and write `![alt](./assets/x.png)`).
 4. write it, delete `draft: true`, check it locally, then commit and push.
 
-only `title`, `category` and `date` are required. the url is
+only `title`, `category` and `date` are required (a draft may leave `date` out). the url is
 `/writeups/<group>/<challenge>/`, so pick names you won't want to change.
 
 ### dates
@@ -45,6 +46,42 @@ don't guess a date. leave it out. for an old PDF with no known date, set only
 - footnotes: `text[^1]` and `[^1]: note`
 
 `.mdx` is not supported.
+
+### spoilers
+
+blurred until the reader asks: hover peeks on desktop, click or tap (or Enter / Space) keeps it
+open.
+
+```md
+the flag was :spoiler[`CTF{example}`] and the answer is :spoiler[$x = 2^{12}$].
+
+:::spoiler
+a whole block: a code fence, `$$` math or an image
+:::
+```
+
+this is **only visual**. the text is still in the page source and in this public repo, so never
+put a password, token or anything private in one. publish a flag only when the event is over and
+allows it. preview at `/preview/spoilers/` while running `bun run dev`.
+
+images in a write-up open in a large viewer on click; nothing to write for that.
+
+### link previews
+
+every published write-up gets its own 1200×630 social image at build time, from its title,
+category and event (`src/lib/og.ts`); other pages share `/og/default.png`. drafts get none.
+while running `bun run dev`, open `/og/<event>/<slug>.png` to see one, drafts included, or
+`/og/_preview/long.png` for a very long title. a `cover` is never used here.
+
+fonts are IBM Plex (`src/assets/fonts/OFL-IBM-Plex.txt`) and STIX Two Math
+(`src/assets/fonts/OFL-STIX-Two.txt`), both under the SIL Open Font License.
+
+### drafts
+
+`draft: true` write-ups are never loaded into a production build, pictures included
+(`src/lib/published-only.ts`, checked by `tests/drafts.test.ts`). anything in `public/`
+is always deployed, so keep write-up assets next to the write-up. a committed draft is
+still readable in this public repository.
 
 ## activity calendar
 

@@ -3,11 +3,12 @@ import MetaPage from "@/components/MetaPage.astro"
 import PixelIcon from "@/components/PixelIcon.astro"
 import WriteupList from "@/components/WriteupList.astro"
 import Layout from "@/layouts/Layout.astro"
-import { byHappened, getWriteups, type Writeup } from "@/lib/content"
+import { CATEGORIES } from "@/lib/categories"
+import { byHappened, getWriteups, inEventOrder, type Writeup } from "@/lib/content"
 import { formatDate } from "@/lib/utils"
 
 export async function getStaticPaths() {
-  const groups = Map.groupBy(await getWriteups(), (item) => item.group.slug)
+  const groups = Map.groupBy(await getWriteups({ drafts: true }), (item) => item.group.slug)
   return [...groups].map(([event, items]) => ({
     params: { event },
     props: { items },
@@ -18,13 +19,14 @@ type Props = { items: Writeup[] }
 
 const { items } = Astro.props
 const [{ group }] = items
+const kinds = [...new Set(items.map((item) => CATEGORIES[item.categories[0]]))].sort().join(" and ")
 ---
 
 <Layout crumbs={[{ label: group.name, href: `/writeups/${group.slug}` }]}>
   <MetaPage
     slot="head"
     title={group.name}
-    description={`write-ups from ${group.name}.`}
+    description={`my ${group.name} write-ups: ${kinds}, and how i got through them.`}
   />
   <h1 class="page-title with-icon" data-pixel-hover>
     {group.kind === "competition" && <PixelIcon name="trophy" size={24} />}
@@ -38,7 +40,7 @@ const [{ group }] = items
       </p>
     )}
   <div class={group.kind === "independent" ? "notes-group" : undefined}>
-    <WriteupList items={[...items].sort(byHappened)} by="event" />
+    <WriteupList items={[...items].sort(group.order ? inEventOrder : byHappened)} by="event" />
   </div>
 </Layout>
 

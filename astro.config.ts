@@ -7,8 +7,10 @@ import {
 } from "./src/lib/expressive-code"
 import { temmlMath } from "./src/lib/math"
 import { calloutDirective } from "./src/lib/callout"
+import { spoilerDirective } from "./src/lib/spoiler"
 import { externalLinks } from "./src/lib/external-links"
 import { headingAnchors } from "./src/lib/heading-anchors"
+import { inSitemap } from "./src/lib/sitemap-filter"
 
 export default defineConfig({
   site: "https://rinlopable.github.io",
@@ -17,14 +19,19 @@ export default defineConfig({
   prefetch: { prefetchAll: true },
   integrations: [
     sitemap({
-      filter: (page) => !page.includes("/tags") && !/\/blog\/?$/.test(page),
+      filter: (page) => inSitemap(page, new URL("./dist/", import.meta.url)),
     }),
   ],
   markdown: {
     syntaxHighlight: false,
     processor: satteri({
       features: { directive: true, math: true },
-      mdastPlugins: [calloutDirective, inlineExpressiveCode, temmlMath],
+      mdastPlugins: [
+        calloutDirective,
+        spoilerDirective,
+        inlineExpressiveCode,
+        temmlMath,
+      ],
       hastPlugins: [
         externalLinks,
         blockExpressiveCode,

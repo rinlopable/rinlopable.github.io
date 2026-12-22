@@ -15,3 +15,5 @@ pnpm-debug.log*
 docs/activity-calendar-study.md
 # raw account exports and anything private
 data/activity/private/
+# unfinished write-ups and their assets, never committed
+/drafts/

@@ -7,7 +7,7 @@ const tags = await getTags()
 ---
 
 <Layout>
-  <MetaPage slot="head" title="tags" noindex />
+  <MetaPage slot="head" title="tags" description="my write-ups by topic, one tag at a time." noindex empty={tags.size === 0} />
   <h1 class="page-title">tags</h1>
   {tags.size === 0 && <p class="empty-state">no tags yet!</p>}
   <ul>

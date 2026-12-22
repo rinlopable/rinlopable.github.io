@@ -12,7 +12,29 @@ permissions:
   id-token: write
 
 jobs:
+  # nothing is built for deployment unless the tests pass
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      # the draft test runs real Astro builds, which need Node
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install and test
+        run: |
+          bun install --frozen-lockfile
+          bun test
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

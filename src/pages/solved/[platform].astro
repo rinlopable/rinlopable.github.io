@@ -18,6 +18,7 @@ export function getStaticPaths() {
 const PLATFORMS = {
   picoctf: {
     title: "picoctf solves",
+    about: "the picoctf challenges i've solved, broken down by category",
     icon: "misc" as Category,
     line: ({ total }: Stats) => `apparently i've solved ${total} of these?? :D`,
     from: "challenges from",
@@ -26,6 +27,7 @@ const PLATFORMS = {
   },
   portswigger: {
     title: "portswigger labs",
+    about: "my web security academy progress, topic by topic",
     icon: "web" as Category,
     line: ({ total }: Stats) => `${total} labs down, more to go! :D`,
     from: "labs from",
@@ -35,6 +37,7 @@ const PLATFORMS = {
   },
   tryhackme: {
     title: "tryhackme rooms",
+    about: "the tryhackme rooms i've finished, broken down by category",
     icon: "misc" as Category,
     line: ({ total }: Stats) => `${total} ${total === 1 ? "room" : "rooms"} down ^^`,
     from: "rooms from",
@@ -43,6 +46,7 @@ const PLATFORMS = {
   },
   htb: {
     title: "hack the box",
+    about: "what i've solved on hack the box, broken down by category",
     icon: "rev" as Category,
     line: ({ total }: Stats) => `${total} solved so far :D`,
     from: "content from",
@@ -66,7 +70,7 @@ const stats = Astro.props.stats as Stats
 ---
 
 <Layout>
-  <MetaPage slot="head" title={platform.title} />
+  <MetaPage slot="head" title={platform.title} description={`${platform.about}. ${stats.total} so far :D`} />
   <h1 class="page-title">{platform.title}</h1>
   <p>{platform.line(stats)}</p>
   <p class="quiet">{stats.difficulty.map(([level, count]) => `${count} ${level.toLowerCase()}`).join(" · ")}</p>

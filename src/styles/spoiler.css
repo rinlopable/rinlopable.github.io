@@ -1,0 +1,111 @@
+/* text and blocks blurred until asked for; see src/lib/spoiler.ts */
+.spoiler {
+  padding-inline: 0.25em;
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--rin-accent) 14%, transparent);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 2px;
+  }
+
+  &.is-open {
+    background: color-mix(in oklab, var(--rin-accent) 8%, transparent);
+    cursor: auto;
+  }
+
+  &:not(.is-open) :is(a, .zoomable) {
+    pointer-events: none;
+  }
+}
+
+.spoiler-text,
+.spoiler-content {
+  filter: blur(0.35em);
+  user-select: none;
+  transition: filter 180ms ease-out;
+}
+
+.spoiler.is-open > .spoiler-text,
+.spoiler-block.is-open > .spoiler-content {
+  filter: none;
+  user-select: text;
+}
+
+.spoiler-block {
+  position: relative;
+  margin-block: 0 1em;
+  /* the bottom strip is kept for "hide", so opening moves nothing */
+  padding: 0.5rem 0.5rem 2.75rem;
+  border: 1px solid color-mix(in oklab, var(--rin-accent) 30%, transparent);
+  border-radius: var(--radius-sm);
+
+  .spoiler-content > :last-child {
+    margin-block-end: 0;
+  }
+
+  .spoiler-content {
+    filter: blur(0.45rem);
+  }
+}
+
+.spoiler-toggle {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  font-size: var(--step--1);
+  color: var(--foreground);
+  cursor: pointer;
+
+  span {
+    padding: 0.15rem 0.6rem;
+    border-radius: var(--radius-sm);
+    background: color-mix(in oklab, var(--rin-accent) 18%, var(--background));
+    transition: opacity 180ms ease-out;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* revealed: a small "hide" in the bottom corner, away from the copy button */
+.spoiler-block.is-open > .spoiler-toggle {
+  inset: auto 0.5rem 0.5rem auto;
+  min-height: 2rem;
+}
+
+/* hovering peeks; a click keeps it open. not on touch screens */
+@media (hover: hover) and (pointer: fine) {
+  .spoiler:not(.no-hover):hover > .spoiler-text,
+  .spoiler-block:not(.no-hover):hover > .spoiler-content {
+    filter: none;
+  }
+
+  .spoiler-block:not(.no-hover, .is-open):hover > .spoiler-toggle span {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spoiler-text,
+  .spoiler-content,
+  .spoiler-toggle span {
+    transition: none;
+  }
+}
+
+/* nothing could open it, so do not hide it */
+@media (scripting: none) {
+  .spoiler-text,
+  .spoiler-block .spoiler-content {
+    filter: none;
+    user-select: text;
+  }
+}

@@ -84,26 +84,55 @@ prose-content {
 }
 
 /*
-  Touch screens show the copy button all the time, so it gets its own row
-  between the title and the code instead of floating over the first lines.
+  Touch screens show the copy button all the time. With a title it shares the
+  title's row; without one it sits in the corner and the first line stops short.
 */
 @media (hover: none) {
   prose-content .expressive-code figure.frame {
-    display: flex;
-    flex-direction: column;
-
-    > figcaption {
-      order: -2;
+    .copy button {
+      width: 2rem;
+      height: 2rem;
     }
 
-    > .copy {
-      order: -1;
-      position: static;
-      display: flex;
-      justify-content: flex-end;
-      margin: 0;
-      padding: 0.25rem;
-      background: var(--ec-frm-edBg, var(--ec-codeBg));
+    /* wrap inside the box, so the corner stays where the padding expects it */
+    pre .ec-line .code {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    &:not(.has-title, .is-terminal) pre .ec-line:first-child .code {
+      padding-inline-end: 3rem;
+    }
+
+    &:is(.has-title, .is-terminal) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+
+      > figcaption {
+        grid-area: 1 / 1;
+      }
+
+      > .copy {
+        grid-area: 1 / 2;
+        position: static;
+        display: flex;
+        align-items: center;
+        margin: 0;
+        padding: 0.25rem;
+        border: var(--ec-brdWd) solid var(--border);
+        border-inline-start: 0;
+        background: var(--ec-frm-edBg, var(--ec-codeBg));
+      }
+
+      > pre {
+        grid-column: 1 / -1;
+      }
+    }
+
+    &.has-title:not(.is-terminal) > figcaption {
+      min-width: 0;
+      border-block-start: var(--ec-brdWd) solid var(--border);
+      border-inline-start: var(--ec-brdWd) solid var(--border);
     }
   }
 }

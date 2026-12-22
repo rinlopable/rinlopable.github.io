@@ -32,6 +32,9 @@ const dateOf = (item: Writeup) => {
       {((when) =>
         when ? (
           <time datetime={dayOf(when.date)} title={when.label}>{formatShortDate(when.date)}</time>
+        ) : item.entry.data.draft ? (
+          // only reachable locally, where the homepage lists drafts
+          <time title="not published yet">draft</time>
         ) : (
           <time title="original date unknown">—</time>
         ))(dateOf(item))}

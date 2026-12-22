@@ -12,6 +12,8 @@ export type Group = {
   kind: "competition" | "platform" | "independent"
   start?: Date
   url?: string
+  team?: string
+  order?: string[]
 }
 
 export type Writeup = {
@@ -30,12 +32,18 @@ export type Writeup = {
 
 const slugOf = (id: string) => id.split("/")[0]
 
-/** Published write-ups only, newest first. Everything public goes through here. */
-export async function getWriteups(): Promise<Writeup[]> {
+/**
+ * Published write-ups only, newest first. Everything public goes through here.
+ * `drafts` adds drafts while running locally, for previewing their own pages.
+ */
+export async function getWriteups({ drafts = false } = {}): Promise<Writeup[]> {
   const events = new Map(
     (await getCollection("events")).map((e) => [slugOf(e.id), e.data]),
   )
-  const entries = await getCollection("writeups", ({ data }) => !data.draft)
+  const entries = await getCollection(
+    "writeups",
+    ({ data }) => !data.draft || (drafts && import.meta.env.DEV),
+  )
 
   return entries
     .map((entry): Writeup => {
@@ -79,6 +87,15 @@ export const yearOf = (date?: Date) =>
 
 export const byHappened = (a: Writeup, b: Writeup) =>
   (happened(b)?.getTime() ?? -Infinity) - (happened(a)?.getTime() ?? -Infinity)
+
+/** the order given in event.yaml; anything it does not name goes after, by date */
+export const inEventOrder = (a: Writeup, b: Writeup) => {
+  const at = (item: Writeup) => {
+    const i = item.group.order?.indexOf(item.id.split("/")[1]) ?? -1
+    return i < 0 ? Infinity : i
+  }
+  return at(a) === at(b) ? byHappened(a, b) : at(a) - at(b)
+}
 
 const groupTime = (list: Writeup[]) =>
   (list[0].group.kind === "competition" && list[0].group.start) ||

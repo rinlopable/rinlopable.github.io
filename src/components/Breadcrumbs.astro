@@ -54,4 +54,11 @@ const { trail, current = true, label = "Breadcrumb" } = Astro.props
       color: var(--rin-accent);
     }
   }
+
+  /* no room on a phone for the page's own title, and the heading below says it */
+  @media (max-width: 40rem) {
+    li:nth-child(3):last-child {
+      display: none;
+    }
+  }
 </style>

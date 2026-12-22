@@ -1,0 +1,104 @@
+/* article images open large; see src/components/ProseExtras.astro */
+.zoomable {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  cursor: zoom-in;
+
+  &:focus-visible {
+    outline: 2px solid var(--rin-accent);
+    outline-offset: 2px;
+  }
+
+  img {
+    display: block;
+  }
+}
+
+html:has(.lightbox[open]) {
+  overflow: hidden;
+}
+
+.lightbox {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: color-mix(in oklab, var(--background) 97%, transparent);
+  color: var(--foreground);
+  opacity: 0;
+  transition:
+    opacity 180ms ease-out,
+    display 180ms allow-discrete,
+    overlay 180ms allow-discrete;
+
+  &[open] {
+    opacity: 1;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+
+  .stage {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 3.5rem 1rem 1rem;
+  }
+
+  .picture {
+    margin: auto;
+    max-width: 100%;
+    max-height: 100%;
+    cursor: zoom-in;
+
+    img {
+      display: block;
+      max-width: 100%;
+      max-height: calc(100dvh - 4.5rem);
+      margin: auto;
+    }
+
+    &[aria-pressed="true"] {
+      max-width: none;
+      max-height: none;
+      cursor: zoom-out;
+
+      img {
+        max-width: none;
+        max-height: none;
+      }
+    }
+  }
+
+  .close {
+    position: absolute;
+    top: 0.75rem;
+    right: 1rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    padding-inline: 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--background);
+    color: var(--muted-foreground);
+    font-size: var(--step--1);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--rin-accent);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lightbox {
+    transition: none;
+  }
+}

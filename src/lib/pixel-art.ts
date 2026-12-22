@@ -446,3 +446,32 @@ ommmo......ommmo
 ................
 ................` },
 }
+
+/** one path per colour, one rectangle per horizontal run; also used by the OG images */
+export function iconShapes(name: IconName, size: 16 | 24) {
+  const art = size === 16 ? SET_A[name] : SET_B[name]
+  const rows = art.rows.trim().split("\n")
+  const colors: Record<string, string> = {
+    ...TONES[art.tone],
+    ...SHARED,
+    o: size === 16 ? OUTLINE_A : OUTLINE_B,
+    s: "#9d88c5",
+  }
+  const found = new Map<string, string>()
+  rows.forEach((row, y) => {
+    for (const run of row.matchAll(/([^.])\1*/g)) {
+      const [text, key] = run
+      found.set(key, `${found.get(key) ?? ""}M${run.index} ${y}h${text.length}v1h-${text.length}z`)
+    }
+  })
+  return {
+    width: rows[0].length,
+    height: rows.length,
+    paths: [...found].map(([key, d]) => ({
+      key,
+      d,
+      fill: colors[key],
+      opacity: key === "s" ? 0.28 : undefined,
+    })),
+  }
+}

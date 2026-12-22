@@ -1,40 +1,24 @@
 ---
 import type { Category } from "@/lib/categories"
-import { OUTLINE_A, OUTLINE_B, SET_A, SET_B, SHARED, TONES } from "@/lib/pixel-art"
+import { iconShapes } from "@/lib/pixel-art"
 
 /** 16 draws the small set, 24 the detailed one; each at exactly its grid size. */
 type Props = { name: Category | "trophy"; size?: 16 | 24 }
 
 const { name, size = 16 } = Astro.props
 
-const art = size === 16 ? SET_A[name] : SET_B[name]
-const rows = art.rows.trim().split("\n")
-const colors: Record<string, string> = {
-  ...TONES[art.tone],
-  ...SHARED,
-  o: size === 16 ? OUTLINE_A : OUTLINE_B,
-  s: "#9d88c5",
-}
-
-// one path per colour, one rectangle per horizontal run
-const paths = new Map<string, string>()
-rows.forEach((row, y) => {
-  for (const run of row.matchAll(/([^.])\1*/g)) {
-    const [text, key] = run
-    paths.set(key, `${paths.get(key) ?? ""}M${run.index} ${y}h${text.length}v1h-${text.length}z`)
-  }
-})
+const { width, height, paths } = iconShapes(name, size)
 ---
 
 <svg
   class={`pixel-icon pixel-${name}`}
-  viewBox={`0 0 ${rows[0].length} ${rows.length}`}
+  viewBox={`0 0 ${width} ${height}`}
   width={size}
   height={size}
   shape-rendering="crispEdges"
   aria-hidden="true"
 >
-  {[...paths].map(([key, d]) => (
-    <path data-c={key} d={d} fill={colors[key]} opacity={key === "s" ? 0.28 : undefined} />
+  {paths.map(({ key, d, fill, opacity }) => (
+    <path data-c={key} d={d} fill={fill} opacity={opacity} />
   ))}
 </svg>

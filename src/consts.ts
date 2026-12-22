@@ -18,7 +18,8 @@ export const NAVIGATION = [
   { href: "/tags", label: "tags" },
 ]
 
-export const SOCIALS: { href: string; label: string; icon: SvgComponent }[] = [
+export const SOCIALS: { href: string; label: string; icon?: SvgComponent }[] = [
   { href: "https://github.com/rinlopable", label: "GitHub", icon: GitHub },
+  { href: "https://www.linkedin.com/in/regina-putri-642665281/", label: "LinkedIn" },
   { href: "/rss.xml", label: "RSS", icon: RSS },
 ]

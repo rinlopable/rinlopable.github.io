@@ -4,3 +4,5 @@ name: Name of the competition or platform
 kind: competition # or: platform (picoCTF, CryptoHack, HTB, ...)
 start: 2026-01-31 # competitions only, optional
 url: https://ctftime.org/ # optional
+# order: [first-challenge, second-challenge] # optional, folder names
+# team: your team name # optional, kept for reference, not shown

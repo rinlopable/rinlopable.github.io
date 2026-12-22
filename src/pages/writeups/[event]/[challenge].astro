@@ -3,24 +3,24 @@ import Breadcrumbs from "@/components/Breadcrumbs.astro"
 import MetaPost from "@/components/MetaPost.astro"
 import PixelIcon from "@/components/PixelIcon.astro"
 import PostActions from "@/components/PostActions.astro"
+import ProseExtras from "@/components/ProseExtras.astro"
 import ScrollToTop from "@/components/ScrollToTop.astro"
 import TableOfContents from "@/components/TableOfContents.astro"
 import { NAVIGATION } from "@/consts"
 import Layout from "@/layouts/Layout.astro"
 import { CATEGORIES } from "@/lib/categories"
-import { byHappened, getWriteups, type Writeup } from "@/lib/content"
-import { formatDate } from "@/lib/utils"
+import { byHappened, getWriteups, inEventOrder, type Writeup } from "@/lib/content"
+import { formatDate, formatShortDate } from "@/lib/utils"
 import { Image } from "astro:assets"
 import { render } from "astro:content"
 
 export async function getStaticPaths() {
-  const items = await getWriteups()
+  const items = await getWriteups({ drafts: true })
   return items.map((item) => {
-    // previous and next stay inside the same group, in the order solved
-    const siblings = items
-      .filter((other) => other.group.slug === item.group.slug)
-      .sort(byHappened)
-      .reverse()
+    // previous and next stay inside the same group: event.yaml order, else as solved
+    const siblings = items.filter((other) => other.group.slug === item.group.slug)
+    if (item.group.order) siblings.sort(inEventOrder)
+    else siblings.sort(byHappened).reverse()
     const at = siblings.indexOf(item)
     const [event, challenge] = item.id.split("/")
     return {
@@ -45,11 +45,18 @@ const link = (other?: Writeup) =>
 const dates = (
   [
     ["solved", data.solved],
+    ["written", data.written],
     ["published", data.date],
     ["imported", data.imported],
     ["updated", data.updated],
   ] as const
 ).flatMap(([label, date]) => (date ? [{ label, date }] : []))
+// the year is said once when the next date shares it
+const shown = dates.map(({ label, date }, i) => {
+  const year = date.getFullYear()
+  const repeated = i > 0 && dates[i - 1].date.getFullYear() === year
+  return { label, date, text: repeated ? formatShortDate(date) : formatDate(date) }
+})
 
 const extra = [
   data.difficulty,
@@ -85,11 +92,16 @@ const extra = [
           ))}
         </span>
         <span><a href={`/writeups/${group.slug}`}>{group.name}</a></span>
-        {dates.map(({ label, date }) => (
-          <span>{label} <time datetime={date.toISOString()}>{formatDate(date)}</time></span>
-        ))}
         <span>{item.minutes} min read</span>
       </post-meta>
+      {(shown.length > 0 || data.draft) && (
+          <post-meta class="dates">
+            {data.draft && <span>draft</span>}
+            {shown.map(({ label, date, text }) => (
+              <span>{label} <time datetime={date.toISOString()}>{text}</time></span>
+            ))}
+          </post-meta>
+        )}
       {(extra.length > 0 || item.tags.length > 0) && (
           <post-meta class="extra">
             {extra.map((text) => <span>{text}</span>)}
@@ -112,6 +124,7 @@ const extra = [
     </prose-content>
   </article>
   <PostActions prev={link(prev)} next={link(next)} />
+  <ProseExtras />
 </Layout>
 
 <style>
