@@ -18,3 +18,7 @@ docs/roadmap.md
 data/activity/private/
 # unfinished write-ups and their assets, never committed
 /drafts/
+# studio's local state, history and trash
+/.studio/
+# half-written files, should studio ever be killed mid-save
+*.studio-tmp

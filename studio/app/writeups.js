@@ -1,0 +1,165 @@
+// The write-up list and the "new write-up" form.
+import { act, ago, api, art, confirmation, count, drawing, el, $, go, notice, rows, section, send, when } from "./ui.js"
+
+export const CATEGORIES = { crypto: "crypto", rev: "reverse", web: "web", forensics: "forensics", pwn: "pwn", misc: "misc", notes: "notes" }
+
+export const categoryPicker = (selected, onchange) =>
+  el(
+    "div",
+    { class: "cats", role: "radiogroup", "aria-label": "category" },
+    Object.entries(CATEGORIES).map(([key, label]) =>
+      el(
+        "label",
+        { class: "cat-pick" },
+        el("input", { type: "radio", name: "category", value: key, checked: key === selected, onchange: () => onchange(key) }),
+        drawing("icon", art.icons[key]),
+        label,
+      ),
+    ),
+  )
+
+// kept while you move around, gone when the tab closes
+const filter = { query: "", status: "all", category: "all", sort: "edited" }
+
+const select = (label, value, options, onchange) =>
+  el(
+    "select",
+    { "aria-label": label, onchange: (e) => onchange(e.target.value) },
+    options.map(([key, text]) => el("option", { value: key, selected: key === value }, text)),
+  )
+
+/** the day something happened, for sorting by date; unknown goes last */
+const dated = (w) => w.solved ?? w.published ?? w.written ?? ""
+
+export async function writeupsPage() {
+  const data = await api("/api/writeups")
+  const list = el("div")
+
+  function draw() {
+    const q = filter.query.trim().toLowerCase()
+    const shown = data.writeups
+      .filter((w) => (filter.status === "all" || w.status === filter.status) && (filter.category === "all" || w.category === filter.category))
+      .filter((w) => !q || `${w.title} ${w.group.name}`.toLowerCase().includes(q))
+      .sort((a, b) => (filter.sort === "date" ? dated(b).localeCompare(dated(a)) : b.edited.localeCompare(a.edited)) || a.title.localeCompare(b.title))
+    list.replaceChildren(section("write-ups", shown.length, rows(shown.map(row), data.writeups.length ? "nothing matches that." : "nothing written yet. let's start ^^")))
+  }
+
+  const row = (w) =>
+    el(
+      "li",
+      {},
+      drawing("icon", art.icons[w.category]),
+      el("a", { class: "grow title", href: `#/edit/${w.id}` }, w.title, " ", el("span", { class: "faint" }, `· ${w.group.name}`)),
+      w.working && el("span", { class: "pill", title: "unpublished changes, kept apart from the published file" }, "working copy"),
+      el("span", { class: w.draft ? "pill draft" : "pill" }, w.status),
+      el("span", { class: "meta", title: when(w.edited) }, filter.sort === "date" ? dated(w) || "no date" : `edited ${ago(w.edited)}`),
+      el("button", { class: "back", type: "button", onclick: (e) => act(e.target, "copying…", async () => go(`#/edit/${(await send("/api/writeups/duplicate", { id: w.id })).id}`)) }, "duplicate"),
+      (w.draft && w.path.startsWith("drafts/")) || w.working
+        ? el("button", { class: "back", type: "button", onclick: (e) => act(e.target, "", () => remove(w)) }, w.draft ? "delete" : "discard changes")
+        : el("span", { class: "back spacer" }),
+    )
+
+  async function remove(w) {
+    const sure = await confirmation(
+      w.working ? "discard the working copy?" : `delete “${w.title}”?`,
+      w.working ? "the published article stays as it is. your changes go to the trash, and a backup is made first." : "it goes to the trash, where you can bring it back. a backup is made first.",
+      w.working ? "discard" : "delete",
+    )
+    if (!sure) return
+    await send("/api/writeups/delete", { id: w.id, confirm: true })
+    await writeupsPage()
+    notice("moved to the trash.")
+  }
+
+  const trash = data.trash.length > 0 &&
+    el("details", {}, el("summary", {}, `trash · ${count(data.trash.length, "item")}`),
+      el("ul", {}, data.trash.map((t) =>
+        el("li", {},
+          el("span", { class: "grow" }, t.title, " ", el("span", { class: "faint" }, `· deleted ${ago(t.at)}`)),
+          el("button", { class: "btn", type: "button", onclick: (e) => act(e.target, "restoring…", async () => {
+            await send("/api/writeups/trash/restore", { trash: t.id })
+            await writeupsPage()
+            notice("back where it was.")
+          }) }, "restore"),
+        ))))
+
+  draw()
+  if (location.hash !== "#/writeups") return
+  $("#main").replaceChildren(
+    el(
+      "div",
+      { class: "page" },
+      el("header", { class: "bar" }, el("h1", {}, "writeups"), el("button", { class: "btn solid", type: "button", onclick: () => go("#/new") }, "new writeup")),
+      el(
+        "div",
+        { class: "filters" },
+        el("input", { type: "search", placeholder: "search title or event", "aria-label": "search title or event", value: filter.query, oninput: (e) => { filter.query = e.target.value; draw() } }),
+        select("status", filter.status, [["all", "drafts and published"], ["draft", "drafts"], ["published", "published"]], (v) => { filter.status = v; draw() }),
+        select("category", filter.category, [["all", "every category"], ...Object.entries(CATEGORIES)], (v) => { filter.category = v; draw() }),
+        select("sort by", filter.sort, [["edited", "last edited"], ["date", "date"]], (v) => { filter.sort = v; draw() }),
+      ),
+      list,
+      trash,
+    ),
+  )
+}
+
+export const slugOf = (title) =>
+  title.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+
+export async function newWriteup() {
+  const { events, solves } = await api("/api/writeups")
+  const form = { title: "", slug: "", event: events[0]?.slug ?? "", eventName: "", category: "web", solve: "" }
+  let typedSlug = false
+
+  const slug = el("input", { id: "f-slug", placeholder: "from the title", oninput: (e) => { typedSlug = e.target.value !== ""; form.slug = e.target.value } })
+  const newEvent = el("input", { id: "f-event-name", placeholder: "Schematics CTF 2026, picoCTF, my notes…", oninput: (e) => { form.eventName = e.target.value } })
+  const newEventRow = el("div", { class: "field", hidden: form.event !== "" }, el("label", { for: "f-event-name" }, "new event name"), newEvent)
+  const solveSelect = el("select", { id: "f-solve", onchange: (e) => (form.solve = e.target.value) })
+  const solveRow = el("div", { class: "field" }, el("label", { for: "f-solve" }, "competition solve (optional)"), solveSelect)
+
+  function drawSolves() {
+    const here = solves.filter((s) => s.eventSlug === form.event && !s.writeup)
+    form.solve = ""
+    solveRow.hidden = here.length === 0
+    solveSelect.replaceChildren(el("option", { value: "" }, "not linked"), ...here.map((s) => el("option", { value: s.uid }, `${s.name} · ${s.category}`)))
+  }
+  drawSolves()
+
+  const submit = el("button", { class: "btn solid", type: "submit" }, "create draft")
+  $("#main").replaceChildren(
+    el(
+      "div",
+      { class: "page narrow" },
+      el("header", {}, el("button", { class: "back", type: "button", onclick: () => go("#/writeups") }, "← writeups"), el("h1", {}, "new writeup"),
+        el("p", { class: "soft" }, "only a title, event and category. dates stay empty until you know them.")),
+      el(
+        "form",
+        {
+          class: "form",
+          onsubmit: (e) => {
+            e.preventDefault()
+            act(submit, "creating…", async () => {
+              const { id } = await send("/api/writeups", { title: form.title, slug: form.slug, category: form.category, ...(form.event ? { event: form.event } : { eventName: form.eventName }) })
+              if (form.solve) {
+                const doc = await api(`/api/writeups/doc?id=${encodeURIComponent(id)}`)
+                await send("/api/writeups/save", { id, hash: doc.hash, solve: form.solve })
+              }
+              go(`#/edit/${id}`)
+            })
+          },
+        },
+        el("div", { class: "field" }, el("label", { for: "f-title" }, "title"),
+          el("input", { id: "f-title", required: true, autofocus: true, oninput: (e) => { form.title = e.target.value; if (!typedSlug) { slug.value = slugOf(form.title); form.slug = slug.value } } })),
+        el("div", { class: "field" }, el("label", { for: "f-event" }, "event"),
+          select("event", form.event, [...events.map((ev) => [ev.slug, ev.name]), ["", "new event…"]], (v) => { form.event = v; newEventRow.hidden = v !== ""; drawSolves() })),
+        newEventRow,
+        el("div", { class: "field" }, el("span", { class: "label-text" }, "category"), categoryPicker(form.category, (v) => (form.category = v))),
+        el("div", { class: "field" }, el("label", { for: "f-slug" }, "slug"), slug),
+        solveRow,
+        el("div", {}, submit),
+      ),
+    ),
+  )
+  $("#f-title").focus()
+}

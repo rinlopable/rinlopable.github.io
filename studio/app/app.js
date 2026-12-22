@@ -1,0 +1,381 @@
+// The shell: sidebar, routes, the dashboard and the backup screens.
+import {
+  act, ago, api, art, count, drawing, el, $, go, notice, onLocked, remember, rows, section, send, signedIn, signIn, signOut, size, when,
+} from "./ui.js"
+import { openEditor } from "./editor.js"
+import { newWriteup, writeupsPage } from "./writeups.js"
+
+const root = document.documentElement
+/** the open editor: it survives a lock, and is asked before you leave it */
+let editor = null
+let route = location.hash.startsWith("#/") ? location.hash : "#/"
+
+const SECTIONS = [
+  ["dashboard", "trophy", "#/"],
+  ["writeups", "notes", "#/writeups"],
+  ["import center", "misc"],
+  ["competitions", "pwn"],
+  ["practice", "crypto"],
+  ["calendar", "rev"],
+  ["media", "forensics"],
+  ["settings", "web"],
+]
+
+function sidebar() {
+  const here = /^#\/(writeups|new|edit)/.test(route) ? "writeups" : "dashboard"
+  $("#nav").replaceChildren(
+    ...SECTIONS.map(([name, icon, to]) =>
+      el(
+        "button",
+        { class: "nav", type: "button", title: to ? name : `${name} — coming soon`, "aria-current": name === here ? "page" : undefined, disabled: !to, onclick: to && (() => go(to)) },
+        drawing("icon", art.icons[icon]),
+        el("span", { class: "label" }, name),
+        !to && el("span", { class: "tag" }, "soon"),
+      ),
+    ),
+  )
+}
+
+const writeupRow = (w) =>
+  el(
+    "li",
+    {},
+    el("a", { class: "grow title", href: `#/edit/${w.id}` }, w.title, " ", el("span", { class: "faint" }, `· ${w.group}`)),
+    el("span", { class: "pill" }, w.category),
+    w.draft && el("span", { class: "pill draft" }, "draft"),
+    el("span", { class: "meta", title: new Date(w.edited).toLocaleString() }, `edited ${ago(w.edited)}`),
+  )
+
+const statRow = (label, total, icon) =>
+  el("li", {}, icon && drawing("icon", art.icons[icon]), el("span", { class: "grow" }, label), el("b", {}, String(total)))
+
+const LEVELS = [1, 2, 3, 5]
+
+function heatmap(data) {
+  const years = [...new Set([...Object.keys(data.activity).map((d) => d.slice(0, 4)), data.today.slice(0, 4)])].sort().reverse()
+  const grid = el("div", { class: "heat", role: "img" })
+  const caption = el("p", { class: "faint" })
+  const buttons = years.map((year) => el("button", { type: "button", onclick: () => draw(year) }, year))
+
+  function draw(year) {
+    const first = new Date(`${year}-01-01T00:00:00Z`)
+    const cells = Array.from({ length: first.getUTCDay() }, () => el("i", { class: "blank" }))
+    let active = 0
+    for (let t = first.getTime(); new Date(t).getUTCFullYear() === Number(year); t += 86400000) {
+      const day = new Date(t).toISOString().slice(0, 10)
+      const n = data.activity[day] ?? 0
+      if (n) active++
+      const level = LEVELS.filter((min) => n >= min).length
+      cells.push(el("i", { class: level ? `l${level}` : undefined, title: n ? `${day}: ${n} ${n === 1 ? "activity" : "activities"}` : day }))
+    }
+    grid.replaceChildren(...cells)
+    const text = `${count(active, "active day")} in ${year}`
+    grid.setAttribute("aria-label", text)
+    caption.textContent = text
+    buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === year)))
+  }
+
+  const box = el("div", { class: "heat-box" }, grid)
+  draw(data.today.slice(0, 4))
+  const node = el("section", {}, el("h2", {}, "activity", el("span", { class: "years" }, buttons)), box, caption)
+  // on a narrow window, start where the latest activity is
+  requestAnimationFrame(() => {
+    const active = [...grid.children].findLastIndex((c) => c.className.startsWith("l"))
+    box.scrollLeft = Math.max(0, (Math.floor(active / 7) + 4) * 11 - box.clientWidth)
+  })
+  return node
+}
+
+const soon = (label) => el("button", { class: "btn", type: "button", disabled: true, title: "coming soon" }, label)
+
+/* the homepage cat, with its own styles and script. one node, kept across redraws */
+let cat
+function pixelCat() {
+  if (cat) return cat
+  cat = el("button", { class: "cat", id: "rin-cat", type: "button", "aria-label": "pet the cat", title: "pspsps..." })
+  cat.innerHTML = art.cat
+  return cat
+}
+const wakeCat = () => {
+  if (!$("#cat-script") && $("#rin-cat")) document.body.append(el("script", { id: "cat-script", type: "module", src: "/cat.js" }))
+}
+
+const interrupted = () =>
+  el(
+    "div",
+    { class: "banner", role: "alert" },
+    el("span", { class: "grow" }, "a restore was interrupted before it finished."),
+    el("button", { class: "btn", type: "button", onclick: (e) => fix(e.target, "finish") }, "finish it"),
+    el("button", { class: "btn", type: "button", onclick: (e) => fix(e.target, "undo") }, "undo it"),
+  )
+
+const backupButton = (label, after) =>
+  el("button", { class: "btn lav", type: "button", onclick: (e) => act(e.target, "backing up…", async () => {
+    const { count: n } = await send("/api/backups", {})
+    await after()
+    notice(`backed up ${count(n, "file")}.`)
+  }) }, label)
+
+const fix = (button, action) =>
+  act(button, "working…", async () => {
+    const { skipped } = await send("/api/recovery", { action })
+    await showBackups()
+    notice(skipped.length ? `done, but left alone because they were edited since: ${skipped.join(", ")}` : "done. everything is consistent again.")
+  })
+
+const fileList = (title, files, open) =>
+  files.length > 0 && el("details", { open }, el("summary", {}, `${title} · ${files.length}`), el("ul", { class: "files" }, files.map((f) => el("li", {}, f))))
+
+const BACKUP_KINDS = { auto: "automatic", "before-restore": "safety copy", "before-delete": "safety copy" }
+
+async function showBackups() {
+  const { dir, backups, interrupted: broken } = await api("/api/backups")
+  $("#main").replaceChildren(
+    el(
+      "div",
+      { class: "page" },
+      el("header", {}, el("button", { class: "back", type: "button", onclick: () => go("#/") }, "← dashboard"), el("h1", {}, "backups"),
+        el("p", { class: "soft" }, "copies of your drafts, writeups and solve data, kept outside the project.")),
+      broken && interrupted(),
+      el("div", { class: "actions" }, backupButton("back up now", showBackups)),
+      el("div", { class: "columns" },
+        el("div", { class: "stack" },
+          section("saved backups", backups.length, rows(backups.map((b) =>
+            el("li", {},
+              el("span", { class: "grow" }, when(b.created), " ", el("span", { class: "faint" }, `· ${count(b.count, "file")}, ${size(b.bytes)}`)),
+              BACKUP_KINDS[b.kind] && el("span", { class: "pill" }, BACKUP_KINDS[b.kind]),
+              el("button", { class: "btn", type: "button", onclick: (e) => act(e.target, "checking…", () => showRestore(b)) }, "preview restore"),
+            )), "none yet. make your first one ^^"))),
+        el("div", { class: "stack" },
+          section("where they are", undefined,
+            el("p", { class: "path" }, dir),
+            el("p", { class: "sub" }, "one is made automatically the first time you open studio each day, if something changed. to move the folder, set STUDIO_BACKUP_DIR or \"backupDir\" in .studio/settings.json, then restart studio. nothing here is ever deleted automatically."))),
+      ),
+    ),
+  )
+}
+
+async function showRestore(backup) {
+  const plan = await api(`/api/backups/${backup.id}`)
+  const total = plan.add.length + plan.replace.length
+  const button = el("button", { class: "btn lav", type: "button", disabled: true, onclick: (e) => act(e.target, "restoring…", async () => {
+    const result = await send(`/api/backups/${backup.id}/restore`, { token: plan.token, confirm: true })
+    await showBackups()
+    notice(`restored ${count(result.restored, "file")}. what was there before is saved as a safety copy.`)
+  }) }, "restore")
+
+  $("#main").replaceChildren(
+    el(
+      "div",
+      { class: "page narrow" },
+      el("header", {}, el("button", { class: "back", type: "button", onclick: showBackups }, "← backups"), el("h1", {}, "restore preview"),
+        el("p", { class: "soft" }, `backup from ${when(plan.created)}. checksums are fine. nothing has changed yet.`)),
+      total === 0
+        ? el("p", { class: "empty" }, "every file in this backup already matches. nothing to restore.")
+        : el("div", { class: "stack" },
+            el("div", {},
+              fileList("will be replaced", plan.replace, true),
+              fileList("will be added back", plan.add, true),
+              fileList("newer files, left as they are", plan.untouched, false),
+              el("p", { class: "sub" }, `${count(plan.same, "file")} already match. a restore never deletes anything, and makes a safety copy first.`)),
+            el("label", { class: "confirm" },
+              el("input", { type: "checkbox", onchange: (e) => (button.disabled = !e.target.checked) }),
+              plan.replace.length ? `yes, overwrite ${count(plan.replace.length, "file")} with the older copy` : `yes, add ${count(plan.add.length, "file")} back`),
+            el("div", {}, button)),
+    ),
+  )
+}
+
+function dashboard(data) {
+  const all = [...data.drafts, ...data.published]
+  // what you had open last, or else the draft saved most recently
+  const latest = all.find((w) => w.id === remember.get("studio-last", null)) ?? data.drafts[0]
+  const { backup } = data
+
+  const reminders = [
+    el(
+      "li",
+      {},
+      el(
+        "span",
+        { class: "grow" },
+        backup.last ? `last backup ${ago(backup.last)}` : "no studio backup yet",
+        el("br"),
+        el("span", { class: "faint" }, backup.changed ? `${count(backup.changed, "file")} not backed up yet` : "everything is backed up ^^"),
+      ),
+      el("button", { class: "back", type: "button", onclick: () => go("#/backups") }, "details"),
+      backupButton("back up", showDashboard),
+    ),
+    ...data.notes.map((note) => el("li", {}, el("span", { class: "grow soft" }, note))),
+    ...data.warnings.map((warning) => el("li", {}, el("span", { class: "grow problem" }, warning))),
+  ]
+
+  return el(
+    "div",
+    { class: "page" },
+    el(
+      "header",
+      { class: "hero home" },
+      el(
+        "div",
+        {},
+        el("h1", {}, "where were we?"),
+        latest
+          ? el("p", { class: "soft" }, "last time, you were working on ", el("em", {}, latest.title))
+          : el("p", { class: "soft" }, "let's write something today! ^^"),
+        el(
+          "div",
+          { class: "actions" },
+          el("button", { class: "btn solid", type: "button", disabled: !latest, onclick: () => go(`#/edit/${latest.id}`) }, "keep writing"),
+          el("button", { class: "btn lav", type: "button", onclick: () => go("#/new") }, "new writeup"),
+          soon("import a file"),
+          soon("add ctf solves"),
+          soon("sync practice"),
+          el("a", { class: "btn", href: "https://rinlopable.github.io/", target: "_blank", rel: "noreferrer" }, "live site ↗"),
+        ),
+        el("p", { class: "sub" }, "importing and syncing come in later checkpoints."),
+      ),
+      pixelCat(),
+    ),
+    data.interrupted && interrupted(),
+    el(
+      "div",
+      { class: "columns" },
+      el(
+        "div",
+        { class: "stack" },
+        section("recent drafts", data.drafts.length, rows(data.drafts.slice(0, 6).map(writeupRow), "no drafts. a clean desk ^^")),
+        section("published", data.published.length, rows(data.published.slice(0, 6).map(writeupRow), "nothing published yet")),
+        heatmap(data),
+      ),
+      el(
+        "div",
+        { class: "stack" },
+        section(
+          "solved",
+          undefined,
+          el("p", { class: "total" }, el("strong", {}, String(data.totals.all)), el("span", { class: "soft" }, "challenges and labs")),
+          el("p", { class: "sub" }, `practice · ${data.totals.practice}`),
+          rows(data.practice.map((p) => statRow(p.label, p.total, p.icon)), "no practice solves yet"),
+          el("p", { class: "sub" }, `competitions · ${data.totals.competitions}`),
+          rows(data.competitions.map((c) => statRow(c.name, c.total, "trophy")), "no competitions yet"),
+        ),
+        section("little things", undefined, el("ul", {}, reminders)),
+      ),
+    ),
+  )
+}
+
+async function showDashboard() {
+  const data = await api("/api/dashboard")
+  if (route !== "#/") return
+  $("#main").replaceChildren(dashboard(data))
+  wakeCat()
+}
+
+const message = (text) => $("#main").replaceChildren(el("p", { class: "soft state" }, text))
+const LOCKED = "studio is locked. press enter in the terminal for a new link."
+
+function closeEditor() {
+  editor?.destroy()
+  editor = null
+  document.body.classList.remove("editing")
+  root.classList.remove("focus")
+}
+
+onLocked(() => {
+  // with a write-up open, the text stays on screen
+  if (editor) return editor.locked()
+  $("#nav").replaceChildren()
+  message(LOCKED)
+})
+
+async function show() {
+  closeEditor()
+  sidebar()
+  try {
+    if (route.startsWith("#/edit/")) editor = await openEditor(decodeURIComponent(route.slice(7)))
+    else if (route === "#/writeups") await writeupsPage()
+    else if (route === "#/new") await newWriteup()
+    else if (route === "#/backups") await showBackups()
+    else await showDashboard()
+  } catch (error) {
+    if (error.status !== 401) message(`something went wrong: ${error.message}`)
+  }
+}
+
+async function navigate() {
+  if (location.hash.includes("code=")) return open()
+  const next = location.hash || "#/"
+  if (next === route || !signedIn()) return
+  // unsaved words are saved first, or you are asked
+  if (editor && !(await editor.leave())) return history.replaceState(null, "", route)
+  route = next
+  await show()
+}
+
+async function open() {
+  // the code leaves the address bar before anything else happens
+  const code = location.hash.match(/code=([\w-]+)/)?.[1]
+  history.replaceState(null, "", `/${route}`)
+  try {
+    if (code) {
+      try {
+        const fresh = await api("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) })
+        signIn({ token: fresh.token, csrf: fresh.csrf })
+        if (fresh.backupError) alert(`the automatic backup did not work: ${fresh.backupError}`)
+      } catch (error) {
+        // an old link in a tab that is still signed in is fine
+        if (error.status !== 401 || !signedIn()) throw error
+      }
+    }
+    if (!signedIn()) return message(LOCKED)
+    await api("/api/session")
+    Object.assign(art, await api("/api/art"))
+    // signing in again with a write-up open: carry on where you were
+    if (editor) {
+      sidebar()
+      return editor.resume()
+    }
+    await show()
+  } catch (error) {
+    if (error.status === 401) message(LOCKED)
+    else message(`something went wrong: ${error.message}`)
+  }
+}
+
+function collapse(on) {
+  root.classList.toggle("collapsed", on)
+  $("#collapse").textContent = on ? "»" : "«"
+  $("#collapse").setAttribute("aria-label", on ? "expand sidebar" : "collapse sidebar")
+}
+
+$("#collapse").addEventListener("click", () => {
+  const on = !root.classList.contains("collapsed")
+  collapse(on)
+  localStorage.setItem("studio-sidebar", on ? "collapsed" : "expanded")
+})
+$("#theme").addEventListener("click", () => {
+  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches
+  root.dataset.theme = dark ? "light" : "dark"
+  localStorage.setItem("studio-theme", root.dataset.theme)
+  editor?.theme()
+})
+$("#lock").addEventListener("click", async () => {
+  if (editor && !(await editor.leave())) return
+  await send("/api/session/end", {}).catch(() => {})
+  signOut()
+  closeEditor()
+  $("#nav").replaceChildren()
+  message(LOCKED)
+})
+// pick up changes made in your editor or the commands
+addEventListener("focus", () => {
+  if (!signedIn()) return
+  if (editor) editor.check()
+  else if (route === "#/") showDashboard().catch(() => {})
+})
+addEventListener("hashchange", navigate)
+
+collapse(root.classList.contains("collapsed"))
+open()

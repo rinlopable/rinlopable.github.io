@@ -108,6 +108,8 @@ async function check(published: Name[]) {
   }
   // the listing is only worth indexing once it lists something; projects has nothing
   expect(out.has(LOCAL)).toBe(false)
+  // studio and its local state are never part of the site
+  for (const mark of ["studio-state-mark", "rinverse studio", "studio_session"]) expect(out.text).not.toContain(mark)
   expect(LOCAL_MARKS.filter((mark) => out.text.toLowerCase().includes(mark))).toEqual([])
   const sitemap = readFileSync(join(site, "dist/sitemap-0.xml"), "utf8")
   expect(sitemap.includes("/writeups/</loc>")).toBe(published.length > 0)
@@ -119,7 +121,7 @@ async function check(published: Name[]) {
 
 beforeAll(async () => {
   site = mkdtempSync(join(tmpdir(), "rinverse-drafts-"))
-  for (const path of ["src", "public", "data", "astro.config.ts", "tsconfig.json", "package.json"]) {
+  for (const path of ["src", "public", "data", "studio", "astro.config.ts", "tsconfig.json", "package.json"]) {
     cpSync(join(ROOT, path), join(site, path), {
       recursive: true,
       // the real write-ups and private exports stay out of the copy
@@ -143,6 +145,7 @@ export default { ...base, cacheDir: "./.cache", vite: { ...base.vite, cacheDir: 
     }
     put(`${dir}/${marks(name)[6]}.py`, `# ${marks(name)[6]}\n`)
   }
+  put(".studio/history/notes.md", "studio-state-mark\n")
   put("drafts/local-event/event.yaml", "name: local-event-mark\n")
   put(
     "drafts/local-event/secret/index.md",

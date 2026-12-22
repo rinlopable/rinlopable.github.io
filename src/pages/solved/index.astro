@@ -8,7 +8,7 @@ import type { PublicEvent } from "@/lib/ctfd"
 import type { Stats } from "@/lib/solved"
 import { competitions } from "@/lib/competitions"
 import { dayOf } from "@/lib/utils"
-import { countedGroups, cryptohackGroups, eventRow, pwncollegeGroups, sumOf } from "@/lib/solved-page"
+import { eventRow, practicePlatforms } from "@/lib/solved-page"
 
 // globs, so the site still builds when a platform has no data
 const records = import.meta.glob("../../../data/activity/{cryptohack,pwncollege}.json", { eager: true, import: "default" })
@@ -21,30 +21,7 @@ const writeups = new Map(
   (await getWriteups()).flatMap((w) => (w.entry.data.uid ? [[w.entry.data.uid, w.href] as const] : [])),
 )
 
-const named = (groups: Platform["groups"]) => ({ groups, total: sumOf(groups) })
-const aggregate = (name: string) => {
-  const s = stats(name)
-  return {
-    groups: countedGroups(s),
-    total: s.total,
-    note: s.difficulty.map(([level, count]) => `${count} ${level.toLowerCase()}`).join(" · "),
-    more: `/solved/${name}/`,
-  }
-}
-
-const hack = named(cryptohackGroups(entries("cryptohack"), writeups))
-const college = named(pwncollegeGroups(entries("pwncollege")))
-const modules = college.groups.length
-
-// a new platform is one more line here
-const platforms: Platform[] = [
-  { label: "cryptohack", icon: "crypto" as const, note: "crypto puzzles ^^", ...hack },
-  { label: "pwn.college", icon: "pwn" as const, note: `from ${modules} module${modules === 1 ? "" : "s"} so far`, ...college },
-  { label: "picoctf", icon: "trophy" as const, ...aggregate("picoctf") },
-  { label: "portswigger", icon: "web" as const, ...aggregate("portswigger") },
-  { label: "tryhackme", icon: "misc" as const, ...aggregate("tryhackme") },
-  { label: "hack the box", icon: "rev" as const, ...aggregate("htb"), more: "/solved/htb/" },
-].filter((p) => p.total > 0)
+const platforms: Platform[] = practicePlatforms((name) => entries(name), stats, writeups)
 
 const imported = import.meta.glob<PublicEvent[]>("../../../data/competitions.json", { eager: true, import: "default" })
 const events = Object.values(imported)[0] ?? []

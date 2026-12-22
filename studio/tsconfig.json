@@ -1,0 +1,15 @@
+{
+  // studio's own type check: `bun run typecheck:studio`. the site's is `astro check`
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "target": "esnext",
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "types": ["bun"],
+    "skipLibCheck": true,
+    "paths": { "@/*": ["../src/*"] }
+  },
+  "include": ["**/*.ts", "../tests/studio*.test.ts"]
+}

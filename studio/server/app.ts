@@ -1,0 +1,294 @@
+/*
+  Studio's local server.
+
+  - listens on 127.0.0.1 only, and answers only to that exact Host
+  - a login link carries a one-time code that lives two minutes
+  - the session is a token the page keeps in its own tab storage and sends by
+    hand. no cookie: the browser would send one to every server on 127.0.0.1
+  - sessions end after 4 idle hours, 12 hours at most, on lock, or with this process
+  - every change needs the same Origin and a CSRF token
+  - serves a fixed list of its own files: no path from a request touches disk
+*/
+import { randomBytes, timingSafeEqual } from "node:crypto"
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { catScript, catStyles, loadArt } from "../services/art"
+import { createBackup, dailyBackup, Invalid, listBackups, pendingRecovery, planRestore, recover, resolveBackupDir, restore } from "../services/backup"
+import { loadDashboard } from "../services/dashboard"
+import { previewExtras, previewStyles, renderArticle } from "../services/render"
+import {
+  addImage, createWriteup, currentHash, duplicateWriteup, eventList, listTrash, listWriteups, MAX_IMAGE, moveWriteup,
+  openWriteup, readAsset, removeImage, removeWriteup, restoreTrash, saveWriteup, solveList,
+} from "../services/writeups"
+import { NotAllowed } from "./paths"
+import { createSafeFs } from "./safe-fs"
+import { Conflict } from "./store"
+
+const HERE = join(import.meta.dirname, "..")
+const FONT = join(HERE, "..", "node_modules", "@fontsource")
+
+const FILES: Record<string, [path: string, type: string]> = {
+  "/": [join(HERE, "app/index.html"), "text/html; charset=utf-8"],
+  "/favicon.svg": [join(HERE, "..", "public/favicon.svg"), "image/svg+xml"],
+  "/preview.js": [join(HERE, "app/preview.js"), "text/javascript; charset=utf-8"],
+  "/theme.js": [join(HERE, "app/theme.js"), "text/javascript; charset=utf-8"],
+  "/app.css": [join(HERE, "app/app.css"), "text/css; charset=utf-8"],
+  ...Object.fromEntries(
+    [["sans", 400], ["sans", 500], ["sans", 600], ["mono", 400], ["mono", 500]].map(([family, weight]) => [
+      `/fonts/${family}-${weight}.woff2`,
+      [join(FONT, `ibm-plex-${family}/files/ibm-plex-${family}-latin-${weight}-normal.woff2`), "font/woff2"],
+    ]),
+  ),
+}
+
+const SECURITY = {
+  "content-security-policy":
+    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; frame-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "cross-origin-resource-policy": "same-origin",
+  "cross-origin-opener-policy": "same-origin",
+  "cache-control": "no-store",
+}
+
+const FONT_DIR = join(HERE, "..", "src/assets/fonts")
+for (const name of readdirSync(FONT_DIR)) {
+  if (name.endsWith(".woff2")) FILES[`/preview/fonts/${name}`] = [join(FONT_DIR, name), "font/woff2"]
+}
+
+let bundle: Promise<string> | undefined
+/** the studio interface and codemirror in one file, built in memory */
+const appScript = () =>
+  (bundle ??= Bun.build({ entrypoints: [join(HERE, "app/app.js")], target: "browser", minify: true }).then(async (result) => {
+    if (!result.success) throw new Error(result.logs.join("\n"))
+    return result.outputs[0].text()
+  }))
+
+/* the preview frame: sandboxed by header too, no network, nothing but its own files */
+const PREVIEW_CSP =
+  "sandbox allow-scripts; default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+  "img-src data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+
+const CODE_MS = 2 * 60_000
+const IDLE_MS = 4 * 3_600_000
+const MAX_MS = 12 * 3_600_000
+const token = () => randomBytes(32).toString("base64url")
+const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
+
+export type Options = { root: string; backupDir: string; port: number; now?: () => Date }
+
+export function createApp({ root, backupDir, port, now = () => new Date() }: Options) {
+  const codes = new Map<string, number>()
+  const sessions = new Map<string, { csrf: string; created: number; seen: number }>()
+
+  const reply = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...SECURITY, "content-type": "application/json; charset=utf-8" },
+    })
+
+  const nonce = token()
+  const serve = (content: string | Uint8Array<ArrayBuffer>, type: string, extra: Record<string, string> = {}) =>
+    new Response(content, { headers: { ...SECURITY, "content-type": type, "x-dns-prefetch-control": "off", ...extra } })
+
+  /** the preview frame has an opaque origin, so its own files must be loadable from there */
+  const FRAME = { "cross-origin-resource-policy": "cross-origin", "access-control-allow-origin": "*" }
+
+  async function asset(pathname: string) {
+    const js = "text/javascript; charset=utf-8"
+    const css = "text/css; charset=utf-8"
+    if (pathname === "/") {
+      const page = readFileSync(join(HERE, "app/index.html"), "utf8").replaceAll("__NONCE__", nonce)
+      return serve(page, "text/html; charset=utf-8", {
+        "content-security-policy": SECURITY["content-security-policy"].replace("style-src 'self'", `style-src 'self' 'nonce-${nonce}'`),
+      })
+    }
+    if (pathname === "/preview.html") {
+      return serve(readFileSync(join(HERE, "app/preview.html")), "text/html; charset=utf-8", { "content-security-policy": PREVIEW_CSP, ...FRAME })
+    }
+    if (pathname === "/app.js") return serve(await appScript(), js)
+    if (pathname === "/cat.css") return serve(catStyles(createSafeFs(root)), css)
+    if (pathname === "/cat.js") return serve(catScript(createSafeFs(root)), js)
+    if (pathname === "/preview.css") return serve(await previewStyles(createSafeFs(root)), css, FRAME)
+    if (pathname === "/preview-extras.js") return serve(previewExtras(createSafeFs(root)), js, FRAME)
+    const file = Object.hasOwn(FILES, pathname) ? FILES[pathname] : undefined
+    if (!file) return reply(404, { error: "not found" })
+    const framed = pathname === "/preview.js" || pathname.startsWith("/preview/")
+    return serve(readFileSync(file[0]), file[1], framed ? FRAME : {})
+  }
+
+  const text = (value: unknown) => {
+    if (typeof value !== "string") throw new Invalid("something is missing in that request")
+    return value
+  }
+
+  /** write-ups and their preview */
+  async function writeups(request: Request, url: URL) {
+    const { pathname } = url
+    const id = url.searchParams.get("id") ?? ""
+    if (request.method === "GET") {
+      if (pathname === "/api/writeups") {
+        return reply(200, { writeups: listWriteups(root), events: eventList(root), solves: solveList(root), trash: listTrash(root) })
+      }
+      if (pathname === "/api/writeups/doc") return reply(200, openWriteup(root, id))
+      if (pathname === "/api/writeups/version") return reply(200, { hash: currentHash(root, id) })
+      if (pathname === "/api/writeups/asset") return reply(200, readAsset(root, id, url.searchParams.get("ref") ?? ""))
+      return reply(404, { error: "not found" })
+    }
+
+    const input = await body(request)
+    const change = input as Parameters<typeof saveWriteup>[2]
+    switch (pathname) {
+      case "/api/writeups":
+        return reply(200, { id: createWriteup(root, input as Parameters<typeof createWriteup>[1]) })
+      case "/api/writeups/save":
+        text(change.hash)
+        return reply(200, saveWriteup(root, text(input.id), change, now()))
+      case "/api/writeups/duplicate":
+        return reply(200, { id: duplicateWriteup(root, text(input.id)) })
+      case "/api/writeups/move":
+        return reply(200, { id: moveWriteup(root, text(input.id), input as { slug?: string; event?: string; hash: string }) })
+      case "/api/writeups/delete":
+        if (input.confirm !== true) return reply(400, { error: "a delete needs your confirmation" })
+        return reply(200, { trash: removeWriteup(root, backupDir, text(input.id), now()) })
+      case "/api/writeups/trash/restore":
+        restoreTrash(root, text(input.trash))
+        return reply(200, {})
+      case "/api/writeups/image": {
+        const data = text(input.data)
+        if (data.length > MAX_IMAGE * 1.4) throw new Invalid("images can be 10 MB at most")
+        return reply(200, addImage(root, text(input.id), text(input.name), Uint8Array.from(Buffer.from(data, "base64"))))
+      }
+      case "/api/writeups/image/remove":
+        removeImage(root, text(input.id), text(input.name))
+        return reply(200, {})
+      case "/api/render": {
+        const meta = (input.meta ?? {}) as Record<string, unknown>
+        return reply(200, await renderArticle({ body: text(input.body), meta, group: String(input.group ?? ""), draft: input.draft !== false }))
+      }
+      default:
+        return reply(404, { error: "not found" })
+    }
+  }
+
+  function sessionOf(request: Request) {
+    const id = request.headers.get("authorization")?.match(/^Bearer ([\w-]+)$/)?.[1]
+    const session = id ? sessions.get(id) : undefined
+    if (!session) return undefined
+    const time = now().getTime()
+    if (time - session.seen > IDLE_MS || time - session.created > MAX_MS) {
+      sessions.delete(id!)
+      return undefined
+    }
+    session.seen = time
+    return { id: id!, ...session }
+  }
+
+  const body = async (request: Request) => ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
+
+  /** backups, restore and recovery */
+  async function backups(request: Request, pathname: string) {
+    const dir = resolveBackupDir(root, backupDir)
+    const [id, action] = pathname.slice("/api/backups/".length).split("/")
+    const reading = request.method === "GET"
+    if (pathname === "/api/backups") {
+      if (reading) return reply(200, { dir, backups: listBackups(dir), interrupted: pendingRecovery(root) })
+      const { count, id } = createBackup({ root, dir, kind: "manual", now: now() })
+      return reply(200, { id, count })
+    }
+    if (pathname === "/api/recovery" && !reading) {
+      const { action } = await body(request)
+      if (action !== "finish" && action !== "undo") return reply(400, { error: "choose finish or undo" })
+      return reply(200, recover(root, dir, action))
+    }
+    if (!pathname.startsWith("/api/backups/")) return reply(404, { error: "not found" })
+    if (reading && !action) return reply(200, planRestore(root, dir, id))
+    if (!reading && action === "restore") {
+      const { token, confirm } = await body(request)
+      if (confirm !== true || typeof token !== "string") return reply(400, { error: "a restore needs your confirmation" })
+      return reply(200, restore({ root, dir, id, token, now: now() }))
+    }
+    return reply(404, { error: "not found" })
+  }
+
+  async function handle(request: Request): Promise<Response> {
+    const host = `127.0.0.1:${app.port}`
+    const origin = `http://${host}`
+    // another name for this machine is how DNS rebinding gets in
+    if (request.headers.get("host") !== host) return reply(403, { error: "wrong host" })
+    const url = new URL(request.url)
+    const { pathname } = url
+    const reading = request.method === "GET"
+
+    if (!pathname.startsWith("/api/")) return reading ? asset(pathname) : reply(404, { error: "not found" })
+
+    const from = request.headers.get("origin")
+    const site = request.headers.get("sec-fetch-site")
+    // other ports on this machine count as the "same site", so ask for the same origin
+    if ((from !== null && from !== origin) || (site !== null && site !== "same-origin")) {
+      return reply(403, { error: "wrong origin" })
+    }
+    if (!reading && from !== origin) return reply(403, { error: "wrong origin" })
+
+    if (pathname === "/api/session" && request.method === "POST") {
+      const { code } = await body(request)
+      const expires = typeof code === "string" ? codes.get(code) : undefined
+      if (typeof code === "string") codes.delete(code)
+      if (!expires || expires < now().getTime()) return reply(401, { error: "this link was already used or is too old" })
+      const id = token()
+      const csrf = token()
+      sessions.set(id, { csrf, created: now().getTime(), seen: now().getTime() })
+      // a failed automatic backup is said, and never keeps you out
+      let backupError: string | undefined
+      try {
+        dailyBackup({ root, dir: resolveBackupDir(root, backupDir), now: now() })
+      } catch (error) {
+        backupError = (error as Error).message
+      }
+      return reply(200, { token: id, csrf, ...(backupError && { backupError }) })
+    }
+
+    const session = sessionOf(request)
+    if (!session) return reply(401, { error: "not signed in" })
+
+    if (!reading) {
+      if (request.method !== "POST") return reply(405, { error: "not allowed" })
+      if (!same(request.headers.get("x-studio-csrf") ?? "", session.csrf)) return reply(403, { error: "missing token" })
+      if (pathname === "/api/session/end") {
+        sessions.delete(session.id)
+        return reply(200, {})
+      }
+      return /^\/api\/(writeups|render)/.test(pathname) ? writeups(request, url) : backups(request, pathname)
+    }
+
+    if (pathname === "/api/session") return reply(200, {})
+    if (pathname === "/api/dashboard") return reply(200, loadDashboard({ root, backupDir, now: now() }))
+    if (pathname === "/api/art") return reply(200, loadArt(createSafeFs(root)))
+    if (pathname.startsWith("/api/writeups")) return writeups(request, url)
+    return backups(request, pathname)
+  }
+
+  const app = {
+    port,
+    newCode() {
+      const code = token()
+      codes.set(code, now().getTime() + CODE_MS)
+      return code
+    },
+    fetch: (request: Request) =>
+      handle(request).catch((error: Error) => {
+        const status = error instanceof Conflict ? 409 : error instanceof NotAllowed ? 403 : error instanceof Invalid ? 400 : 500
+        return reply(status, { error: error.message })
+      }),
+  }
+  return app
+}
+
+export function startStudio(options: Options) {
+  const app = createApp(options)
+  const server = Bun.serve({ hostname: "127.0.0.1", port: options.port, fetch: app.fetch })
+  // port 0 means "any free one"
+  app.port = server.port!
+  const url = `http://127.0.0.1:${server.port}/`
+  return { server, url, link: () => `${url}#code=${app.newCode()}` }
+}

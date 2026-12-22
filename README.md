@@ -318,6 +318,52 @@ and a 24x24 drawing; the build fails until both exist. check them at
 `bun run build` passes `--force` to astro, so deleted write-ups can't linger in
 the local content cache.
 
+## studio
+
+a local dashboard for the content in this repository. it is not part of the website.
+
+```powershell
+bun run studio
+```
+
+it prints a link that works once, within two minutes (press enter for a new one). `ctrl+c`
+stops it. it listens on `127.0.0.1` only. `STUDIO_PORT` changes the port (default 4310).
+
+it has a dashboard, a write-up editor, and backups.
+
+### writing
+
+"new writeup" asks for a title, event and category. the editor has write, split and preview
+modes, a focus mode, and a details panel for everything that would go in the frontmatter.
+it saves a moment after you stop typing; until then a copy stays in the browser. if the file
+changed somewhere else (vs code, another tab), saving pauses and asks. published articles are
+never edited directly: changes go to a working copy in `drafts/_working/`.
+
+images: paste, drop or pick a png, jpg, gif or webp (10 MB at most). they land in the
+article's `assets/` folder.
+
+| keys | does |
+| --- | --- |
+| `ctrl+s` | save now |
+| `ctrl+b`, `ctrl+i`, `ctrl+shift+x` | bold, italic, strikethrough |
+| ``ctrl+` ``, `ctrl+k` | inline code, link |
+| `ctrl+alt+1` to `4` | heading 1 to 4 |
+| `ctrl+alt+m`, `ctrl+alt+h` | inline math, inline spoiler |
+| `ctrl+alt+w`, `s`, `p` | write, split, preview |
+| `ctrl+shift+f`, `esc` | focus mode, leave it |
+| `ctrl+f`, `ctrl+z`, `ctrl+y` | find, undo, redo |
+
+### backups
+
+one is made the first time you open studio each day, if something changed, and before a
+delete or a restore. a backup is a folder of copies with
+checksums, in `Documents/rinverse-backups` (change it with `STUDIO_BACKUP_DIR` or `"backupDir"`
+in `.studio/settings.json`; it must be outside the project). a restore shows what it would
+change first, asks, saves a safety copy, and never deletes anything. backups include private
+data, so treat that folder as private.
+
+`bun run typecheck:studio` checks studio's types.
+
 ## roadmap
 
 - activity calendar, later: maybe a scheduled sync with github actions

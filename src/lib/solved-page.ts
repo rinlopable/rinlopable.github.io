@@ -56,6 +56,33 @@ export function eventRow({ name, total, solves }: Competition) {
   return { label: name, icon: "trophy" as const, groups, total }
 }
 
+const aggregate = (name: string, stats: Stats) => ({
+  groups: countedGroups(stats),
+  total: stats.total,
+  note: stats.difficulty.map(([level, count]) => `${count} ${level.toLowerCase()}`).join(" · "),
+  more: `/solved/${name}/`,
+})
+
+/** the practice side of /solved: a new platform is one more line here */
+export function practicePlatforms(
+  records: (name: "cryptohack" | "pwncollege") => Entry[],
+  stats: (name: string) => Stats,
+  writeups = new Map<string, string>(),
+) {
+  const named = (groups: Group[]) => ({ groups, total: sumOf(groups) })
+  const hack = named(cryptohackGroups(records("cryptohack"), writeups))
+  const college = named(pwncollegeGroups(records("pwncollege")))
+  const modules = college.groups.length
+  return [
+    { label: "cryptohack", icon: "crypto" as const, note: "crypto puzzles ^^", ...hack },
+    { label: "pwn.college", icon: "pwn" as const, note: `from ${modules} module${modules === 1 ? "" : "s"} so far`, ...college },
+    { label: "picoctf", icon: "trophy" as const, ...aggregate("picoctf", stats("picoctf")) },
+    { label: "portswigger", icon: "web" as const, ...aggregate("portswigger", stats("portswigger")) },
+    { label: "tryhackme", icon: "misc" as const, ...aggregate("tryhackme", stats("tryhackme")) },
+    { label: "hack the box", icon: "rev" as const, ...aggregate("htb", stats("htb")) },
+  ].filter((p) => p.total > 0)
+}
+
 export const sumOf =(items: { count: number }[]) => items.reduce((sum, i) => sum + i.count, 0)
 
 const MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ")
