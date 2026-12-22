@@ -12,6 +12,7 @@ import { addSolvesPage } from "./add-solves.js"
 import { newPlatform, platformPage, practicePage } from "./practice.js"
 import { addPracticePage } from "./practice-add.js"
 import { backlogPage } from "./practice-backlog.js"
+import { lookForUpdates, syncPage, syncReviewPage } from "./sync.js"
 
 const root = document.documentElement
 /** the open editor: it survives a lock, and is asked before you leave it */
@@ -240,9 +241,9 @@ function dashboard(data) {
           el("button", { class: "btn lav", type: "button", onclick: () => go("#/import") }, "import a file"),
           el("button", { class: "btn lav", type: "button", onclick: () => go("#/competitions/add") }, "add ctf solves"),
           el("button", { class: "btn lav", type: "button", onclick: () => go("#/practice/add") }, "add practice"),
+          el("button", { class: "btn lav", type: "button", onclick: () => go("#/practice/sync") }, "sync practice"),
           el("a", { class: "btn", href: "https://rinlopable.github.io/", target: "_blank", rel: "noreferrer" }, "live site ↗"),
         ),
-        el("p", { class: "sub" }, "syncing practice from here comes later. until then: bun run activity:sync"),
       ),
       pixelCat(),
     ),
@@ -322,11 +323,14 @@ async function show() {
     else if (route === "#/competitions/new") await newCompetition()
     else if (route === "#/competitions/add") await addSolvesPage()
     else if (/^#\/competition\/[^/]+\/add$/.test(route)) await addSolvesPage(decodeURIComponent(route.split("/")[2]))
+    else if (/^#\/competition\/[^/]+\/ctfd$/.test(route)) await addSolvesPage(decodeURIComponent(route.split("/")[2]), true)
     else if (route.startsWith("#/competition/")) await competitionPage(decodeURIComponent(route.slice(14)))
     else if (route === "#/practice") await practicePage()
     else if (route === "#/practice/new") await newPlatform()
     else if (route === "#/practice/add") await addPracticePage()
     else if (route === "#/practice/backlog") await backlogPage()
+    else if (route === "#/practice/sync") await syncPage()
+    else if (route.startsWith("#/practice/sync/")) await syncReviewPage(decodeURIComponent(route.slice(16)))
     else if (/^#\/platform\/[^/]+\/add$/.test(route)) await addPracticePage(decodeURIComponent(route.split("/")[2]))
     else if (route.startsWith("#/platform/")) await platformPage(decodeURIComponent(route.slice(11)))
     else if (route === "#/backups") await showBackups()
@@ -371,6 +375,8 @@ async function open() {
       return editor.resume()
     }
     await show()
+    // off unless you turned it on. the page is there already, so nothing waits for it
+    lookForUpdates().catch(() => {})
   } catch (error) {
     if (error.status === 401) message(LOCKED)
     else message(`something went wrong: ${error.message}`)

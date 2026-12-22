@@ -19,24 +19,34 @@ export const UNLISTED = "Not listed"
 export const solveKey = (name: string, category: string) =>
   `${category.trim()}/${name.trim()}`.toLowerCase()
 
+type Linked = { uid?: string; linked?: boolean; writeup?: string }
+/** ids and addresses of published write-ups */
+type Live = { has(key: string): boolean }
+
+/** what ties a solve to its write-up, and only while that write-up is public */
+export const linkOf = ({ uid, linked, writeup }: Linked, live: Live) => ({
+  ...(linked && uid && live.has(`practice:${uid}`) && { uid: `practice:${uid}` }),
+  ...(writeup && live.has(writeup) && { writeup }),
+})
+
 /**
  * One nameless calendar record per dated solve; undated ones stay off the calendar.
- * A solve with a write-up carries what ties the two together, so that a published
- * article about it is not counted as a second solve that day.
+ * A solve with a published write-up carries what ties the two together, so that the
+ * article is not counted as a second solve that day.
  */
-export function calendarEntries(platform: SolvedPlatform, input: { day?: string; uid?: string; linked?: boolean; writeup?: string }[]): Entry[] {
+export function calendarEntries(platform: SolvedPlatform, input: ({ day?: string } & Linked)[], live: Live = new Set<string>()): Entry[] {
   const seen = new Map<string, number>()
   return input
     .flatMap(({ day, ...item }) => (day === undefined ? [] : [{ ...item, day }]))
     .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
-    .map(({ day, uid, linked, writeup }) => {
+    .map(({ day, ...item }) => {
       if (!isDay(day)) throw new Error(`bad date: ${day}`)
       const nth = (seen.get(day) ?? 0) + 1
       seen.set(day, nth)
       // count 1 each, so a number typed with activity:add on the same day absorbs them
       const id = `${platform}-solved-${day}-${nth}`
       const kind = platform === "tryhackme" ? "room" : "solve"
-      return { id, day, source: platform, kind, count: 1, ...(linked && uid && { uid: `practice:${uid}` }), ...(writeup && { writeup }), origin: "import" }
+      return { id, day, source: platform, kind, count: 1, ...linkOf(item, live), origin: "import" }
     })
 }
 

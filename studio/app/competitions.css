@@ -30,8 +30,8 @@
 
 /* practice */
 h1.with-icon { display: flex; gap: 10px }
-.tabs { display: flex; flex-direction: row; gap: 18px; border-bottom: 1px solid var(--line); margin-top: -10px }
-.tabs a { padding: 6px 0; color: var(--soft); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px }
+.tabs { display: flex; flex-flow: row wrap; gap: 0 18px; border-bottom: 1px solid var(--line); margin-top: -10px }
+.tabs a { white-space: nowrap; padding: 6px 0; color: var(--soft); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px }
 .tabs a[aria-current] { color: var(--text); border-color: var(--lav) }
 .filters.flat { margin-top: 0 }
 .records th .pill { margin-left: 6px }
@@ -98,3 +98,21 @@ dialog.ask h2:focus-visible { outline: none }
   .records.entry .end { position: absolute; right: 0; top: 8px; padding: 0 }
   .publish-bar .grow[role="status"] { display: block; flex-basis: 100% }
 }
+
+/* sync */
+.counts { display: flex; flex-wrap: wrap; gap: 2px 20px; color: var(--soft); font-variant-numeric: tabular-nums }
+.counts b { color: var(--text); font-weight: 600 }
+.sync .ok { color: var(--ok) }
+.questions li { align-items: flex-start; flex-wrap: wrap; gap: 8px 14px; padding: 10px 0 }
+.questions li > .grow { min-width: min(280px, 100%) }
+.questions .pill { margin-left: 8px }
+.questions select { max-width: 100% }
+#words dl, .facts dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 16px; font-size: 13px; padding: 8px 0 }
+#words dt, .facts dt { color: var(--faint) }
+#words dd, .facts dd { margin: 0; color: var(--soft); overflow-wrap: anywhere }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 18px 32px; padding-top: 10px }
+.facts h3 { font-size: 14px; font-weight: 600; margin: 0 }
+.facts a { font-size: 12.5px }
+.ctfd { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; overflow-wrap: anywhere; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px }
+.ctfd h2 { margin: 0 }
+.ctfd .btn { white-space: normal }

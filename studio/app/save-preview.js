@@ -45,13 +45,13 @@ export function previewNode(p) {
     says("error", p.errors), says("warning", p.warnings), says("info", p.infos),
     el("table", { class: "totals" },
       el("thead", {}, el("tr", {}, el("th", { scope: "col" }, el("span", { class: "sr" }, "count")), el("th", { scope: "col" }, "now"), el("th", { scope: "col" }, "after saving"))),
-      el("tbody", {}, TOTALS.map(([key, label]) => el("tr", {}, el("th", { scope: "row" }, label), el("td", {}, String(p.totals[key][0])),
-        el("td", { class: p.totals[key][0] === p.totals[key][1] ? "" : "moved" }, String(p.totals[key][1])))))),
+      el("tbody", {}, [...(p.only ? [[p.only.name, p.only.before, p.only.after]] : []), ...TOTALS.map(([key, label]) => [label, ...p.totals[key]])].map(([label, now, then]) =>
+        el("tr", {}, el("th", { scope: "row" }, label), el("td", {}, String(now)), el("td", { class: now === then ? "" : "moved" }, String(then)))))),
     list("added", p.added, "add"),
     list("changed", p.changed.map((c) => (c.before === c.after ? c.after : `${c.before}  →  ${c.after}`))),
     list("removed", p.removed, "del"),
     skipped > 0 && el("p", { class: "soft" }, `${count(skipped, "duplicate")} skipped.`),
-    p.platforms?.length > 0 && list("per platform", p.platforms.map((x) => `${x.name}: ${x.before} → ${x.after}${x.public ? "" : " (private, not in the numbers above)"}`)),
+    !p.only && p.platforms?.length > 0 && list("per platform", p.platforms.map((x) => `${x.name}: ${x.before} → ${x.after}${x.public ? "" : " (private, not in the numbers above)"}`)),
     list("write-up links", p.links),
     p.days.length > 0
       ? list(`calendar${p.newDays ? `, ${count(p.newDays, "new active day")}` : ""}`, p.days.map((d) => `${prettyDay(d.day)}: ${d.before} → ${d.after}`))
@@ -62,14 +62,14 @@ export function previewNode(p) {
 }
 
 /** shows what `op` would do, saves it on your yes. resolves to the result, or null. throws a 409 when the list moved on, also after you closed it */
-export async function review(op, base, title, label = "save", where = "competitions") {
+export async function review(op, base, title, label = "save", where = "competitions", more = {}) {
   const planned = await send(`/api/${where}/plan`, { op, base })
   const { errors } = planned.preview
   let stale
   const done = await modal(title, previewNode(planned.preview), {
     wide: true,
     label: errors.length || planned.empty ? undefined : label,
-    run: () => send(`/api/${where}/save`, { op, base, token: planned.token, confirm: true }).catch((error) => {
+    run: () => send(`/api/${where}/save`, { op, base, token: planned.token, confirm: true, ...more }).catch((error) => {
       if (error.status === 409) stale = error
       throw error
     }),

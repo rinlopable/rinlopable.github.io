@@ -11,6 +11,9 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from "node:os"
 import { dirname, join, relative } from "node:path"
 import { startStudio } from "../../studio/server/app"
+import { emptyRow } from "../../studio/services/practice/rows"
+import { type Op, planPractice, practiceOf } from "../../studio/services/practice/service"
+import { accounts, ctfdSolve, type Hack, hack, platforms, pwn, savedHacks, savedPwns, TOKEN } from "../fixtures/platforms"
 import { openBrowser, type Tab } from "./chrome"
 
 const REPO = join(import.meta.dir, "../..")
@@ -27,8 +30,13 @@ const ok = (what: unknown, message: string) => { if (!what) throw new Error(mess
 cpSync(join(REPO, "src"), join(root, "src"), { recursive: true, filter: (from) => !relative(join(REPO, "src"), from).startsWith("content") })
 put("project/.gitignore", "/drafts/\n/.studio/\ndata/activity/private/\n")
 const many = <T>(length: number, make: (n: number) => T) => JSON.stringify(Array.from({ length }, (_, n) => make(n)))
-put("project/data/activity/cryptohack.json", many(11, (n) => ({ id: `ch-${n}`, day: "2026-03-01", source: "cryptohack", kind: "solve", count: 1, category: "crypto", title: `Hack ${n}`, uid: `cryptohack:general/hack-${n}`, origin: "import" })))
-put("project/data/activity/pwncollege.json", many(28, (n) => ({ id: `pw-${n}`, day: "2026-03-02", source: "pwncollege", kind: "solve", count: 1, title: `Module One: Level ${n}`, origin: "import" })))
+// synced before, from platforms that are made up too: no real site is ever asked
+const sites = platforms()
+const pwned = savedPwns(Array.from({ length: 28 }, (_, n) => pwn(n)))
+put("project/data/activity/cryptohack.json", JSON.stringify(savedHacks(Array.from({ length: 11 }, (_, n) => hack(n)))))
+put("project/data/activity/pwncollege.json", JSON.stringify(pwned.entries))
+put("project/data/activity/private/pwncollege-ledger.json", JSON.stringify(pwned.ledger))
+put("project/data/activity/private/accounts.json", JSON.stringify(accounts))
 put("project/data/activity/picoctf.json", many(3, (n) => ({ id: `pico-${n}`, day: `2026-02-0${n + 1}`, source: "picoctf", kind: "solve", count: 23, total: true, origin: "import" })))
 put("project/data/activity/private/picoctf-solved.json", many(68, (n) => ({ name: `Pico ${n}`, category: n % 2 ? "Cryptography" : "Forensics", difficulty: "Easy" })))
 put("project/data/solved/picoctf.json", JSON.stringify({ total: 68, categories: [["Cryptography", 34], ["Forensics", 34]], difficulty: [["Easy", 68]] }))
@@ -44,7 +52,8 @@ put("old.pdf", "%PDF-1.7\nfacts\n")
 process.env.STUDIO_IMPORTER_DIR = join(base, "tool")
 
 let builds = true
-const { server, url, link } = startStudio({ root, backupDir: join(base, "backups"), port: 0, build: async () => ({ ok: builds, log: builds ? "" : "a made-up failure" }) })
+const options = { root, backupDir: join(base, "backups"), port: 0, net: sites.net, build: async () => ({ ok: builds, log: builds ? "" : "a made-up failure" }) }
+let { server, url, link } = startStudio(options)
 const browser = await openBrowser(join(base, "profile"))
 const DRAFT = `${url}#/edit/demo-ctf-2026/paper-boat`
 const FILE = "drafts/demo-ctf-2026/paper-boat/index.md"
@@ -88,7 +97,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
   ["navigation: every page opens, laptop and phone width, and nothing runs off the side", async (tab) => {
     for (const [width, height] of [[1366, 768], [1920, 1080], [390, 844]]) {
       await tab.size(width, height)
-      for (const [route, ready] of [["", ".home"], ["writeups", ".filters"], ["new", "#f-title"], ["import", ".drop input"], ["competitions", ".records"], ["competition/demo-ctf-2026", ".solves"], ["competitions/add", ".entry"], ["competitions/new", "#k-name"], ["practice", ".records"], ["practice/new", "#p-name"], ["practice/add", ".entry"], ["practice/backlog", "#todo-names"], ["platform/picoctf", ".solves"], ["platform/cryptohack", ".records"], ["platform/portswigger/add", ".entry"], ["backups", ".path"]]) {
+      for (const [route, ready] of [["", ".home"], ["writeups", ".filters"], ["new", "#f-title"], ["import", ".drop input"], ["competitions", ".records"], ["competition/demo-ctf-2026", ".solves"], ["competitions/add", ".entry"], ["competitions/new", "#k-name"], ["practice", ".records"], ["practice/new", "#p-name"], ["practice/add", ".entry"], ["practice/backlog", "#todo-names"], ["practice/sync", ".sync"], ["competition/demo-ctf-2026/ctfd", "#ctfd-token"], ["platform/picoctf", ".solves"], ["platform/cryptohack", ".records"], ["platform/portswigger/add", ".entry"], ["backups", ".path"]]) {
         await open(tab, route, ready)
         const wide = await tab.run("document.documentElement.scrollWidth - innerWidth")
         ok(wide <= 0, `#/${route} is ${wide}px too wide at ${width}px`)
@@ -354,11 +363,256 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     ok((await total(tab)) === "132", "a draft is not a solve")
   }],
 
+  ["practice: a csv and a tsv from the file picker, and what is there already is skipped", async (tab) => {
+    put("labs.csv", "lab,topic,difficulty,date\n\"Comma, Lab\",XSS,expert,06/05/2026\nLab 5,SQL injection,apprentice,\n")
+    put("labs.tsv", "lab\ttopic\tdifficulty\tdate\nTab Lab\tXSS\tpractitioner\t07/05/2026\n")
+    await open(tab, "platform/portswigger/add", "#paste")
+    await tab.upload('#main input[type="file"]', join(base, "labs.csv"))
+    await tab.until(`$(".publish-bar .grow").textContent.startsWith("1 new · 1 skipped")`)
+    await tab.upload('#main input[type="file"]', join(base, "labs.tsv"))
+    await tab.until(`$(".publish-bar .grow").textContent.startsWith("2 new · 1 skipped")`)
+    await tab.click(".publish-bar .btn.solid")
+    await yes(tab)
+    await tab.until(`$(".notice") && byText(".solves tbody tr", "Comma, Lab") && byText(".solves tbody tr", "Tab Lab")`)
+    ok((await total(tab)) === "134", "two files with one new solve each should add two")
+  }],
+
+  ["practice: one solve in two tabs. the second is told, and the first one's words stay", async (tab) => {
+    const other = await signIn()
+    const edit = async (t: Tab, words: string) => {
+      await t.run(`void byText(".solves tbody tr", "Tab Lab").querySelector(".section-name").click()`)
+      await t.type("#s-notes", words)
+    }
+    for (const t of [tab, other]) await open(t, "platform/portswigger", ".solves")
+    await edit(tab, "from the first tab")
+    await edit(other, "from the second tab")
+    await yes(tab)
+    await tab.until(`$("dialog .totals")`)
+    await yes(tab)
+    await tab.until(`$(".notice") && !$("dialog")`)
+    await yes(other)
+    await other.until(`$(".notice.problem")`)
+    await shot(other, "practice-two-tabs")
+    const kept = text("data/activity/private/portswigger-solved.json")
+    ok(kept.includes("from the first tab") && !kept.includes("from the second tab"), "the first tab's words were lost")
+  }],
+
+  ["practice: a save that stopped halfway is said, and undo or finish makes it whole", async (tab) => {
+    const list = "data/activity/private/portswigger-solved.json"
+    for (const answer of ["undo it", "finish it"]) {
+      const op: Op = { type: "add", platform: "portswigger", rows: [{ row: { ...emptyRow(), name: "Halfway Lab", category: "XSS", difficulty: "Expert" } }] }
+      const work = planPractice(root, op, practiceOf(root, new Date()).base, new Date())
+      const at = join(root, ".studio/journal/practice")
+      const before = text(list)
+      mkdirSync(at, { recursive: true })
+      work.files.forEach((f, i) => {
+        if (f.before) writeFileSync(join(at, `${i}.before`), text(f.path))
+        writeFileSync(join(at, `${i}.after`), work.changes.get(f.path)!)
+      })
+      writeFileSync(`${at}.json`, JSON.stringify({ what: "add", started: new Date().toISOString(), ops: work.files }))
+      writeFileSync(join(root, list), work.changes.get(list)!)
+      await open(tab, "", ".banner")
+      await open(tab, "practice", ".banner")
+      if (answer === "undo it") await shot(tab, "practice-interrupted")
+      await tab.click(".banner button", answer)
+      await tab.until(`!$(".banner")`)
+      ok((text(list) === before) === (answer === "undo it"), `${answer} did not do that`)
+      ok((await total(tab)) === (answer === "undo it" ? "134" : "135"), `the number is wrong after “${answer}”`)
+    }
+  }],
+
+  ["practice: link a draft, unlink it, and publish the one that came from a solve", async (tab) => {
+    put("project/drafts/notes/event.yaml", "name: notes\nkind: independent\n")
+    put("project/drafts/notes/tab-notes/index.md", "---\ntitle: Tab Notes\ncategory: web\ndraft: true\n---\n\nmade-up words.\n")
+    await open(tab, "platform/portswigger", ".solves")
+    await tab.run(`void byText(".solves tbody tr", "Tab Lab").querySelector('button[aria-label^="add a writeup"]').click()`)
+    await tab.until(`$("#link-to")`)
+    await tab.run(`(() => { const s = $("#link-to"); s.value = "notes/tab-notes"; s.dispatchEvent(new Event("change", { bubbles: true })) })()`)
+    await yes(tab)
+    await tab.until(`$("dialog .totals")`)
+    await yes(tab)
+    await tab.until(`byText(".solves tbody tr", "Tab Lab").querySelector('a[href="#/edit/notes/tab-notes"]') && !$("dialog")`)
+    const open_ = () => ["data/solved/portswigger.json", "data/activity/portswigger-solved.json"].map(text).join("")
+    ok(!/practice:|tab-notes|secret-lab/.test(open_()), "a private draft left a trace in public data")
+    await tab.run(`void byText(".solves tbody tr", "Tab Lab").querySelector('button[aria-label^="unlink"]').click()`)
+    await yes(tab)
+    await tab.until(`byText(".solves tbody tr", "Tab Lab").querySelector('button[aria-label^="add a writeup"]') && !$("dialog")`)
+    ok(existsSync(join(root, "drafts/notes/tab-notes/index.md")), "unlinking took the draft away")
+    await open(tab, "edit/portswigger/secret-lab", ".pane-edit .cm-content")
+    await write(tab, "made-up words about a made-up lab ")
+    await status(tab, "saved")
+    await open(tab, "review/portswigger/secret-lab", ".publish-bar")
+    await tab.run(`void $$('.publish-bar input[type="checkbox"], .confirm input').forEach((b) => b.checked || b.click())`)
+    await tab.click(".publish-bar .btn.solid")
+    await yes(tab)
+    await tab.until(`byText("h1", "ready to deploy")`)
+    ok(/practice:/.test(open_()), "the calendar should know that the article and the solve are one")
+    ok((await total(tab)) === "135", "publishing counted the solve again")
+  }],
+
+  ["sync: nothing is asked before you say so. one platform fails, the other goes on", async (tab) => {
+    ok(sites.asked.length === 0, "a platform was asked without you")
+    sites.say.hacks.push(hack("Night Train", "04 May 2026"), hack("Night Bus", "04 May 2026", "RSA"), hack("Night Boat", "08 May 2026"))
+    sites.say.instead.set("/dojos/", () => new Response("", { status: 503 }))
+    await open(tab, "", ".home")
+    await tab.click(".home .btn", "sync practice")
+    await tab.until(`$(".sync")`)
+    await shot(tab, "sync-overview")
+    const before = text("data/activity/cryptohack.json")
+    await tab.click(".bar .btn.solid", "check all")
+    await tab.until(`$('[data-platform="cryptohack"]').dataset.state === "ready" && $('[data-platform="pwncollege"]').dataset.state === "failed"`)
+    ok(await tab.run(`$('[data-platform="cryptohack"]').textContent.includes("3 new")`), "it does not say what is new")
+    ok(await tab.run(`$('[data-platform="pwncollege"]').textContent.includes("problem of its own")`), "it does not say what went wrong")
+    await shot(tab, "sync-error")
+    await narrow(tab, "sync-error")
+    ok(text("data/activity/cryptohack.json") === before, "asking changed something")
+    ok((await total(tab)) === "135", "asking changed the number of solves")
+  }],
+
+  ["sync: look at it, say not now, look again in two tabs, save once, undo", async (tab) => {
+    const row = `$('[data-platform="cryptohack"]')`
+    const review = async (t: Tab) => { await open(t, "practice/sync", ".sync"); await t.click(".sync button", "review"); await t.until(`$("#sync-save") && !$("#sync-save").disabled`) }
+    await review(tab)
+    ok(await tab.run(`$(".totals").innerText.replace(/\\s+/g, " ").includes("cryptohack 11 14 all solves 135 138 competitions 5 5")`), "the numbers before and after are not there")
+    await shot(tab, "sync-review")
+    await narrow(tab, "sync-review")
+    await tab.click(".publish-bar .btn", "not now")
+    await tab.until(`$(".sync") && $(".notice")`)
+    ok((await total(tab)) === "135", "not now saved something")
+    await open(tab, "practice/sync", ".sync")
+    await tab.click(".sync tbody tr button")
+    await tab.until(`${row}.dataset.state === "ready"`)
+    const other = await signIn()
+    await review(tab)
+    await review(other)
+    await tab.click("#sync-save")
+    await tab.until(`$(".sync") && $(".notice button") && ${row}.dataset.state === "applied"`)
+    await shot(tab, "sync-success")
+    await other.click("#sync-save")
+    await other.until(`$(".notice.problem")`)
+    await shot(other, "sync-conflict")
+    ok(JSON.parse(text("data/activity/cryptohack.json")).length === 14, "it was saved twice")
+    ok((await total(tab)) === "138", "three new solves should count three times")
+    await open(tab, "practice/sync", ".sync")
+    await tab.click(".sync tbody tr button")
+    await tab.until(`${row}.dataset.state === "same"`)
+    await shot(tab, "sync-no-changes")
+    ok(await tab.run(`$$("[data-result]").map((l) => l.dataset.result).join().startsWith("same,applied,failed,discarded")`), "the history is not what happened")
+    await tab.size(1366, 1100)
+    await shot(tab, "sync-history")
+    await tab.size(1366, 768)
+    await tab.run(`void ($("#facts").open = true)`)
+    await narrow(tab, "sync-facts")
+  }],
+
+  ["sync: a new name and a missing one are your decision. stop stops", async (tab) => {
+    const row = `$('[data-platform="cryptohack"]')`
+    // night boat was on a day of its own, so it can only be that one. hack 9 is simply not listed any more
+    sites.say.hacks.splice(0, sites.say.hacks.length, ...sites.say.hacks.filter((h) => (h as Hack).name !== "Hack 9").map((h) => ((h as Hack).name === "Night Boat" ? { ...(h as Hack), name: "Night Ferry" } : h)))
+    await open(tab, "practice/sync", ".sync")
+    await tab.click(".sync tbody tr button")
+    await tab.until(`${row}.dataset.state === "ready"`)
+    await tab.click(".sync button", "review")
+    await tab.until(`$('[data-kind="same"] select') && $('[data-kind="gone"] select')?.value === "keep"`)
+    ok(await tab.run(`$("#sync-save").disabled`), "it could be saved with an open question")
+    await shot(tab, "sync-questions")
+    await narrow(tab, "sync-questions")
+    await tab.run(`(() => { const s = $('[data-kind="same"] select'); s.selectedIndex = 1; s.dispatchEvent(new Event("change", { bubbles: true })) })()`)
+    await tab.until(`!$("#sync-save").disabled`)
+    await tab.click("#sync-save")
+    await tab.until(`$(".sync") && $(".notice")`)
+    ok((await total(tab)) === "138", "a new name was counted as a new solve")
+    sites.say.instead.set("/user/", async () => { await Bun.sleep(1500); return Response.json({}) })
+    await open(tab, "practice/sync", ".sync")
+    await tab.click(".sync tbody tr button")
+    await tab.click(".sync button", "stop")
+    await tab.until(`${row}.dataset.state === "cancelled"`)
+    sites.say.instead.clear()
+  }],
+
+  ["sync when studio opens: only after you turn it on, it only tells you, and not on every reload", async (tab) => {
+    await open(tab, "practice/sync", "#startup")
+    ok(!(await tab.run(`$("#startup").checked`)), "it was on without you")
+    await tab.click("#startup")
+    // as if the last time was yesterday
+    const file = join(root, ".studio/sync.json")
+    await tab.until(`!$("#startup").disabled`)
+    const memory = JSON.parse(readFileSync(file, "utf8"))
+    for (const p of Object.values(memory.platforms) as { attempt: string }[]) p.attempt = "2026-01-01T00:00:00.000Z"
+    writeFileSync(file, JSON.stringify(memory))
+    sites.say.hacks.push(hack("Early Bird", "09 May 2026"))
+    // the checks of before are still in memory, and a new start has none
+    server.stop(true)
+    const again = startStudio({ ...options, port: Number(new URL(url).port) })
+    server = again.server
+    link = again.link
+    sites.asked.length = 0
+    const fresh = await signIn()
+    await fresh.until(`$(".notice")?.textContent.includes("cryptohack: 1 new")`)
+    await shot(fresh, "sync-when-opening")
+    const asked = sites.asked.length
+    await fresh.reload()
+    await fresh.until(`$(".home")`)
+    await Bun.sleep(800)
+    ok(sites.asked.length === asked, "a reload asked the platforms again")
+    ok((await total(fresh)) === "138", "something was saved without you")
+    await fresh.click("#lock")
+    await tab.goto(link())
+    await tab.reload()
+    await tab.until(`$(".sync")`)
+  }],
+
+  ["ctfd: a token for this session, your own solves, the same table and review, and locking forgets it", async (tab) => {
+    const mate = { id: 8, name: "dummy-mate" }
+    sites.say.mine = [ctfdSolve(1, "Paper Boat", "crypto", "2026-05-02T01:00:00Z"), ctfdSolve(2, "Rope Bridge", "web", "2026-05-02T16:30:00Z"), ctfdSolve(3, "Their Solve", "pwn", "2026-05-02T02:00:00Z", mate)]
+    sites.say.team = sites.say.mine
+    await open(tab, "competition/demo-ctf-2026", ".solves")
+    await tab.click(".bar .btn", "from its ctfd")
+    await tab.type("#ctfd-url", sites.origin)
+    await tab.type("#ctfd-token", "dummy_wrong_token")
+    await shot(tab, "ctfd-connect")
+    await tab.click("#ctfd-connect")
+    await tab.until(`$(".ctfd .field-error")?.textContent.includes("does not accept this token")`)
+    await tab.type("#ctfd-url", sites.origin)
+    await tab.type("#ctfd-token", TOKEN)
+    await tab.click("#ctfd-connect")
+    await tab.click("#ctfd-team")
+    await tab.until(`$$(".solve-pick li").length === 2`)
+    await shot(tab, "ctfd-whose")
+    await narrow(tab, "ctfd-whose")
+    await tab.click("#ctfd-mine")
+    await tab.until(`$$(".solve-pick li").length === 1 && $(".ctfd").textContent.includes("1 by teammates left out")`)
+    await tab.click(".solve-pick .btn", "these are mine")
+    await tab.until(`$(".publish-bar .grow").textContent.includes("1 new")`)
+    ok(!(await tab.run(`(document.documentElement.outerHTML + JSON.stringify(sessionStorage) + JSON.stringify(localStorage) + location.href).includes(${JSON.stringify(TOKEN)})`)), "the token is still in the page")
+    await shot(tab, "ctfd-table")
+    // the one it cannot tell apart is asked about
+    if (await tab.run(`$(".publish-bar .grow").textContent.includes("decide")`)) await tab.run(`(() => { const s = $(".row-state select"); s.value = "skip"; s.dispatchEvent(new Event("change", { bubbles: true })) })()`)
+    await tab.click(".publish-bar .btn.solid")
+    await yes(tab)
+    await tab.until(`$(".solves") && byText(".solves tbody tr", "Rope Bridge")`)
+    ok(!/Rope Bridge|Their Solve|00:30/.test(text("data/competitions.json")), "a name or a time became public")
+    ok(!text("data/activity/private/ctfd.json").includes("Their Solve"), "a teammate's solve was recorded")
+    ok(!text(".studio/sync.json").includes(TOKEN), "the token was written down")
+    ok((await total(tab)) === "139", "one new competition solve should count once")
+    await open(tab, "practice/sync", ".sync")
+    ok(await tab.run(`$("[data-result]").textContent.includes("Demo CTF 2026") && $("[data-result]").dataset.result === "applied"`), "the history does not know it")
+    await open(tab, "competition/demo-ctf-2026/ctfd", "#ctfd-mine")
+    await tab.click("#lock")
+    await tab.until(`document.body.textContent.includes("studio is locked")`)
+    await tab.goto(link())
+    await tab.until(`$("#ctfd-token")`)
+  }],
+
   ["the practice pages again, now with everything in them: light, and at phone width", async (tab) => {
     await tab.run(`void ($("html").dataset.theme = "light")`)
+    await open(tab, "practice/backlog", "#todo-names")
+    await tab.type("#todo-names", "Someday Lab\nAnother Day")
+    await tab.click("#main form .btn.solid")
+    await tab.until(`$$(".records tbody tr").length === 2`)
     for (const [width, height, name] of [[1920, 1080, "light"], [390, 844, "phone"]] as const) {
       await tab.size(width, height)
-      for (const [route, ready] of [["practice", ".records"], ["platform/portswigger", ".solves"], ["platform/quiet-range/add", ".entry"], ["practice/backlog", "#todo-names"], ["competition/demo-ctf-2026", ".solves"]]) {
+      for (const [route, ready] of [["practice", ".records"], ["platform/portswigger", ".solves"], ["platform/quiet-range/add", ".entry"], ["practice/backlog", "#todo-names"], ["platform/picoctf", ".solves"], ["practice/sync", ".sync"], ["competition/demo-ctf-2026", ".solves"]]) {
         await open(tab, route, ready)
         const wide = await tab.run("document.documentElement.scrollWidth - innerWidth")
         ok(wide <= 0, `#/${route} is ${wide}px too wide at ${width}px`)
@@ -395,6 +649,7 @@ for (const [name, step] of steps) {
 }
 await browser.close()
 server.stop(true)
+sites.stop()
 // the browser lets go of its profile a little after it has closed
 for (let n = 0; !failed && existsSync(base); n++) {
   try {

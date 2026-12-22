@@ -10,8 +10,9 @@ import { createApp } from "../studio/server/app"
 import { listBackups } from "../studio/services/backup"
 import { competitionsOf, planChange, saveChange } from "../studio/services/competitions/service"
 import { loadDashboard } from "../studio/services/dashboard"
+import { OWN } from "../studio/services/practice/files"
 import { matchOf, parsePractice, readRow, rowOf } from "../studio/services/practice/rows"
-import { type AddRow, type Op, OWN, planPractice, practiceOf, recoverPractice, savePractice } from "../studio/services/practice/service"
+import { type AddRow, type Op, planPractice, practiceOf, recoverPractice, savePractice } from "../studio/services/practice/service"
 import { plan, publish } from "../studio/services/publish"
 
 const NOW = new Date("2026-11-05T04:00:00Z")
@@ -307,7 +308,7 @@ describe("the backlog", () => {
     save({ type: "todo-add", rows: [{ name: "Hack 4", platform: "cryptohack", category: "general", notes: "why" }, { name: "Fresh", platform: "cryptohack" }] })
     save({ type: "todo-solve", uid: todo("Hack 4").uid })
     expect(item("cryptohack", "Hack 4").notes).toBe("why")
-    expect(save({ type: "todo-solve", uid: todo("Fresh").uid }).preview.infos.join()).toContain("once bun run activity:sync")
+    expect(save({ type: "todo-solve", uid: todo("Fresh").uid }).preview.infos.join()).toContain("once a sync brings it")
     expect(todo("Fresh").state).toBe("waiting")
     expect(totals()).toEqual([128, 124, 4])
     put("data/activity/cryptohack.json", [...data("data/activity/cryptohack.json"), { id: "ch-new", day: "2026-11-01", source: "cryptohack", kind: "solve", count: 1, title: "Fresh", uid: "cryptohack:rsa/fresh", origin: "import" }])
@@ -341,6 +342,8 @@ describe("write-ups", () => {
     expect(draft).toContain("solved: 2026-10-01")
     put(`drafts/${opened}/index.md`, `${draft}some words about it\n`)
     const now = stats().activity["2026-10-01"]
+    // that there is a draft, and which solve it is about, is nobody's business yet
+    expect(publicText()).not.toMatch(/practice:|room-one|Room One/)
     const ask = { id: opened, action: "publish" as const }
     const { token, review } = plan(root, ask, NOW)
     expect(review.checks.filter((c) => c.level === "error")).toEqual([])
@@ -349,6 +352,14 @@ describe("write-ups", () => {
     expect(totals()).toEqual([129, 125, 4])
     expect(stats().activity["2026-10-01"]).toBe(now)
     expect(() => save({ type: "unlink", platform: "tryhackme", ref })).toThrow("unpublish it first")
+    // public now, so the calendar may know the two are one. private again, and the link is gone
+    expect(publicText()).toContain(`practice:${ref}`)
+    const back = { id: opened!, action: "unpublish" as const }
+    expect((await publish({ ...back, root, backupDir: backups(), now: NOW, build: async () => ({ ok: true, log: "" }), token: plan(root, back, NOW).token })).ok).toBe(true)
+    expect(publicText()).not.toMatch(/practice:|room-one|Room One/)
+    expect(item("tryhackme", "Room One").writeup).toMatchObject({ id: opened, status: "draft" })
+    expect(totals()).toEqual([129, 125, 4])
+    expect(stats().activity["2026-10-01"]).toBe(now)
   })
 
   test("link one you have, unlink it, and both stay", () => {
@@ -358,6 +369,7 @@ describe("write-ups", () => {
     save({ type: "link", platform: "picoctf", ref, writeup: "notes/pico" })
     expect(item("picoctf", "Pico 2").writeup?.id).toBe("notes/pico")
     expect(() => save({ type: "link", platform: "picoctf", ref: item("picoctf", "Pico 3").ref, writeup: "notes/pico" })).toThrow("already about something else")
+    expect(publicText()).not.toMatch(/practice:|notes\/pico/)
     save({ type: "unlink", platform: "picoctf", ref: item("picoctf", "Pico 2").ref })
     expect(item("picoctf", "Pico 2").writeup).toBeUndefined()
     expect(text("drafts/notes/pico/index.md")).toBe("---\ntitle: Pico\ncategory: crypto\ndraft: true\n---\n\nwords\n")

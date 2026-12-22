@@ -21,6 +21,7 @@ import { explain } from "./failure"
 import { joinDocument, patchFrontmatter, readHead, splitDocument } from "./frontmatter"
 import { places } from "./history"
 import { type Changes, createJournal, requireQuiet } from "./journal"
+import { json, liveOf, relink } from "./practice/files"
 import { ctfEvents, filesIn, find, listWriteups, PUBLISHED, solveList, WORKING } from "./writeups"
 
 export type Action = "publish" | "update" | "unpublish"
@@ -57,7 +58,7 @@ function publishedAfter(root: string, changes: Changes) {
   })
 }
 
-export const json = (value: unknown) => Buffer.from(`${JSON.stringify(value, null, 2)}\n`)
+export { json }
 
 /** writes only what differs, ignoring line endings */
 function changeText(root: string, changes: Changes, path: string, next: Buffer) {
@@ -338,7 +339,9 @@ export function plan(root: string, input: Request, now: Date) {
   competitionFiles(root, changes, renamed, counted, time)
   checks.push(...counted.filter((c) => !undecided || c.level === "error"))
 
-  const published = new Set(publishedAfter(root, changes).map((w) => w.id))
+  const after_ = publishedAfter(root, changes)
+  const published = new Set(after_.map((w) => w.id))
+  relink(root, changes, liveOf(after_.map(({ id, data }) => ({ id, uid: typeof data.uid === "string" ? data.uid : undefined }))), renamed)
   if (action !== "unpublish") {
     const others = listWriteups(root).filter((w) => w.status === "draft" && w.id !== id)
     checks.push(...checkArticle({

@@ -102,7 +102,8 @@ Compress-Archive -Path drafts -DestinationPath "$HOME/Documents/rinverse-drafts-
 the homepage shows a calendar once there is at least one real activity. it is
 built from `data/activity/manual.json` and the `solved` / `date` fields of
 published write-ups, plus the files written by the commands below. the site itself
-fetches nothing; only `activity:sync` talks to a platform, and only when you run it.
+fetches nothing; only `activity:sync` and the sync page in studio talk to a platform, and only when you
+ask for it.
 
 ```sh
 bun run activity:add                        # guided
@@ -167,6 +168,8 @@ bun run activity:setup pwncollege remove <dojo id or url>
 bun run activity:sync --review       # answer the duplicate questions again
 bun run activity:sync --fresh        # ignore the one-hour reply cache
 ```
+
+the same can be done in studio, under practice, with a review before anything is saved.
 
 usernames and raw replies live in `data/activity/private/`, which git ignores.
 synced solves are written to `data/activity/<platform>.json` after a preview and
@@ -392,8 +395,13 @@ the list lives in `data/activity/private/ctfd.json`, the same file `bun run acti
 only the event name, category and day of a solve become public. challenge names, exact times, team
 details, ranks and notes stay on this computer. removing a solve never removes its write-up.
 
-connecting to a ctfd site directly, and showing challenge names, is still done with
-`bun run activity:ctfd`.
+**from its ctfd** on a competition reads your solves from the site while it is up. make an access
+token there (settings, access tokens) and paste it in studio, never anywhere else. it is kept in
+memory, sent to that one https site, and forgotten when you lock, stop studio, or do nothing for
+half an hour. solves of teammates are left out; from a team's list you choose the person. everything
+still goes through the table and the review. if the site is gone or has no tokens, open a file.
+
+showing challenge names is still done with `bun run activity:ctfd`.
 
 ### practice
 
@@ -403,8 +411,8 @@ connecting to a ctfd site directly, and showing challenge names, is still done w
   unknown date stays empty: the solve counts, but is not on the calendar.
 - **a total**: when you only know the platform's number, "set a total". solves you list later are
   part of that number, unless you say one is new. then it goes up by one.
-- **synced platforms** (cryptohack, pwn.college) still come from `bun run activity:sync`. you can
-  add notes, tags and links to those solves, and a sync never touches them.
+- **synced platforms** (cryptohack, pwn.college) come from "sync". you can add notes, tags and
+  links to those solves, and a sync never touches them.
 - **add platform**: any other one. it starts private: not on the website, and not in its numbers.
   "show it on the website" publishes its name, counts per category and days, never challenge names.
 - **backlog**: want to try, in progress, stuck. never public, counts nowhere. "solved it" makes the
@@ -415,6 +423,31 @@ picoctf, portswigger, tryhackme and hack the box use the same private lists as
 `bun run activity:solved`, so both keep working. everything else is in
 `data/activity/private/practice.json`. a public platform of your own also gets `data/practice.json`
 and nameless days in `data/activity/practice.json`.
+
+### syncing in studio
+
+practice, then "sync". set the accounts up once with `bun run activity:setup`.
+
+1. **check** asks a platform. nothing is saved, and one that fails does not stop the other.
+2. **review** shows the new solves, the totals before and after, the days and the files.
+3. **save** makes a backup and writes it. "undo" and "earlier versions" bring the old list back.
+
+a solve is recognised by its id, so syncing twice adds nothing. you are asked when only you can know:
+a new name for an old solve, something you typed by hand before, another date, or an item in your
+backlog. solves the platform stops listing stay, unless you remove them there. an empty, broken or
+incomplete answer is never used. notes, tags, drafts and competitions are not touched.
+
+"look for updates when i open studio" is off by default. it asks at most every six hours and only
+tells you. the history is in `.studio/sync.json`: dates and counts, no challenge names, usernames or replies.
+
+| platform | how | dates |
+| --- | --- | --- |
+| cryptohack | sync, its documented public api | day of each solve |
+| pwn.college | sync, a public but undocumented api | time of each solve, kept as a day |
+| ctfd competitions | access token, for this session | time of each solve, private |
+| picoctf | by hand; daily counts from a file (`activity:import picoctf`) | per day, not per challenge |
+| portswigger | by hand | none |
+| tryhackme, hack the box | by hand: their terms do not allow bots | what you write down |
 
 ### publishing
 

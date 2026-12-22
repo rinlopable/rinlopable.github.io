@@ -74,7 +74,7 @@ export function mergeImported(saved: Entry[], incoming: Entry[]) {
     }
     if (old.day !== entry.day) redated.push({ saved: old, day: entry.day })
     // the current choice about names applies to old records too
-    existing.push({ ...entry, day: old.day, ...(old.overlap ? { overlap: old.overlap } : {}) })
+    existing.push({ ...entry, day: old.day, ...(old.overlap ? { overlap: old.overlap } : {}), ...(old.writeup ? { writeup: old.writeup } : {}) })
   }
 
   const missing = saved.filter((e) => !latest.has(e.id))

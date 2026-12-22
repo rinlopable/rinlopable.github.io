@@ -17,9 +17,20 @@ export const METHODS = {
   individual: ["one by one", "every solve is a row here, and the total is how many there are"],
   manual: ["by hand", "for a platform nothing can sync with: you write down what you solved"],
   aggregate: ["a total", "the platform's own number counts. solves you list in detail are part of it"],
-  synced: ["synced", "bun run activity:sync brings these. you can add notes, tags and links to them"],
+  synced: ["synced", "the platform is asked, and you confirm what is new. you can add notes, tags and links"],
 }
-const SYNC_HINT = "synced from the terminal for now, with bun run activity:sync. doing that from studio comes later."
+const day = (n) => count(n, "active day")
+/** what is in the calendar, which is not always every solve */
+const dates = (p) => (p.heat ? `${p.heat.count} on ${day(p.heat.days)}` : p.dated ? `${p.dated} on ${day(p.days)}` : "")
+const words = (data) => el("details", { id: "words" }, el("summary", {}, "what these words mean"),
+  el("dl", {}, [
+    ["solve", "one challenge or lab. it counts once, however often you come back to it."],
+    ["in the calendar", "solves with a known day. the others count too, they are just on no day."],
+    ["active day", "a day with at least one of them. three solves on one day are one active day."],
+    ["last sync", "when you were last up to date with the platform, from here or the terminal."],
+    ["last updated", "when you last changed the list here. it says nothing about the platform."],
+    ...(data.platforms.some((p) => p.heat) ? [["picoctf", "gives two things that are not the same: the list of challenges you solved, and a calendar that only says how many per day. they can differ, and studio shows both as they are."]] : []),
+  ].flatMap(([word, text]) => [el("dt", {}, word), el("dd", {}, text)])))
 
 /** goes to another page, and waits until it is there: a message belongs on the new one */
 export async function moveTo(route) {
@@ -79,15 +90,15 @@ export const banners = (data, again) => [
     el("button", { class: "btn", type: "button", onclick: () => go("#/backups") }, "open backups"))),
 ]
 export const tabs = (data, here) => el("nav", { class: "tabs", "aria-label": "practice" },
-  [["#/practice", "platforms", data.platforms.length], ["#/practice/backlog", "backlog", data.backlog.filter((t) => t.status !== "solved" || t.revisit).length]]
-    .map(([to, label, n]) => el("a", { href: to, "aria-current": to === here ? "page" : undefined }, label, " ", faint(String(n)))))
+  [["#/practice", "platforms", data.platforms.length], ["#/practice/backlog", "backlog", data.backlog.filter((t) => t.status !== "solved" || t.revisit).length], ["#/practice/sync", "sync"]]
+    .map(([to, label, n]) => el("a", { href: to, "aria-current": to === here ? "page" : undefined }, label, " ", n !== undefined && faint(String(n)))))
 
 /* the list */
 
 const filter = { query: "", method: "all", sort: "solves" }
 const SORTS = { solves: (a, b) => b.total - a.total, name: () => 0, date: (a, b) => latest(b).localeCompare(latest(a)) }
 const latest = (p) => p.items.map((i) => i.day ?? "").sort().at(-1) ?? ""
-const freshness = (p) => (p.synced ? [`synced ${ago(p.synced)}`, p.synced] : p.updated ? [`updated ${p.updated.length > 10 ? ago(p.updated) : prettyDay(p.updated)}`, p.updated] : null)
+const freshness = (p) => (p.synced ? [`last sync ${ago(p.synced)}`, p.synced] : p.updated ? [`updated ${p.updated.length > 10 ? ago(p.updated) : prettyDay(p.updated)}`, p.updated] : null)
 
 export async function practicePage() {
   const data = await load()
@@ -102,10 +113,10 @@ export async function practicePage() {
     return el("tr", {},
       el("th", { scope: "row" }, el("span", { class: "with-icon" }, icon(p.icon), el("a", { href: `#/platform/${p.id}` }, p.name), !p.public && el("span", { class: "pill" }, "private"))),
       el("td", { class: "num", "data-label": "solves" }, String(p.total)),
-      el("td", { "data-label": "on days", title: p.heat ? `${p.name}'s own calendar` : undefined }, p.heat ? `${p.heat.count} on ${count(p.heat.days, "day")}` : p.dated ? `${p.dated} with a date` : faint("no dates")),
+      el("td", { "data-label": "in the calendar", title: p.heat ? `from ${p.name}'s own calendar, not from its list of ${p.total}` : undefined }, dates(p) || faint("no dates")),
       el("td", { "data-label": "tracked", title: METHODS[p.method][1] }, METHODS[p.method][0]),
-      el("td", { "data-label": "last change" }, fresh ? el("span", { title: fresh[1] }, fresh[0]) : faint("unknown")),
-      el("td", { class: "end" }, p.kind === "synced" ? faint("by sync") : el("button", { class: "back", type: "button", disabled: Boolean(data.pending || p.lost), "aria-label": `add solves to ${p.name}`, onclick: () => go(`#/platform/${p.id}/add`) }, "add solves")))
+      el("td", { "data-label": "up to date" }, fresh ? el("span", { title: fresh[1] }, fresh[0]) : faint("unknown")),
+      el("td", { class: "end" }, p.kind === "synced" ? el("button", { class: "back", type: "button", disabled: Boolean(data.pending), "aria-label": `sync ${p.name}`, onclick: () => go("#/practice/sync") }, "sync") : el("button", { class: "back", type: "button", disabled: Boolean(data.pending || p.lost), "aria-label": `add solves to ${p.name}`, onclick: () => go(`#/platform/${p.id}/add`) }, "add solves")))
   }
   function draw() {
     const q = filter.query.trim().toLowerCase()
@@ -114,7 +125,7 @@ export async function practicePage() {
     const solves = q ? shown.flatMap((p) => p.items.filter((i) => `${i.name} ${i.category} ${(i.tags ?? []).join(" ")}`.toLowerCase().includes(q)).map((i) => [p, i])) : []
     list.replaceChildren(named.length
       ? el("table", { class: "records" },
-          el("thead", {}, el("tr", {}, ["platform", "solves", "on days", "tracked", "last change", ""].map((h) => el("th", { scope: "col", class: h === "solves" ? "num" : undefined }, h)))),
+          el("thead", {}, el("tr", {}, ["platform", "solves", "in the calendar", "tracked", "up to date", ""].map((h) => el("th", { scope: "col", class: h === "solves" ? "num" : undefined }, h)))),
           el("tbody", {}, named.map(row)))
       : solves.length ? "" : el("p", { class: "empty" }, data.platforms.length ? "nothing matches that." : "no practice yet. add the first platform ^^"))
     found.replaceChildren(solves.length ? section("solves with that in them", solves.length, el("ul", {}, solves.slice(0, 12).map(([p, i]) => el("li", {},
@@ -126,7 +137,8 @@ export async function practicePage() {
   $("#main").replaceChildren(el("div", { class: "page" },
     el("header", { class: "bar" },
       el("div", {}, el("h1", {}, "practice"),
-        el("p", { class: "soft" }, `${count(shownPublic, "solve")} on ${count(data.platforms.filter((p) => p.public && p.total).length, "platform")}${onlyHere ? `, and ${onlyHere} on private ones` : ""}. challenge names you add here stay on this computer.`)),
+        el("p", { class: "counts" }, [[shownPublic, "on the website"], [onlyHere, "private, only here"], [shownPublic + onlyHere, "practice in all"]].map(([n, label]) => el("span", {}, el("b", {}, String(n)), ` ${label}`))),
+        el("p", { class: "hint" }, "competition solves are counted on their own page. names you add here stay on this computer.")),
       el("div", { class: "mini-actions" },
         el("button", { class: "btn", type: "button", disabled: data.pending, onclick: () => go("#/practice/new") }, "add platform"),
         el("button", { class: "btn solid", type: "button", disabled: data.pending, onclick: () => go("#/practice/add") }, "add solves"))),
@@ -136,7 +148,7 @@ export async function practicePage() {
       picker("tracked", filter.method, [["all", "tracked any way"], ...Object.entries(METHODS).map(([k, [name]]) => [k, name])], (v) => { filter.method = v; draw() }),
       picker("sort by", filter.sort, [["solves", "most solves"], ["name", "name"], ["date", "newest solve"]], (v) => { filter.sort = v; draw() })),
     list, found,
-    data.platforms.some((p) => p.kind === "synced") && el("p", { class: "sub" }, SYNC_HINT),
+    data.platforms.length > 0 && words(data),
     versions(data)))
 }
 
@@ -339,10 +351,11 @@ export async function platformPage(id) {
     el("header", { class: "bar" },
       el("div", {}, el("button", { class: "back", type: "button", onclick: () => go("#/practice") }, "← practice"), el("h1", { class: "with-icon" }, icon(p.icon), p.name),
         el("p", { class: "soft" }, facts.join(" · ")),
-        el("p", { class: "with-icon tally" }, el("b", {}, count(p.total, "solve")), faint([p.dated ? `${p.dated} with a date` : "none with a date", extra > 0 && `${extra} not listed here`].filter(Boolean).join(" · ")))),
+        el("p", { class: "with-icon tally" }, el("b", {}, count(p.total, "solve")), faint([p.heat ? `${dates(p)} in its calendar` : p.dated ? `${dates(p)} in the calendar` : "none with a date", extra > 0 && `${extra} not listed here`].filter(Boolean).join(" · ")))),
       el("div", { class: "mini-actions" },
         p.url && el("a", { class: "btn", href: p.url, target: "_blank", rel: "noreferrer" }, "website ↗"),
         el("button", { class: "btn", type: "button", disabled: blocked, onclick: (e) => attempt(e, editSettings) }, "edit details"),
+        synced && el("button", { class: "btn solid", type: "button", disabled: blocked, onclick: (e) => attempt(e, async () => (await import("./sync.js")).checkFor([id])) }, "check for updates"),
         !synced && el("button", { class: "btn", type: "button", disabled: Boolean(data.pending), onclick: (e) => attempt(e, editTotal) }, p.own === undefined ? "set a total" : "update the total"),
         !synced && el("button", { class: "btn solid", type: "button", disabled: blocked, onclick: () => go(`${route}/add`) }, "add solves"))),
     banners({ ...data, platforms: [p] }, again),
@@ -360,8 +373,7 @@ export async function platformPage(id) {
         !(p.username || p.profile || p.notes) && el("p", { class: "empty" }, "no username, profile or notes."))),
       section("where the numbers come from", undefined,
         el("p", { class: "soft" }, `${METHODS[p.method][1]}.`),
-        p.heat && el("p", { class: "sub" }, `${p.name}'s own calendar counts ${p.heat.count} on ${count(p.heat.days, "day")}. ${p.heat.count === p.total ? "that matches." : `its list has ${p.total}. both are shown the way the platform gives them, and studio corrects neither.`}`),
-        synced && el("p", { class: "sub" }, SYNC_HINT),
+        p.heat && el("p", { class: "sub" }, `${p.name} gives two things. its list of solved challenges has ${p.total}. its calendar only says how many per day: ${p.heat.count} on ${day(p.heat.days)}. ${p.heat.count === p.total ? "they match." : "it does not say which challenge was on which day, so the difference cannot be explained from here. studio shows both and corrects neither."}`),
         el("p", { class: "sub" }, p.source))),
     (p.kind === "own" || (!synced && !p.total)) && el("details", {}, el("summary", {}, "remove this platform"),
       el("p", { class: "soft" }, "its solves and notes go. drafts stay, and you can undo it afterwards."),

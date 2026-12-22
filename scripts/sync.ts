@@ -7,9 +7,9 @@
 import { join } from "node:path"
 import { collect, dayIn, type Entry, type Overlap } from "../src/lib/activity"
 import { parseDailyCounts } from "../src/lib/picoctf"
-import { parseModules, parseSolves, pwnEntries, type Names } from "../src/lib/pwncollege"
 import { datesToCheck } from "../src/lib/solved"
-import { decide, mergeImported, overlapsOf, parseCryptoHack, sameNameAs } from "../src/lib/sync"
+import { decide, mergeImported, overlapsOf, sameNameAs } from "../src/lib/sync"
+import { askCryptoHack, askPwnCollege, CRYPTOHACK, PWNCOLLEGE, type Ask, type Reply } from "./fetch-solves"
 import { Cancel, run, say, until, yes } from "./prompt"
 import {
   PLATFORMS,
@@ -24,126 +24,43 @@ import {
   type Platform,
 } from "./store"
 
-const HOUR = 3_600_000
-
 type Fetched = {
   incoming: Entry[]
   /** private bookkeeping, written only once the records are accepted */
   commit: () => void
   notes: string[]
-  failed?: boolean
+  failed?: string[]
 }
 
 type Importer = (account: Account, fresh: boolean, saved: Entry[]) => Promise<Fetched>
 
-const WEEK = 7 * 24 * HOUR
+const ask = (account: Account, fresh: boolean, base: string): Ask => ({
+  base,
+  username: account.username,
+  showNames: account.showNames !== false,
+  fresh,
+  say,
+  cache: {
+    read: (label) => readJson<Reply | null>(join(PRIVATE, "raw", `${label}.json`), null),
+    write: (label, reply) => writeJson(join(PRIVATE, "raw", `${label}.json`), reply),
+  },
+})
 
-/** reuses a young enough reply, so repeat runs do not hit the site again */
-async function download(platform: Platform, url: string, fresh: boolean, label: string, maxAge = HOUR) {
-  const cache = join(PRIVATE, "raw", `${label}.json`)
-  const saved = readJson<{ url: string; at: number; body: unknown } | null>(cache, null)
-  if (!fresh && saved?.url === url && Date.now() - saved.at < maxAge) {
-    say(`using the ${label} reply fetched ${Math.round((Date.now() - saved.at) / 60_000)} min ago (--fresh to refetch)`)
-    return { body: saved.body, cached: true, keep: () => {} }
-  }
-  let response: Response
-  try {
-    response = await fetch(url, {
-      headers: { "User-Agent": "rinverse-activity-sync" },
-      signal: AbortSignal.timeout(30_000),
-    })
-  } catch (error) {
-    throw new Error(`could not reach ${platform}: ${(error as Error).message}. nothing changed.`)
-  }
-  if (!response.ok) {
-    const detail = await response.json().then((b) => (b as { error?: string }).error, () => undefined)
-    throw new Error(`${platform} answered ${response.status}${detail ? ` (${detail})` : ""}. nothing changed.`)
-  }
-  const body = await response.json().catch(() => {
-    throw new Error(`${platform} did not send json. nothing changed.`)
-  })
-  // cached only once it has been understood
-  return { body, cached: false, keep: () => writeJson(cache, { url, at: Date.now(), body }) }
-}
-
-const cryptohack: Importer = async (account, fresh) => {
-  // documented in https://cryptohack.org/faq/
-  const base = process.env.ACTIVITY_CRYPTOHACK_URL ?? "https://cryptohack.org/api/user"
-  const url = `${base}/${encodeURIComponent(account.username)}/`
-  const reply = await download("cryptohack", url, fresh, "cryptohack")
-  const incoming = parseCryptoHack(reply.body, account.username, account.showNames !== false)
-  reply.keep()
-  return { incoming, commit: () => {}, notes: [] }
-}
+const cryptohack: Importer = async (account, fresh) => ({
+  ...(await askCryptoHack(ask(account, fresh, process.env.ACTIVITY_CRYPTOHACK_URL ?? CRYPTOHACK))),
+  commit: () => {},
+})
 
 const pwncollege: Importer = async (account, fresh, saved) => {
-  // not documented; see github.com/pwncollege/dojo, site/dojo/api/v1/dojos.py
   const override = process.env.ACTIVITY_PWNCOLLEGE_URL
-  const base = override ?? "https://pwn.college/pwncollege_api/v1/dojos"
-  const dojos = account.dojos ?? []
-  if (!dojos.length) throw new Error("no dojos yet. run: bun run activity:setup pwncollege add <dojo>")
-
-  const get = async (path: string, label: string, maxAge: number, skipCache: boolean) => {
-    const reply = await download("pwncollege", `${base}/${path}`, skipCache, label, maxAge)
-    // one request a second is plenty for a personal sync
-    if (!reply.cached && !override) await new Promise((resolve) => setTimeout(resolve, 1000))
-    return reply
-  }
-
-  const found: Parameters<typeof pwnEntries>[0] = []
-  const notes: string[] = []
-  let failed: Error | undefined
-  for (const dojo of dojos) {
-    try {
-      const listed = await get(
-        `${dojo}/solves?username=${encodeURIComponent(account.username)}`,
-        `pwncollege-${dojo}-solves`,
-        HOUR,
-        fresh,
-      )
-      const solves = parseSolves(listed.body)
-      listed.keep()
-      let names = {}
-      if (solves.length && account.showNames !== false) {
-        const label = `pwncollege-${dojo}-modules`
-        let modules = await get(`${dojo}/modules`, label, WEEK, fresh)
-        names = parseModules(modules.body)
-        // a solve the cached list does not know: ask once more
-        if (modules.cached && solves.some((s) => !(`${s.module}/${s.challenge}` in names))) {
-          modules = await get(`${dojo}/modules`, label, WEEK, true)
-          names = parseModules(modules.body)
-        }
-        modules.keep()
-      }
-      say(`${dojo}: ${solves.length} solve(s)`)
-      found.push({ dojo, solves, names })
-    } catch (error) {
-      failed = error as Error
-      say(`${dojo}: ${failed.message}`)
-    }
-  }
-  if (!found.length) throw failed!
-
-  const ledgerFile = join(PRIVATE, "pwncollege-ledger.json")
-  const result = pwnEntries(found, readJson(ledgerFile, {}), saved, account.showNames !== false)
-  // per module, to compare with the progress shown on the site
-  const moduleOf = new Map<string, string>()
-  for (const { solves, names } of found) {
-    for (const s of solves) {
-      const listed = (names as Names)[`${s.module}/${s.challenge}`]
-      if (!moduleOf.has(s.timestamp)) moduleOf.set(s.timestamp, listed?.module ?? s.module)
-    }
-  }
-  const totals = new Map<string, number>()
-  for (const module of moduleOf.values()) totals.set(module, (totals.get(module) ?? 0) + 1)
-  if (totals.size) notes.push(`by module: ${[...totals].map(([m, n]) => `${m} ${n}`).join(", ")}`)
-  if (result.repeats) notes.push(`${result.repeats} listed in more than one dojo, counted once`)
-  return {
-    incoming: result.entries,
-    commit: () => writeJson(ledgerFile, result.ledger),
-    notes,
-    failed: Boolean(failed),
-  }
+  const file = join(PRIVATE, "pwncollege-ledger.json")
+  const { ledger, ...found } = await askPwnCollege(
+    { ...ask(account, fresh, override ?? PWNCOLLEGE), pause: override ? 0 : 1000 },
+    account.dojos ?? [],
+    readJson(file, {}),
+    saved,
+  )
+  return { ...found, commit: () => writeJson(file, ledger) }
 }
 
 // no request: the daily numbers are read from a file you put there
@@ -219,7 +136,7 @@ async function sync(platform: Platform, account: Account, fresh: boolean, review
   const file = `${platform}.json`
   const saved = readEntries(file)
   const fetched = await IMPORTERS[platform]!(account, fresh, saved)
-  if (fetched.failed) process.exitCode = 1
+  if (fetched.failed?.length) process.exitCode = 1
   const today = dayIn(new Date())
   const incoming = fetched.incoming.filter((e) => e.day <= today)
   if (!incoming.length) {

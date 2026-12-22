@@ -1,8 +1,9 @@
 /* What the competitions page may ask for. */
 import { Invalid } from "../backup"
+import { ctfEvents } from "../writeups"
 import { competitionsOf, draftFromSolve, type Op, planChange, recoverSave, saveChange } from "./service"
 
-export function competitionRoutes(root: string, backupDir: string, now: () => Date, reply: (status: number, body: unknown) => Response) {
+export function competitionRoutes(root: string, backupDir: string, now: () => Date, reply: (status: number, body: unknown) => Response, fetched?: (id: string, before: number, after: number) => void) {
   return async (request: Request, { pathname }: URL) => {
     if (request.method === "GET") return pathname === "/api/competitions" ? reply(200, competitionsOf(root, now())) : reply(404, { error: "not found" })
     const input = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
@@ -20,7 +21,14 @@ export function competitionRoutes(root: string, backupDir: string, now: () => Da
       }
       case "/api/competitions/save":
         if (input.confirm !== true || typeof input.token !== "string") return reply(400, { error: "saving needs your confirmation" })
-        return reply(200, saveChange({ root, backupDir, ...change(), token: input.token, now: now() }))
+        {
+          const solves = () => ctfEvents(root).reduce((n, e) => n + e.solves.length, 0)
+          const before = solves()
+          const done = saveChange({ root, backupDir, ...change(), token: input.token, now: now() })
+          // rows that came straight from a ctfd site: its line in the sync history says they are saved
+          if (typeof input.fetched === "string") fetched?.(input.fetched, before, solves())
+          return reply(200, done)
+        }
       case "/api/competitions/draft":
         if (typeof input.uid !== "string") throw new Invalid("which solve?")
         return reply(200, { id: draftFromSolve(root, input.uid, now()) })

@@ -27,6 +27,9 @@ import { listVersions, readVersion, restoreVersion, saveVersion } from "../servi
 import { previewOg } from "../services/og"
 import { competitionRoutes } from "../services/competitions/routes"
 import { practiceRoutes } from "../services/practice/routes"
+import { createCtfd } from "../services/sync/ctfd"
+import { syncRoutes } from "../services/sync/routes"
+import { createSync, type Net } from "../services/sync/service"
 import { importRoutes } from "../services/import/routes"
 import { pendingPublish, plan, publish, recoverPublish, siteBuild, type Build } from "../services/publish"
 
@@ -83,9 +86,9 @@ const MAX_MS = 12 * 3_600_000
 const token = () => randomBytes(32).toString("base64url")
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
-export type Options = { root: string; backupDir: string; port: number; now?: () => Date; build?: Build }
+export type Options = { root: string; backupDir: string; port: number; now?: () => Date; build?: Build; net?: Net }
 
-export function createApp({ root, backupDir, port, now = () => new Date(), build = siteBuild }: Options) {
+export function createApp({ root, backupDir, port, now = () => new Date(), build = siteBuild, net }: Options) {
   /** while the site is being built with new files in place, nothing else changes them */
   let publishing = false
   const codes = new Map<string, number>()
@@ -98,7 +101,9 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     })
 
   const imports = importRoutes(root, backupDir, now, reply)
-  const competitions = competitionRoutes(root, backupDir, now, reply)
+  const ctfd = createCtfd(root, now, net)
+  const sync = syncRoutes(createSync(root, backupDir, now, net), ctfd, reply)
+  const competitions = competitionRoutes(root, backupDir, now, reply, ctfd.saved)
   const practice = practiceRoutes(root, backupDir, now, reply)
   const nonce = token()
   const serve = (content: string | Uint8Array<ArrayBuffer>, type: string, extra: Record<string, string> = {}) =>
@@ -247,6 +252,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     const time = now().getTime()
     if (time - session.seen > IDLE_MS || time - session.created > MAX_MS) {
       sessions.delete(id!)
+      ctfd.forget(id!)
       return undefined
     }
     session.seen = time
@@ -325,6 +331,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       if (!same(request.headers.get("x-studio-csrf") ?? "", session.csrf)) return reply(403, { error: "missing token" })
       if (pathname === "/api/session/end") {
         sessions.delete(session.id)
+        ctfd.forget(session.id)
         return reply(200, {})
       }
       if (publishing && pathname !== "/api/render") return reply(409, { error: "publishing is running. try again in a moment" })
@@ -332,6 +339,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       if (/^\/api\/import(\/|$)/.test(pathname)) return imports(request, url)
       if (/^\/api\/competitions(\/|$)/.test(pathname)) return competitions(request, url)
       if (/^\/api\/practice(\/|$)/.test(pathname)) return practice(request, url)
+      if (/^\/api\/sync(\/|$)/.test(pathname)) return sync(request, url, session.id)
       return /^\/api\/(writeups|render)/.test(pathname) ? writeups(request, url) : backups(request, pathname)
     }
 
@@ -343,6 +351,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     if (/^\/api\/import(\/|$)/.test(pathname)) return imports(request, url)
     if (/^\/api\/competitions(\/|$)/.test(pathname)) return competitions(request, url)
     if (/^\/api\/practice(\/|$)/.test(pathname)) return practice(request, url)
+    if (/^\/api\/sync(\/|$)/.test(pathname)) return sync(request, url, session.id)
     return backups(request, pathname)
   }
 

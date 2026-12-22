@@ -5,6 +5,7 @@
   command (or a later studio) does those.
 */
 import { dayIn, eventSlug, looksLikeFlag, type Entry } from "./activity"
+import { TIME_ZONE } from "./time"
 
 export type CtfSolve = {
   /** ours, random and stable: what a write-up can point at with "uid: solve:<uid>" */
@@ -98,8 +99,10 @@ const KNOWN: [RegExp, string][] = [
 export const siteCategory = (text: string) =>
   KNOWN.find(([pattern]) => pattern.test(text))?.[1] ?? text.trim().toLowerCase()
 
-/** CTFd stores UTC; a time without a zone is read as that */
-function dayOfSolve(value: unknown, today: string) {
+const clock = new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+
+/** CTFd stores UTC; a time without a zone is read as that. both are given in the site's time zone */
+function whenSolved(value: unknown, today: string) {
   if (value === undefined || value === null || value === "") return undefined
   const text = String(value)
   const zoned = /(z|[+-]\d{2}:?\d{2})$/i.test(text) ? text : `${text}Z`
@@ -109,7 +112,7 @@ function dayOfSolve(value: unknown, today: string) {
   }
   const day = dayIn(time)
   if (day > today) throw new Error(`solve dated in the future: ${day}`)
-  return day
+  return { day, time: clock.format(time) }
 }
 
 const sameRef = (a: CtfSolve, b: CtfSolve) => a.ref !== undefined && a.ref === b.ref
@@ -142,28 +145,31 @@ export function parseCtfd(input: unknown, today: string): CtfSolve[] {
 /**
  * The same file for a screen where you choose: who solved what, when it says so.
  * Whose solves they are is never decided here. A name is only there to choose by.
+ * The time of day comes along: it is only ever kept in the private list.
  */
 export function readCtfd(input: unknown, today: string) {
   const people = [...Map.groupBy(rowsOf(input), ownerOf)].map(([owner, rows]) => ({
+    owner,
     name: owner === undefined ? undefined : String(rows.find((r) => typeof r.user?.name === "string")?.user.name ?? `account ${owner}`),
-    solves: solvesOf(rows, today),
+    solves: solvesOf(rows, today, true),
   })).filter((p) => p.solves.length)
   return { people, team: people.length > 1 }
 }
 
-function solvesOf(rows: Row[], today: string) {
+function solvesOf(rows: Row[], today: string, exact = false) {
   const solves: CtfSolve[] = []
   for (const row of rows) {
     if (row?.type !== undefined && row.type !== "correct") continue
-    const { name, category, id } = row?.challenge ?? {}
+    const { name, category, id, value } = row?.challenge ?? {}
     if (typeof name !== "string" || !name.trim()) throw new Error("a solve has no challenge name")
     const ref = id ?? row.challenge_id
-    const day = dayOfSolve(row.date, today)
+    const at = whenSolved(row.date, today)
     const solve: CtfSolve = {
       ...(typeof ref === "number" && { ref }),
       name: name.trim(),
       category: siteCategory(typeof category === "string" && category.trim() ? category : "misc"),
-      ...(day && { day }),
+      ...(at && { day: at.day, ...(exact && { time: at.time }) }),
+      ...(exact && typeof value === "number" && value >= 0 && { points: value }),
     }
     if (!solves.some((s) => sameRef(s, solve))) solves.push(solve)
   }

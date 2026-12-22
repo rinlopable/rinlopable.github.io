@@ -1,5 +1,6 @@
 // Many solves at once: paste or type, see what each row is, correct it, then save it all or nothing.
 import { act, confirmation, count, el, $, go, send } from "./ui.js"
+import { ctfdPanel } from "./ctfd.js"
 import { competitionPage, load, picker, SOLVE_CATEGORIES } from "./competitions.js"
 import { entryTable, SAME } from "./entry-table.js"
 import { review, savedNotice } from "./save-preview.js"
@@ -13,8 +14,9 @@ const MORE = ["time", "difficulty", "author", "tags"]
 const HINTS = { day: "dd/mm/yyyy", time: "14:05", points: "", name: "challenge name" }
 const blank = () => ({ row: emptyRow() })
 
-export async function addSolvesPage(id) {
-  const route = id ? `#/competition/${id}/add` : "#/competitions/add"
+/** `connect`: with the panel for the competition's own site open */
+export async function addSolvesPage(id, connect = false) {
+  const route = id ? `#/competition/${id}/${connect ? "ctfd" : "add"}` : "#/competitions/add"
   let data = await load()
   if (location.hash !== route) return
   if (data.pending || data.lost) return go("#/competitions")
@@ -24,11 +26,11 @@ export async function addSolvesPage(id) {
   const key = `studio-solves:${id ?? ""}`
   const kept = JSON.parse(sessionStorage.getItem(key) ?? "null")
   const { rows } = kept ?? { rows: [blank(), blank(), blank()] }
-  let { target, name, from, more } = kept ?? { target: id ?? data.events[0]?.id ?? "", name: "", from: undefined, more: false }
+  let { target, name, from, more, fetched } = kept ?? { target: id ?? data.events[0]?.id ?? "", name: "", from: undefined, more: false }
   if (target && !data.events.some((e) => e.id === target)) target = ""
   let timer, latest = 0
 
-  const remember = () => (filled().length || name ? sessionStorage.setItem(key, JSON.stringify({ rows, target, name, from, more })) : sessionStorage.removeItem(key))
+  const remember = () => (filled().length || name ? sessionStorage.setItem(key, JSON.stringify({ rows, target, name, from, more, fetched })) : sessionStorage.removeItem(key))
   const op = () => {
     const sent = filled().map(({ row, ref, decision }) => ({ row, ...(ref !== undefined && { ref }), ...(decision && { decision }) }))
     return target ? { type: "add", event: target, rows: sent, from } : { type: "create", fields: { name }, rows: sent, from }
@@ -36,7 +38,7 @@ export async function addSolvesPage(id) {
 
   const summary = el("p", { class: "grow", role: "status" })
   const save = el("button", { class: "btn solid", type: "button", disabled: true, onclick: () => act(save, "", async () => {
-    const done = await review(op(), data.base, `save ${count(filled().length, "row")}?`).catch(async (error) => {
+    const done = await review(op(), data.base, `save ${count(filled().length, "row")}?`, "save", "competitions", { fetched }).catch(async (error) => {
       // someone else saved first: read again, your rows stay
       if (error.status === 409) { data = await load(); check() }
       throw error
@@ -126,24 +128,29 @@ export async function addSolvesPage(id) {
       try { json = JSON.parse(text) } catch { throw new Error("this file is not complete JSON.") }
       const { people: found, team } = readCtfd(json, data.today)
       if (!found.length) throw new Error("there are no solves in this file.")
+      choose(found, team, "this file")
+    } catch (error) {
+      told.textContent = error.message
+    }
+  }
+  /** nobody's solves become yours without this click */
+  function choose(found, team, source, receipt) {
       // your own names only put you on top of the list. taking them is still your click
-      const you = (p) => Boolean(p.name) && isAlias(p.name, data.aliases)
+      const you = (p) => p.you || (Boolean(p.name) && isAlias(p.name, data.aliases))
       found.sort((a, b) => you(b) - you(a))
       people.replaceChildren(el("div", { class: "solve-pick" },
-        el("p", {}, team ? "this file has solves of several people. which ones are yours?" : found[0].name ? "are these your own solves?" : "this file does not say who solved these. are they yours?"),
+        el("p", {}, team ? `${source} has solves of several people. which ones are yours?` : found[0].name ? "are these your own solves?" : `${source} does not say who solved these. are they yours?`),
         el("p", { class: "hint" }, "a team's solves are not all yours, so studio never decides this. whatever you take, you can still remove rows."),
         team && !data.aliases.length && el("p", { class: "hint" }, "add your names in the import center (“which ones are yours?”), and studio points at you here."),
         el("ul", {}, found.map((p) => el("li", {}, el("span", { class: "grow" }, p.name ?? "nobody named", " ", team && you(p) && el("span", { class: "pill" }, "maybe you"), " ", el("span", { class: "faint" }, `· ${count(p.solves.length, "solve")}: ${p.solves.slice(0, 3).map((s) => s.name).join(", ")}${p.solves.length > 3 ? "…" : ""}`)),
           el("button", { class: "btn small lav", type: "button", onclick: () => {
             people.replaceChildren()
             from = "ctfd"
+            fetched = receipt
             table.put(table.firstBlank(), p.solves.map((s) => ({ row: rowOf(s), ...(s.ref !== undefined && { ref: s.ref }) })))
             told.textContent = `${count(p.solves.length, "solve")} read into the table. nothing is saved yet.`
           } }, "these are mine")))),
         el("button", { class: "back", type: "button", onclick: () => people.replaceChildren() }, "none of them")))
-    } catch (error) {
-      told.textContent = error.message
-    }
   }
   const chooser = el("input", { type: "file", accept: ".json,.csv,.tsv,.txt", hidden: true, onchange: (e) => { const [file] = e.target.files; e.target.value = ""; if (file) open(file) } })
 
@@ -173,12 +180,16 @@ export async function addSolvesPage(id) {
     el("div", { class: "field" }, el("label", { for: "paste" }, "paste from a spreadsheet, a csv, or just the titles"), paste,
       el("div", { class: "mini-actions" }, el("button", { class: "btn small", type: "button", onclick: () => take(paste.value) }, "put in the table"),
         el("button", { class: "btn small", type: "button", onclick: () => chooser.click() }, "open a csv or ctfd file"), chooser, told)),
+    connect && ctfdPanel(event, (got) => {
+      if (got.people.length) choose(got.people, got.people.length > 1, got.host, got.id)
+      else people.replaceChildren()
+    }),
     people,
     el("div", { class: "stack tight" }, fill, table.node, el("div", { class: "mini-actions" }, el("button", { class: "btn small", type: "button", onclick: table.more }, "add a row"), moreButton,
       el("span", { class: "hint" }, "only a name and a category are needed. an unknown date stays empty."))),
     el("div", { class: "publish-bar" }, summary, el("button", { class: "btn", type: "button", onclick: async () => {
         if (filled().length > 2 && !(await confirmation("clear the table?", `${count(filled().length, "row")} go. nothing of it was saved.`, "clear it"))) return
-        from = undefined
+        from = fetched = undefined
         told.textContent = ""
         table.clear()
       } }, "clear the table"), save)))

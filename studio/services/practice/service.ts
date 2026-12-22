@@ -3,7 +3,7 @@
 
   - listed: picoCTF, PortSwigger, TryHackMe and Hack The Box. The private lists that
     `bun run activity:solved` keeps, with a few optional fields more.
-  - synced: CryptoHack and pwn.college. `bun run activity:sync` owns those records.
+  - synced: CryptoHack and pwn.college. a sync, here or in the terminal, owns those records.
     Studio only keeps your own notes about them, next to them and never in them.
   - your own: platforms you add here, and your backlog, in practice.json.
 
@@ -23,10 +23,11 @@ import type { OwnPlatform } from "../../../src/lib/solved-page"
 import { Conflict, createStore, sha256 } from "../../server/store"
 import { createBackup, Invalid, pendingRecovery, requireIgnored, resolveBackupDir } from "../backup"
 import { joinDocument, patchFrontmatter, splitDocument } from "../frontmatter"
-import { type Changes, createJournal, requireQuiet } from "../journal"
+import { readSync } from "../sync/history"
+import { type Changes, createJournal, type Op as JournalOp, requireQuiet } from "../journal"
 import { type Measured, measure, unmeasured } from "../preview"
-import { json } from "../publish"
 import { eventList, listWriteups, taken, writable } from "../writeups"
+import { daysPath, json, LISTED, liveOf, listPath, MANUAL, OWN, OWN_DAYS, ownDays, PRIVATE, readFile, same, SYNCED, type Synced, syncedPath, withArticles } from "./files"
 import { emptyRow, matchOf, OTHER, type Problems, readRow, type Row, rowOf, urlProblem } from "./rows"
 
 export type Item = {
@@ -50,7 +51,7 @@ export type Item = {
   /** a published write-up about it, by its address */
   writeup?: string
 }
-type About = Pick<Item, "url" | "tags" | "notes" | "revisit" | "writeup">
+export type About = Pick<Item, "url" | "tags" | "notes" | "revisit" | "writeup">
 export type Method = "individual" | "manual" | "aggregate"
 type Platform = {
   name?: string
@@ -82,8 +83,7 @@ export type Todo = Omit<About, "writeup"> & {
   /** the record it became. without a ref it waits for the sync to bring it */
   solved?: { platform: string; ref?: string }
 }
-type Own = { platforms: Record<string, Platform>; about: Record<string, About>; backlog: Todo[] }
-type Synced = "cryptohack" | "pwncollege"
+export type Own = { platforms: Record<string, Platform>; about: Record<string, About>; backlog: Todo[] }
 type State = { lists: Record<SolvedPlatform, Item[]>; own: Own }
 
 export type AddRow = { row: Row; notes?: string; decision?: "" | "skip" | "add" | "fill"; covered?: "" | "in" | "new" }
@@ -107,8 +107,6 @@ export type Op =
   | { type: "todo-solve"; uid: string; platform?: string; day?: string; time?: string; category?: string; difficulty?: string; decision?: AddRow["decision"]; covered?: AddRow["covered"] }
   | { type: "restore"; files: Record<string, string> }
 
-const LISTED = Object.keys(LEVELS) as SolvedPlatform[]
-const SYNCED: Synced[] = ["cryptohack", "pwncollege"]
 type Built = { name: string; icon: Category | "trophy"; url: string; other: string[] }
 const BUILT: Record<SolvedPlatform | Synced, Built> = {
   cryptohack: { name: "cryptohack", icon: "crypto", url: "https://cryptohack.org", other: [] },
@@ -122,41 +120,28 @@ const isListed = (id: string): id is SolvedPlatform => (LISTED as string[]).incl
 const isSynced = (id: string): id is Synced => (SYNCED as string[]).includes(id)
 const isBuilt = (id: string): id is keyof typeof BUILT => Object.hasOwn(BUILT, id)
 
-const PRIVATE = "data/activity/private"
-export const OWN = `${PRIVATE}/practice.json`
-const listPath = (p: SolvedPlatform) => `${PRIVATE}/${p}-solved.json`
-const PRIVATE_FILES = [OWN, ...LISTED.map(listPath)]
+/** what has earlier versions, and can be taken back: everything the rest is worked out from */
+const KEPT = [OWN, ...LISTED.map(listPath), ...SYNCED.map(syncedPath), MANUAL]
 const PUBLIC_OWN = "data/practice.json"
-const PUBLIC_DAYS = "data/activity/practice.json"
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-const says = (s: { name: string; category?: string; day?: string }) => [s.name, s.category?.toLowerCase(), s.day ?? "no date"].filter(Boolean).join(" · ")
+export const says = (s: { name: string; category?: string; day?: string }) => [s.name, s.category?.toLowerCase(), s.day ?? "no date"].filter(Boolean).join(" · ")
 const refOf = (i: Item) => i.uid ?? `~${solveKey(i.name, i.category)}`
-const clean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== "" && v !== false && !(Array.isArray(v) && !v.length))) as T
+export const clean = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== "" && v !== false && !(Array.isArray(v) && !v.length))) as T
 
 /* reading */
 
-function readFile<T>(root: string, path: string, fallback: T): T {
-  const store = createStore(root)
-  if (store.hash(path) === null) return fallback
-  try {
-    return JSON.parse(store.read(path).toString("utf8")) as T
-  } catch {
-    throw new Invalid(`${path} is not complete json. fix it in your editor, or bring it back from a backup`)
-  }
-}
 const shape = (own: Partial<Own>): Own => ({ ...own, platforms: own.platforms ?? {}, about: own.about ?? {}, backlog: own.backlog ?? [] })
-const readState = (root: string): State => ({
+export const readState = (root: string): State => ({
   lists: Object.fromEntries(LISTED.map((p) => [p, readFile<Item[]>(root, listPath(p), [])])) as State["lists"],
   own: shape(readFile<Partial<Own>>(root, OWN, {})),
 })
-const readSynced = (root: string) => Object.fromEntries(SYNCED.map((p) => [p, parseEntries(readFile(root, `data/activity/${p}.json`, []))])) as Record<Synced, Entry[]>
+export const readSynced = (root: string) => Object.fromEntries(SYNCED.map((p) => [p, parseEntries(readFile(root, syncedPath(p), []))])) as Record<Synced, Entry[]>
 const publishedOf = (root: string, p: SolvedPlatform) => readFile<Stats | null>(root, `data/solved/${p}.json`, null)?.total ?? 0
 
-const baseOf = (root: string) => {
+export const baseOf = (root: string) => {
   const store = createStore(root)
-  return sha256(JSON.stringify([...PRIVATE_FILES, ...SYNCED.map((p) => `data/activity/${p}.json`), ...LISTED.map((p) => `data/solved/${p}.json`)].map((path) => store.hash(path))))
+  return sha256(JSON.stringify([...KEPT, ...LISTED.map((p) => `data/solved/${p}.json`)].map((path) => store.hash(path))))
 }
 
 /** the one place that says how many: a list, and a total that already includes it */
@@ -170,15 +155,15 @@ function statsOf(state: State, id: string): Stats {
 }
 
 /** a synced solve the way the pages show it. its category is in the uid or the title */
-function syncedItem(platform: Synced, e: Entry) {
+export function syncedItem(platform: Synced, e: Entry) {
   const title = e.title ?? "no name"
   const at = title.indexOf(": ")
   return platform === "cryptohack"
     ? { name: title, category: e.uid?.split(":")[1]?.split("/")[0].replaceAll("-", " ") ?? OTHER, day: e.day }
     : { name: at < 0 ? title : title.slice(at + 2), category: at < 0 ? OTHER : title.slice(0, at), day: e.day }
 }
-const keyOf = (e: Entry) => e.uid ?? e.id
-const distinct = (entries: Entry[]) => [...new Map(entries.map((e) => [keyOf(e), e])).values()]
+export const keyOf = (e: Entry) => e.uid ?? e.id
+export const distinct = (entries: Entry[]) => [...new Map(entries.map((e) => [keyOf(e), e])).values()]
 
 /* the plan: every change is worked out here, and only written by savePractice */
 
@@ -201,7 +186,9 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
   const state: State = structuredClone(before)
   const { own } = state
   const synced = readSynced(root)
+  const syncedBefore = { ...synced }
   const writeups = listWriteups(root)
+  const live = liveOf(writeups.filter((w) => w.status === "published"))
   const changes: Changes = new Map()
   const out: Preview = { rows: [], errors: [], warnings: [], infos: [], added: [], changed: [], removed: [], links: [], platforms: [], ...unmeasured() }
   let opened = "platform" in op && op.platform ? op.platform : ""
@@ -215,7 +202,7 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
   const settings = (id: string) => (own.platforms[must(id)] ??= {})
   const itemsOf = (id: string): Item[] => {
     must(id)
-    if (isSynced(id)) throw new Invalid(`${nameOf(id)} is synced, so its solves come from bun run activity:sync. notes, tags and links are yours to add`)
+    if (isSynced(id)) throw new Invalid(`${nameOf(id)} is synced, so its solves come from the sync page. notes, tags and links are yours to add`)
     return isListed(id) ? state.lists[id] : (settings(id).items ??= [])
   }
   const itemOf = (id: string, ref: string) => {
@@ -556,7 +543,7 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
         if (!isSynced(op.platform)) target.linked = true
       } else {
         target.writeup = doc.id
-        out.infos.push("the published article itself is not changed. the link is only kept here")
+        out.infos.push("the published article itself is not changed. the calendar learns that both are one solve, so it counts once")
       }
       out.links.push(`${doc.title} ↔ ${nameOf(op.platform)}${doc.status === "draft" ? " (draft)" : ""}`)
       break
@@ -635,7 +622,7 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
           const kept = clean({ url: todo.url, tags: todo.tags, notes: todo.notes, ...own.about[ref] })
           if (Object.keys(kept).length) own.about[ref] = kept
           out.infos.push("the sync already counted it, so your total stays the same")
-        } else out.infos.push(`${nameOf(id)} is synced: it counts once bun run activity:sync brings it. nothing is added by hand, so it cannot count twice`)
+        } else out.infos.push(`${nameOf(id)} is synced: it counts once a sync brings it. nothing is added by hand, so it cannot count twice`)
       } else {
         const row: Row = { ...rowOf({ ...todo, category: op.category ?? todo.category ?? "" }), day: op.day ?? "", time: op.time ?? "", difficulty: op.difficulty ?? todo.difficulty ?? "" }
         // the record is the same thing as this one, so it keeps its id
@@ -663,9 +650,15 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
       const files = Object.entries(op.files ?? {})
       if (!files.length) throw new Invalid("choose a version")
       for (const [path, version] of files) {
-        if (!PRIVATE_FILES.includes(path) || (version !== "" && !store.snapshots(path).includes(version))) throw new Invalid("that version is not there any more")
+        if (!KEPT.includes(path) || (version !== "" && !store.snapshots(path).includes(version))) throw new Invalid("that version is not there any more")
         const old = version === "" ? undefined : JSON.parse(store.readSnapshot(path, version).toString("utf8"))
-        if (path === OWN) state.own = shape(old ?? {})
+        const sync = SYNCED.find((p) => syncedPath(p) === path)
+        if (sync) synced[sync] = parseEntries(old ?? [])
+        else if (path === MANUAL) {
+          changes.set(MANUAL, old ? json(parseEntries(old)) : null)
+          out.infos.push("what you logged by hand goes back too")
+        }
+        else if (path === OWN) state.own = shape(old ?? {})
         else state.lists[LISTED.find((p) => listPath(p) === path)!] = (old as Item[]) ?? []
       }
       const flat = (s: State) => new Map([...LISTED.flatMap((p) => s.lists[p].map((i) => [p, i] as const)), ...Object.entries(s.own.platforms).flatMap(([p, x]) => (x.items ?? []).map((i) => [p, i] as const))].map(([p, i]) => [`${p}/${i.uid ?? solveKey(i.name, i.category)}`, i]))
@@ -677,6 +670,13 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
         else if (!same(rowOf(old), rowOf(i))) out.changed.push({ before: says(old), after: says(i) })
       }
       for (const [key, i] of was) if (!byName(will, key, i)) out.removed.push(says(i))
+      for (const p of SYNCED) {
+        const [had, has] = [syncedBefore[p], synced[p]].map((list) => new Map(list.map((e) => [e.id, e])))
+        const line = (e: Entry) => says(syncedItem(p, e))
+        for (const [id, e] of has) if (!had.has(id)) out.added.push(line(e)); else if (!same(had.get(id), e)) out.changed.push({ before: line(had.get(id)!), after: line(e) })
+        for (const [id, e] of had) if (!has.has(id)) out.removed.push(line(e))
+        if (!same(syncedBefore[p], synced[p])) out.infos.push(`the next check of ${BUILT[p].name} finds what goes away here again`)
+      }
       const [had, has] = [before.own.backlog.length, state.own.backlog.length]
       if (had !== has) out.infos.push(`backlog: ${had} → ${has}`)
       out.infos.push("the lists as they are now stay in the earlier versions. drafts are not touched")
@@ -708,10 +708,10 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
         out.errors.push(`your private list of ${BUILT[p].name} has fewer solves than the ${published} on the website. bring it back from a backup first, or write down the platform's own total`)
         continue
       }
-      const [counts, days] = [`data/solved/${p}.json`, `data/activity/${p}-solved.json`]
+      const [counts, days] = [`data/solved/${p}.json`, daysPath(p)]
       if (stats.total) changes.set(counts, json(stats))
       else if (store.hash(counts) !== null) changes.set(counts, null)
-      if (stats.total || store.hash(days) !== null) changes.set(days, json(parseEntries(calendarEntries(p, is))))
+      if (stats.total || store.hash(days) !== null) changes.set(days, json(parseEntries(calendarEntries(p, is, live))))
       const heatmap = p === "picoctf" ? parseEntries(readFile(root, "data/activity/picoctf.json", [])) : []
       const known = new Set(datesToCheck(calendarEntries(p, was), heatmap).map((d) => `${d.day} ${d.dated}`))
       for (const d of datesToCheck(calendarEntries(p, is), heatmap)) if (!known.has(`${d.day} ${d.dated}`)) out.warnings.push(`${d.day}: ${d.dated} dated here, but picoctf's own heatmap shows ${d.shown}. is the date one off?`)
@@ -727,19 +727,19 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
       const { total, categories } = statsOf(state, id)
       return { name: state.own.platforms[id].name!, icon: state.own.platforms[id].icon ?? "misc", total, categories }
     })
-    const days = shown.flatMap((id) => {
-      const nth = new Map<string, number>()
-      return (state.own.platforms[id].items ?? []).filter((i) => i.day).sort((a, b) => a.day!.localeCompare(b.day!)).map((i): Entry => {
-        const n = (nth.get(i.day!) ?? 0) + 1
-        nth.set(i.day!, n)
-        return { id: `practice-${id}-${i.day}-${n}`, day: i.day!, source: "other", kind: "solve", count: 1, ...(i.linked && i.uid && { uid: `practice:${i.uid}` }), ...(i.writeup && { writeup: i.writeup }), origin: "import" }
-      })
-    })
+    const days = shown.flatMap((id) => ownDays(id, state.own.platforms[id].items ?? [], live))
     // nothing public: no file at all, so an unused platform leaves no trace
-    for (const [path, list] of [[PUBLIC_OWN, rows], [PUBLIC_DAYS, parseEntries(days)]] as const) {
+    for (const [path, list] of [[PUBLIC_OWN, rows], [OWN_DAYS, parseEntries(days)]] as const) {
       if (list.length) changes.set(path, json(list))
       else if (store.hash(path) !== null) changes.set(path, null)
     }
+  }
+
+  for (const p of SYNCED) {
+    const next = withArticles(synced[p], state.own.about, live)
+    if (!same(next, syncedBefore[p])) changes.set(syncedPath(p), json(parseEntries(next)))
+    const [was, is] = [syncedBefore[p], next].map((list) => distinct(list).length)
+    if (was !== is) out.platforms.push({ name: BUILT[p].name, before: was, after: is, public: true })
   }
 
   for (const id of [...LISTED, ...new Set([...customs(before), ...customs(state)])]) {
@@ -756,24 +756,26 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
 /* writing */
 
 const journalOf = (root: string) => createJournal<{ what: string }>(root, "practice")
-type Save = { root: string; backupDir: string; op: Op; base: string; token: string; now: Date; onWrite?: (path?: string) => void }
+type Where = { root: string; backupDir: string; now: Date; onWrite?: (path?: string) => void }
+type Work = { preview: { errors: string[] }; token: string; files: JournalOp[]; changes: Changes; empty: boolean }
 
-export function savePractice({ root, backupDir, op, base, token, now, onWrite }: Save) {
+/** works it out once more, and writes it whole or not at all. a sync is written the same way */
+export function write({ root, backupDir, now, onWrite }: Where, what: string, token: string, plan: () => Work) {
   const journals = journalOf(root)
   if (journals.pending()) throw new Conflict("an earlier save was interrupted. finish it or undo it first")
   requireQuiet(root, "practice")
   if (pendingRecovery(root)) throw new Conflict("a restore was interrupted. finish or undo that first, on the dashboard")
-  const work = planPractice(root, op, base, now)
+  const work = plan()
   if (work.token !== token) throw new Conflict("something changed since you looked at this. look at it again")
   if (work.preview.errors.length) throw new Invalid(work.preview.errors.join("; "))
-  if (work.empty) return { base, opened: work.opened, undo: undefined }
+  if (work.empty) return {}
   requireIgnored(root, [".studio/", ...work.files.map((f) => f.path)])
 
   createBackup({ root, dir: resolveBackupDir(root, backupDir), kind: "before-practice", now })
   const store = createStore(root)
   const undo: Record<string, string> = {}
   for (const { path, before } of work.files) {
-    const mine = PRIVATE_FILES.includes(path)
+    const mine = KEPT.includes(path)
     if (!mine && !path.startsWith("drafts/")) continue
     if (before === null) {
       if (mine) undo[path] = ""
@@ -783,7 +785,7 @@ export function savePractice({ root, backupDir, op, base, token, now, onWrite }:
     if (mine) undo[path] = store.snapshots(path).find((name) => name.split(".")[0].endsWith(`-${before.slice(0, 12)}`))!
   }
 
-  const journal = journals.start(work.files, work.changes, { what: op.type }, now)
+  const journal = journals.start(work.files, work.changes, { what }, now)
   try {
     const skipped = journals.apply(journal, "after", onWrite)
     if (skipped.length) throw new Error(`${skipped.join(", ")} changed in the meantime`)
@@ -795,7 +797,17 @@ export function savePractice({ root, backupDir, op, base, token, now, onWrite }:
   journals.clear()
   // a link lives in the draft too, so taking back only the list would leave half of it
   const whole = !work.files.some((f) => f.path.startsWith("drafts/")) && Object.keys(undo).length > 0
-  return { base: baseOf(root), opened: work.opened, ...(whole && { undo }) }
+  return whole ? { undo } : {}
+}
+
+export function savePractice({ op, base, token, ...where }: Where & { op: Op; base: string; token: string }) {
+  let opened = ""
+  const { undo } = write(where, op.type, token, () => {
+    const work = planPractice(where.root, op, base, where.now)
+    opened = work.opened
+    return work
+  })
+  return { base: baseOf(where.root), opened, undo }
 }
 
 export function recoverPractice(root: string, direction: "finish" | "undo") {
@@ -817,11 +829,12 @@ const written = (root: string, path: string) => {
   const at = join(root, path)
   return existsSync(at) ? statSync(at).mtime.toISOString() : undefined
 }
-function lastSync(root: string, id: string) {
+/** when you were last up to date with a platform, here or in the terminal */
+export function lastSync(root: string, id: string) {
   const raw = join(root, PRIVATE, "raw")
   const files = id === "picoctf" ? [`${PRIVATE}/exports/picoctf.json`]
     : isSynced(id) && existsSync(raw) ? readdirSync(raw).filter((f) => f.startsWith(id) && f.endsWith(".json")).map((f) => `${PRIVATE}/raw/${f}`) : []
-  return files.map((f) => written(root, f)).filter(Boolean).sort().at(-1)
+  return [readSync(root).platforms[id]?.success, ...files.map((f) => written(root, f))].filter(Boolean).sort().at(-1)
 }
 
 export function practiceOf(root: string, now: Date) {
@@ -856,6 +869,7 @@ export function practiceOf(root: string, now: Date) {
     const published = isListed(id) ? publishedOf(root, id) : 0
     const dated = items.filter((i) => i.day).length
     const heat = id === "picoctf" ? dates("data/activity/picoctf.json") : undefined
+    const days = new Set(items.flatMap((i) => i.day ?? [])).size
     const method = isSynced(id) ? "synced" : mine.total !== undefined ? "aggregate" : (mine.method ?? "individual")
     return {
       id,
@@ -872,12 +886,14 @@ export function practiceOf(root: string, now: Date) {
       own: mine.total,
       listed: items.length,
       dated,
+      /** different days among those */
+      days,
       heat: heat?.count ? heat : undefined,
       levels: isListed(id) ? LEVELS[id] : undefined,
       lost: published > total ? published : undefined,
       updated: isSynced(id) ? undefined : isListed(id) ? written(root, listPath(id)) : mine.updated,
       synced: lastSync(root, id),
-      source: isSynced(id) ? `bun run activity:sync → data/activity/${id}.json` : isListed(id) ? listPath(id) : OWN,
+      source: isSynced(id) ? `data/activity/${id}.json` : isListed(id) ? listPath(id) : OWN,
       items,
     }
   }
@@ -896,10 +912,10 @@ export function practiceOf(root: string, now: Date) {
       return { ...t, state: t.status !== "solved" ? undefined : record ? "counted" : t.solved && !t.solved.ref ? "waiting" : "gone" }
     }),
     writeups: writeups.filter((w) => !w.uid && !linkedIds.has(w.id)).map((w) => ({ id: w.id, title: w.title, status: w.status, group: w.group.name })),
-    versions: PRIVATE_FILES.flatMap((path) => store.snapshots(path).slice(0, 15).flatMap((version) => {
+    versions: KEPT.flatMap((path) => store.snapshots(path).slice(0, 15).flatMap((version) => {
       const at = version.match(/^(\d{4}-\d\d-\d\dT\d\d)(\d\d)(\d\d)(\d{3})Z/)
-      const id = LISTED.find((p) => listPath(p) === path)
-      return at ? [{ path, version, at: `${at[1]}:${at[2]}:${at[3]}.${at[4]}Z`, name: id ? BUILT[id].name : "your platforms, notes and backlog" }] : []
+      const id = LISTED.find((p) => listPath(p) === path) ?? SYNCED.find((p) => syncedPath(p) === path)
+      return at ? [{ path, version, at: `${at[1]}:${at[2]}:${at[3]}.${at[4]}Z`, name: id ? BUILT[id].name : path === MANUAL ? "what you logged by hand" : "your platforms, notes and backlog" }] : []
     })).sort((a, b) => b.at.localeCompare(a.at)),
   }
 }

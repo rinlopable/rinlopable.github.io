@@ -22,6 +22,7 @@ import {
   type Stats,
 } from "../src/lib/solved"
 import { ask, Cancel, run, say, until, yes } from "./prompt"
+import { publishedWriteups } from "./writeups"
 import { DATA, PRIVATE, readJson, requireIgnored, ROOT, writeJson } from "./store"
 
 type Item = { name: string; category: string; difficulty: string; day?: string; extra?: boolean }
@@ -55,7 +56,9 @@ function publish(p: SolvedPlatform) {
   const items = load(p)
   const stats = statsOf(p, items)
   if (!stats.total) return say(`${p}: no private list, the public files are left alone`)
-  const dated = parseEntries(calendarEntries(p, items))
+  // a solve points at its write-up only once that is published
+  const live = new Set(publishedWriteups().flatMap((w) => (w.uid ? [w.id, w.uid] : [w.id])))
+  const dated = parseEntries(calendarEntries(p, items, live))
   writeJson(join(PUBLIC, `${p}.json`), stats)
   writeJson(join(DATA, `${p}-solved.json`), dated)
   say(`${p}: ${stats.total} counted, ${dated.length} dated on the calendar`)

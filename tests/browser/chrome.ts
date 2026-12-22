@@ -96,6 +96,8 @@ export async function openBrowser(profile: string) {
         await send("DOM.setFileInputFiles", { nodeId, files: [file] }, sessionId)
       },
       async picture(path: string) {
+        // a tab behind another one draws nothing, and its picture would take minutes
+        await send("Page.bringToFront", {}, sessionId)
         await Bun.write(path, Buffer.from((await send("Page.captureScreenshot", { format: "png" }, sessionId)).data, "base64"))
       },
     }
