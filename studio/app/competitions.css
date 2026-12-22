@@ -102,7 +102,25 @@ dialog.ask h2:focus-visible { outline: none }
 /* sync */
 .counts { display: flex; flex-wrap: wrap; gap: 2px 20px; color: var(--soft); font-variant-numeric: tabular-nums }
 .counts b { color: var(--text); font-weight: 600 }
-.sync .ok { color: var(--ok) }
+.mark { display: inline-flex; align-items: baseline; gap: 7px; white-space: nowrap }
+.mark i { width: 1ch; font: 600 13px PlexMono, monospace; text-align: center; color: var(--faint) }
+.mark[data-mark="ok"] i { color: var(--ok) }
+.mark[data-mark="fresh"] :is(i, span), .mark[data-mark="busy"] i { color: var(--lav) }
+.mark[data-mark="ask"] i, .mark[data-mark="bad"] i { color: var(--warn) }
+.how { display: grid; gap: 2px; min-width: 0 }
+.why { margin: 0; font-size: 13px }
+.why summary { color: var(--soft) }
+.why p { padding: 4px 0 2px; color: var(--soft) }
+.gap { display: block; font-size: 12px; color: var(--faint) }
+.past details { flex: 1; min-width: 0; margin: 0 }
+.past summary { padding: 0; color: var(--text) }
+.entry-line { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; width: calc(100% - 20px); vertical-align: top }
+.story { display: grid; gap: 8px; padding: 6px 0 8px 18px; font-size: 13px; color: var(--soft); overflow-wrap: anywhere }
+.connection { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px }
+@media (prefers-reduced-motion: no-preference) {
+  .mark[data-mark="busy"] i { animation: busy 1.2s ease-in-out infinite alternate }
+  @keyframes busy { from { opacity: .35 } }
+}
 .questions li { align-items: flex-start; flex-wrap: wrap; gap: 8px 14px; padding: 10px 0 }
 .questions li > .grow { min-width: min(280px, 100%) }
 .questions .pill { margin-left: 8px }

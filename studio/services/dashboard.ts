@@ -7,6 +7,9 @@ import { collect, dayIn, parseEntries, type Entry, type WriteupSource } from "..
 import { competitions } from "../../src/lib/competitions"
 import type { PublicEvent } from "../../src/lib/ctfd"
 import type { Stats } from "../../src/lib/solved"
+import { isDateOnly } from "../../src/lib/time"
+import { siteZone } from "./settings/connections"
+import { readSettings } from "./settings/store"
 import { type OwnPlatform, practicePlatforms } from "../../src/lib/solved-page"
 import { interruptedIn } from "./journal"
 import { createSafeFs, type SafeFs } from "../server/safe-fs"
@@ -25,7 +28,7 @@ export type StudioWriteup = {
 const day = (value: unknown) => {
   if (!value) return undefined
   const date = new Date(value as string)
-  return Number.isNaN(date.getTime()) ? undefined : dayIn(date)
+  return Number.isNaN(date.getTime()) ? undefined : isDateOnly(date) ? date.toISOString().slice(0, 10) : dayIn(date)
 }
 
 function readWriteups(fs: SafeFs) {
@@ -125,6 +128,8 @@ export function statistics(fs: SafeFs, now: Date) {
     practice,
     competitions: counted.rows.map(({ name, total }) => ({ name, total })),
     activity,
+    /** the same days as records, with why each counts the way it does */
+    calendar: { ...calendar, entries: [...activityFiles].flatMap(([path, entries]) => entries.map((e) => ({ ...e, path }))) },
     /** files that could not be read */
     warnings,
     /** things the counting wants you to know */
@@ -133,12 +138,13 @@ export function statistics(fs: SafeFs, now: Date) {
 }
 
 export function loadDashboard({ root, backupDir, now }: { root: string; backupDir: string; now: Date }) {
-  const { all, ...numbers } = statistics(createSafeFs(root), now)
+  const { all, calendar: _, ...numbers } = statistics(createSafeFs(root), now)
   const view = ({ id, title, group, category, draft, edited }: (typeof all)[number]): StudioWriteup => ({
     id, title, category, draft, edited, group: group.name,
   })
   return {
     ...numbers,
+    warnings: [...numbers.warnings, ...[readSettings(root).problem, siteZone(root).problem].flatMap((p) => (p ? [p] : []))],
     drafts: all.filter((w) => w.draft).map(view),
     published: all.filter((w) => !w.draft).map(view),
     backup: backupStatus(root, backupDir),

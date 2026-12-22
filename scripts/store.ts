@@ -38,7 +38,10 @@ export const PLATFORMS = [
 ] as const
 export type Platform = (typeof PLATFORMS)[number]
 
-export type Account = { username: string; enabled: boolean; showNames?: boolean; dojos?: string[] }
+export type Account = { username: string; enabled: boolean; showNames?: boolean; dojos?: string[]
+  /** the account the saved solves came from, when it is not this one */
+  recordsOf?: string
+}
 export type Accounts = Record<Platform, Account>
 
 export function readAccounts(): Accounts {

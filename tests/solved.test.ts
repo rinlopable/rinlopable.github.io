@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import activity from "../data/activity/picoctf.json"
-import { LEVELS, platformStats, summarize, type Stats } from "../src/lib/solved"
+import { labelOf, LEVELS, platformStats, summarize, type Stats, unsortedNote } from "../src/lib/solved"
 
 const item = { id: 1, name: "secret name", category: "Cryptography", difficulty: "Easy" }
 const levels = LEVELS.picoctf
@@ -24,6 +24,12 @@ describe("the public solve counts", () => {
     expect(platformStats([...list, { ...item, name: "c", extra: true }], levels, 68).total).toBe(69)
     // a list that outgrew an old number is right
     expect(platformStats(list, levels, 1).total).toBe(2)
+  })
+
+  test("say in plain words what has no difficulty, no topic, or no detail at all", () => {
+    expect(["Unrated", "Not listed", "Other", "SQL injection"].map(labelOf)).toEqual(["without a difficulty", "not sorted yet", "other topics", "sql injection"])
+    expect(unsortedNote({ categories: [["Web", 2], ["Not listed", 7]] })).toContain("not sorted yet")
+    expect(unsortedNote({ categories: [["Web", 2]] })).toBeUndefined()
   })
 
   test("refuse entries they cannot vouch for", () => {

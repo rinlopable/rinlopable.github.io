@@ -16,6 +16,13 @@ export type Stats = { total: number; categories: Count[]; difficulty: Count[] }
 export const UNRATED = "Unrated"
 export const UNLISTED = "Not listed"
 
+/** those two, and the group for everything without a topic, in words for a visitor */
+const PLAIN = new Map([[UNRATED, "without a difficulty"], [UNLISTED, "not sorted yet"], ["Other", "other topics"]])
+export const labelOf = (name: string) => PLAIN.get(name) ?? name.toLowerCase()
+/** said once, and only where something is not sorted */
+export const unsortedNote = ({ categories }: Pick<Stats, "categories">) =>
+  categories.some(([name]) => name === UNLISTED) ? "not sorted yet: solved, but i haven't noted which ones they were." : undefined
+
 export const solveKey = (name: string, category: string) =>
   `${category.trim()}/${name.trim()}`.toLowerCase()
 

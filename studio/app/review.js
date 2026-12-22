@@ -2,6 +2,7 @@
 import { compare } from "./diff.js"
 import { articleFrame, dateInput, ogCard, prettyDay } from "./parts.js"
 import { act, api, confirmation, count, el, $, go, notice, remember, send } from "./ui.js"
+import { prefs } from "./prefs.js"
 
 const WORDS = {
   publish: { title: "review & publish", button: "publish", ask: "publish this article?", done: "ready to deploy! ^^" },
@@ -75,10 +76,15 @@ export async function reviewPage(id, unpublish) {
     if (mine === turn && here()) draw(result)
   }
 
+  const ticked = new Set()
   function draw({ review, token }) {
     const errors = review.checks.filter((c) => c.level === "error")
     const warnings = review.checks.filter((c) => c.level === "warning")
-    const agree = el("input", { type: "checkbox", onchange: (e) => (button.disabled = !e.target.checked || errors.length > 0) })
+    const ready = () => (button.disabled = !agree.checked || errors.length > 0 || points.some((p) => !p.checked))
+    const agree = el("input", { type: "checkbox", onchange: () => ready() })
+    // your own points, from settings. what you ticked stays while you change something else here
+    const mine = action === "unpublish" ? [] : prefs.privacy.checklist
+    const points = mine.map((text) => el("input", { type: "checkbox", checked: ticked.has(text), disabled: errors.length > 0, onchange: (e) => { ticked[e.target.checked ? "add" : "delete"](text); ready() } }))
     const button = el("button", { class: "btn solid", type: "button", disabled: true, onclick: async (e) => { if (await sure()) act(e.target, "writing and building the site…", () => run(review, token)) } }, words.button)
 
     const row = (name, value) => value !== undefined && value !== "" && value !== null && el("tr", {}, el("th", { scope: "row" }, name), el("td", {}, value))
@@ -140,6 +146,7 @@ export async function reviewPage(id, unpublish) {
           review.before && el("section", {}, el("h2", {}, "what changes"), compare(review.before, review.article, ["published", "new"])),
           el("section", {}, el("h2", {}, "article"), articleFrame(id, review.article, review.group, false)))),
       el("div", { class: "publish-bar" },
+        mine.length > 0 && el("div", { class: "checklist", role: "group", "aria-label": "your checklist" }, mine.map((text, i) => el("label", { class: "confirm" }, points[i], text))),
         el("label", { class: "confirm" }, agree, errors.length ? `${count(errors.length, "error")} to fix first` : warnings.length ? `i read the ${count(warnings.length, "warning")} and want to go on` : "i checked this"),
         el("span", { class: "grow" }),
         button),

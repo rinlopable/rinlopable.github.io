@@ -1,0 +1,111 @@
+/* upcoming competitions */
+.page.up, .page.up section { min-width: 0 }
+.page.up .view { display: flex; flex-direction: column; gap: 14px; min-width: 0 }
+.chips { display: flex; flex-wrap: wrap; gap: 6px }
+.page.up section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px }
+.page.up section > h2 { margin-bottom: 0 }
+
+.switch { display: inline-flex; flex-direction: row; flex-wrap: wrap; max-width: 100%; justify-self: start; align-self: flex-start; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px }
+.switch a, .segments button { padding: 3px 10px; border-radius: 7px; color: var(--soft); text-decoration: none; font-size: 13px }
+.switch a[aria-current], .segments button[aria-pressed="true"] { background: var(--lav-bg); color: var(--lav) }
+.segments { display: inline-flex; align-self: flex-start; justify-self: start; gap: 2px }
+
+.source { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
+.source .grow { flex: 1; min-width: min(260px, 100%) }
+.up-filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px }
+.up-filters .filters { margin-top: 0 }
+.up-filters summary { cursor: pointer; font-size: 13px; color: var(--soft) }
+.up-filters details .filters { padding-top: 10px; align-items: center }
+.up-actions { justify-content: flex-start }
+
+.comps li.comp { align-items: flex-start; gap: 12px; padding: 12px 0 }
+.comp > input[type="checkbox"] { width: 16px; height: 16px; margin-top: 3px; accent-color: var(--lav) }
+.comp .grow, .agenda .grow { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.comp .title, .agenda .title { font-weight: 600; text-decoration: none; color: var(--text) }
+a.title:hover { color: var(--lav); text-decoration: underline }
+.when { font-size: 13px; color: var(--soft) }
+.badges { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; font-size: 12px }
+.badge { padding: 0 8px; border: 1px solid var(--line); border-radius: 20px; font-size: 11px; color: var(--soft) }
+.badge[data-kind="live"] { border-color: var(--ok); color: var(--ok) }
+.badge[data-kind="upcoming"], .badge[data-kind="news"] { border-color: var(--lav); color: var(--lav) }
+.badge[data-kind="soon"], .badge[data-kind="clash"], .badge[data-kind="cancelled"], .badge[data-kind="postponed"] { border-color: var(--warn); color: var(--warn) }
+.bookmark { flex: none; width: 30px; height: 30px; border-radius: 7px; font-size: 18px; line-height: 1; color: var(--faint) }
+.bookmark[aria-pressed="true"] { color: var(--lav) }
+.bookmark:hover { background: var(--lav-bg) }
+.bookmark span { display: inline-block }
+.past summary { cursor: pointer; font-size: 13px; color: var(--soft) }
+.page.up .says li { display: block }
+
+.reminders { padding: 8px 14px; border: 1px solid var(--lav); border-radius: 10px }
+.reminders summary { display: flex; align-items: baseline; gap: 8px; min-height: 28px; cursor: pointer }
+.reminders summary::before { content: "▸"; color: var(--lav) }
+.reminders[open] summary::before { content: "▾" }
+.reminders summary small { color: var(--faint) }
+.reminders li { flex-wrap: wrap; font-size: 13px }
+.reminders li .grow { flex: 1; min-width: min(260px, 100%); overflow-wrap: anywhere }
+.reminders li[data-missed] .grow > span:first-of-type { color: var(--warn) }
+
+.agenda li { align-items: flex-start; gap: 14px; padding: 10px 0 }
+.agenda time { display: grid; justify-items: center; width: 34px; flex: none; line-height: 1.25 }
+.agenda time b { font-size: 17px; font-weight: 600 }
+.agenda time span { font-size: 11px; color: var(--faint) }
+.agenda li:not([data-kind="event"]) .title { font-weight: 400; color: var(--warn) }
+
+.month-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px }
+.month-bar h2 { margin: 0; min-width: min(150px, 100%); text-align: center }
+.up-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line) }
+.up-month .weekday { padding: 3px 8px; font-size: 11px; color: var(--faint); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line) }
+.up-month .day { display: flex; flex-direction: column; gap: 3px; min-height: 92px; min-width: 0; padding: 4px 0 6px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line) }
+.up-month .day[data-out] { background: var(--panel) }
+.up-month .day[data-out] .n { color: var(--faint) }
+.up-month .day[data-today] .n { background: var(--lav); color: var(--bg); border-radius: 20px; padding: 0 7px }
+.up-month .day[data-clash] { outline: 1px dashed var(--warn); outline-offset: -3px }
+.up-month .n { align-self: flex-start; margin-left: 6px; font-size: 12px }
+.chip { display: block; margin: 0 4px; padding: 1px 6px; border-radius: 5px; font-size: 11px; line-height: 1.5; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text) }
+.chip[data-kind="event"] { background: var(--lav-bg) }
+/* a competition of several days reads as one bar */
+.chip[data-kind="event"]:not([data-first]) { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0 }
+.chip[data-kind="event"]:not([data-last]) { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0 }
+.chip:not([data-kind="event"]) { color: var(--warn); border: 1px solid var(--line) }
+
+.comp-name { font-size: 22px; overflow-wrap: anywhere }
+.page.up header.bar { flex-wrap: wrap }
+.page.up header.bar .grow { min-width: min(260px, 100%); flex: 1 }
+.page.up select { max-width: 100% }
+.page.up .banner .grow { min-width: min(200px, 100%); overflow-wrap: anywhere }
+.page.up .mini-actions { flex-wrap: wrap }
+.up-facts { grid-template-columns: minmax(0, max-content) minmax(0, 1fr) }
+.up-facts dd { overflow-wrap: anywhere }
+.notes { white-space: pre-wrap; overflow-wrap: anywhere }
+.reminder-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px }
+.reminder-rows fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border: 0; min-width: 0 }
+.reminder-rows legend { font-size: 13px; color: var(--soft); margin-bottom: 4px }
+.toggle { min-height: 28px; padding: 2px 11px; border: 1px solid var(--line); border-radius: 20px; font-size: 12px; color: var(--soft) }
+.toggle[aria-pressed="true"] { border-color: var(--lav); background: var(--lav-bg); color: var(--lav) }
+.custom { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px }
+.custom input { width: 64px }
+
+.up-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px }
+.up-form fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 12px; min-width: 0; padding-top: 10px; border: 0; border-top: 1px solid var(--line) }
+.up-form legend { float: left; grid-column: 1 / -1; font-weight: 600; font-size: 13px; padding-right: 8px }
+.up-form .field { min-width: 0 }
+.moment { display: flex; flex-wrap: wrap; gap: 6px }
+.moment input:first-child { flex: 1; min-width: 120px }
+.moment input[type="time"] { width: 112px }
+.takes { display: grid; gap: 10px }
+.takes li { display: grid; justify-items: start; gap: 4px; min-height: 0; overflow-wrap: anywhere; font-size: 13px }
+.yours { margin-left: 8px; color: var(--warn); font-size: 12px }
+
+/* the dashboard */
+.coming li { flex-wrap: wrap; gap: 4px 10px }
+.coming li .grow { flex: 1; min-width: min(220px, 100%); overflow-wrap: anywhere }
+.coming .what { width: 150px; flex: none; font-size: 12px; color: var(--faint) }
+
+@media (max-width: 720px) {
+  .up-month .day { min-height: 64px }
+  /* too narrow for names: a bar says something is on, and the agenda says what */
+  .chip { font-size: 0; height: 6px; padding: 0 }
+  .chip:not([data-kind="event"]) { font-size: 9px; height: auto; border: 0; padding: 0 }
+  .up-month .weekday { padding: 3px 2px; text-align: center }
+  .coming .what { width: 100% }
+}

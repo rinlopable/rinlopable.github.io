@@ -1,0 +1,140 @@
+/* the media library: the pictures first, everything else small */
+.media, .media-one { gap: 20px }
+.media.dropping { outline: 2px dashed var(--lav); outline-offset: 10px; border-radius: 4px }
+.media-tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px }
+.media-tools .filters { margin: 0; align-items: center }
+.media-tools input[type="search"] { min-width: min(200px, 100%) }
+.media-one .actions { min-width: 0 }
+.media-one .actions .btn { white-space: normal }
+.kind-tabs { display: flex; flex-wrap: wrap; gap: 2px 4px; margin-left: -9px }
+.kind-tabs button { padding: 4px 9px; border-radius: 6px; font-size: 13px; color: var(--soft) }
+.kind-tabs button:hover { background: var(--raise) }
+.kind-tabs button[aria-pressed="true"] { background: var(--lav-bg); color: var(--lav) }
+.kind-tabs i { font-style: normal; font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums }
+.media-bar { position: sticky; top: 0; z-index: 4 }
+.media-bar:empty { display: none }
+.media-bar .batch { background: var(--raise) }
+.media-bar .grow { flex: 1 1 110px; min-width: 0; font-size: 13px }
+
+.media-item { position: relative; padding: 0; border: 0; min-width: 0 }
+.media-item > input { accent-color: var(--lav); cursor: pointer }
+.media-item > a { color: var(--text); text-decoration: none; min-width: 0 }
+.media-item b { font-weight: 500 }
+.media-item :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.media-item small, .media-facts, .media-signs { font-size: 12px; color: var(--soft) }
+.media-facts { color: var(--faint); font-variant-numeric: tabular-nums }
+.media-signs { color: var(--lav) }
+.shot { display: grid; place-items: center; overflow: hidden; background: var(--panel); border-radius: 6px }
+.shot img { width: 100%; height: 100%; object-fit: contain }
+
+.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); gap: 22px 16px }
+.media-grid .media-item, .media-grid .media-item > a { display: block }
+.media-grid .media-item > input { position: absolute; z-index: 1; top: 8px; left: 8px; width: 18px; height: 18px; margin: 0; opacity: 0 }
+.media-grid .media-item:is(:hover, :focus-within, [data-chosen]) > input { opacity: 1 }
+.media-grid .shot { aspect-ratio: 16 / 10; margin-bottom: 8px; border: 1px solid var(--line-soft) }
+.media-grid .media-item[data-chosen] .shot { outline: 2px solid var(--lav); outline-offset: 1px }
+.media-grid .media-item a:hover b { color: var(--lav) }
+.media-grid .media-name { display: block; font-size: 13.5px }
+.media-grid .media-facts { display: block }
+.media-grid .media-signs { display: block; min-height: 18px }
+@media (hover: none) { .media-grid .media-item > input { opacity: 1 } }
+
+.media-list .media-item { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line-soft) }
+.media-list .media-item > a { flex: 1; display: grid; grid-template-columns: 56px minmax(0, 1.6fr) minmax(130px, .7fr) minmax(0, 1fr); align-items: center; gap: 14px; padding: 6px 0 }
+.media-list .shot { width: 56px; height: 38px }
+.media-list .media-name { min-width: 0; font-size: 13.5px }
+.media-list .media-item[data-chosen] { background: var(--lav-bg) }
+.media-results > .btn { margin-top: 18px }
+.missing li { gap: 10px; flex-wrap: wrap }
+.missing .grow { flex: 1 1 260px; overflow-wrap: anywhere }
+.recent summary { font-size: 13px }
+.recent li { min-height: 0; padding: 5px 0; font-size: 13px }
+
+/* one image */
+.media-columns { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(270px, 1fr); gap: 34px; align-items: start }
+.media-columns > * { min-width: 0 }
+.media-one .path { color: var(--soft) }
+.media-one h1 { overflow-wrap: anywhere }
+.media-one .stack { gap: 20px; min-width: 0 }
+.media-one .changes li { overflow-wrap: anywhere }
+.media-one .day-facts { margin: 0 }
+.view-holder { position: sticky; top: 18px }
+.view-foot .grow { flex: 1 }
+.view-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 6px }
+.zoom-frame { max-height: 70vh; overflow: auto; display: grid; background: var(--panel); border: 1px solid var(--line-soft); border-radius: 8px; scrollbar-width: thin; touch-action: pan-x pan-y }
+.zoom-frame > * { max-width: none; margin: auto; display: block }
+.zoom-frame.pan { cursor: grab; user-select: none }
+.zoom-frame.pan:active { cursor: grabbing }
+.zoom-frame.near img { image-rendering: pixelated }
+.zoom-tools { align-items: center }
+.zoom-says { min-width: 42px; text-align: center; font-size: 12.5px; color: var(--soft); font-variant-numeric: tabular-nums }
+.uses li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-height: 0; padding: 9px 0 }
+.use-head { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; font-size: 13.5px }
+.use-head .faint { font-size: 12px; white-space: nowrap }
+.use-alt { display: flex; gap: 6px }
+.use-alt input { flex: 1; min-width: 0; font-size: 13px }
+
+/* before and after */
+.form > .back { align-self: flex-start }
+.compare-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0 }
+.compare-facts { display: flex; flex-wrap: wrap; gap: 2px 22px; font-size: 12.5px }
+.compare-facts b { font-weight: 500; color: var(--text) }
+.both { position: relative; line-height: 0 }
+.both img { position: absolute; inset: 0; width: 100%; height: 100% }
+.both i { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--lav) }
+.compare-pair .zoom-frame, .draw-sheet { max-height: 56vh }
+.slide { display: flex; align-items: center; gap: 10px }
+.slide input { flex: 1; min-width: 60px; accent-color: var(--lav) }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: end }
+.pair figure { margin: 0; min-width: 0 }
+.pair img { max-width: 100%; max-height: 46vh; border: 1px solid var(--line) }
+
+/* cropping and redacting */
+dialog.ask.wide:has(.zoom-frame, .imports) { width: min(940px, calc(100vw - 32px)) }
+.draw-tools, .draw-more { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px }
+.draw-tools .grow { flex: 1 }
+.draw-more .confirm { flex: 1 1 220px }
+.zoom-frame:has(.draw-sheet) { max-height: 52vh }
+.zoom-frame .draw-sheet { position: relative; overflow: hidden; max-height: none; cursor: crosshair; touch-action: none; user-select: none; line-height: 0 }
+.draw-sheet > img { width: 100%; height: 100% }
+.box { position: absolute; outline: 1px solid var(--lav) }
+.box.redact { background: #000 }
+.box.crop { background: none; outline-width: 2px; box-shadow: 0 0 0 9999px #000a; pointer-events: none }
+.box:focus-visible { outline: 3px solid var(--lav); outline-offset: 0 }
+
+/* new pictures */
+.imports { display: grid; gap: 20px }
+.import-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 20px; align-items: start; min-width: 0 }
+.import-card + .import-card { padding-top: 20px; border-top: 1px solid var(--line-soft) }
+.import-card .form { gap: 10px }
+.import-picture { display: grid; gap: 6px; min-width: 0 }
+.import-picture .preview { width: 100%; max-height: 260px; object-fit: contain; background: var(--panel); border-radius: 6px }
+.imports.one .import-card { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) }
+.imports.one .preview { max-height: 380px }
+.name-says { min-height: 18px; margin-top: -5px; overflow-wrap: anywhere }
+.name-says:is([data-state="taken"], [data-state="wrong"]), .carries { color: var(--warn); font-size: 12.5px }
+.carries:empty, .says:empty { display: none }
+.choose-shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; max-height: 50vh; overflow: auto; padding: 3px }
+.choose-shots label { display: grid; gap: 5px; font-size: 12.5px; cursor: pointer; overflow-wrap: anywhere }
+.choose-shots input { position: absolute; opacity: 0 }
+.choose-shots .shot { aspect-ratio: 16 / 10; border: 1px solid var(--line) }
+.choose-shots label:has(input:checked) .shot { outline: 2px solid var(--lav); outline-offset: 1px }
+.choose-shots label:has(input:focus-visible) span { color: var(--lav) }
+
+@media (max-width: 960px) {
+  .media-columns { grid-template-columns: minmax(0, 1fr); gap: 20px }
+  .view-holder { position: static }
+  .zoom-frame { max-height: 52vh }
+}
+@media (max-width: 700px) {
+  .media-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px }
+  .media-list .media-item > a { grid-template-columns: 56px minmax(0, 1fr) }
+  .media-list :is(.media-facts, .media-signs) { grid-column: 2 }
+  .media-list .media-item > a { gap: 0 12px }
+  .media-list .shot { grid-row: 1 / span 3 }
+  .media-tools select { flex: 1 1 100px; min-width: 0 }
+  .view-foot .hint { display: none }
+  .view-foot { justify-content: flex-end }
+  .import-card, .imports.one .import-card { grid-template-columns: minmax(0, 1fr); gap: 12px }
+  .imports.one .preview, .import-picture .preview { max-height: 200px }
+}

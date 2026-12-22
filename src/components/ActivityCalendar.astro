@@ -9,10 +9,9 @@ import {
   levelOf,
   SOURCES,
   weekday,
-  type Activity,
   type Source,
 } from "@/lib/activity"
-import { CATEGORIES, type Category } from "@/lib/categories"
+import { countText, plural, rowsOf, smallOf, VERB } from "@/lib/activity-text"
 import { getActivities } from "@/lib/content"
 
 const { records, warnings } = await getActivities()
@@ -27,37 +26,8 @@ const pretty = (day: string, options: Intl.DateTimeFormatOptions) =>
     .format(new Date(`${day}T00:00:00Z`))
     .toLowerCase()
 
-const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`
-
-/** one line per named activity; unnamed ones are added up per platform and type */
-function rowsOf(list: Activity[]) {
-  const unnamed = new Map<string, Activity>()
-  const named: Activity[] = []
-  for (const record of list) {
-    if (record.title) {
-      named.push(record)
-      continue
-    }
-    const key = [record.source, record.kind, record.category, record.event].join("|")
-    const sum = unnamed.get(key)
-    if (sum) sum.count += record.count
-    else unnamed.set(key, { ...record })
-  }
-  return [...named, ...unnamed.values()]
-}
-
-const VERB = { solve: "solved", room: "completed", event: "competed in", published: "published" }
-
 // the name list is local only, so the deployed site has no page to link to
 const hasSolvedList = Object.keys(import.meta.glob("../../data/solved/picoctf.json")).length > 0
-
-const countText = ({ source, kind, count, event }: Activity) => {
-  if (kind === "event") return event ? `competed in ${event}` : plural(count, "competition")
-  if (kind === "room") return plural(count, "room")
-  // picoCTF's heatmap counts "activities", which need not all be solves
-  if (source === "picoctf") return plural(count, "activity", "activities")
-  return plural(count, "solve")
-}
 
 const calendar = years.map((year) => {
   const all = daysOfYear(year)
@@ -185,11 +155,9 @@ const label = (date: string, total: number, published?: number) =>
                       ) : (
                         countText(r)
                       )}
-                      {(r.category || (r.event && r.kind !== "event")) && (
+                      {smallOf(r) && (
                         <small>
-                          {[r.category && (CATEGORIES[r.category as Category] ?? r.category), r.kind !== "event" && r.event]
-                            .filter(Boolean)
-                            .join(" · ")}
+                          {smallOf(r)}
                         </small>
                       )}
                       {hasSolvedList && r.source === "picoctf" && c.records.findIndex((o) => o.source === "picoctf") === i && (

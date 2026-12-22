@@ -1,5 +1,7 @@
 // Practice: the platforms, one of them, and what you solved there.
 import { act, ago, api, art, count, drawing, el, $, go, notice, section, send, when } from "./ui.js"
+import { prefs } from "./prefs.js"
+import { zoneLabel } from "../../src/lib/time.ts"
 import { dateInput, prettyDay } from "./parts.js"
 import { CATEGORIES } from "./writeups.js"
 import { modal, review, savedNotice } from "./save-preview.js"
@@ -22,6 +24,11 @@ export const METHODS = {
 const day = (n) => count(n, "active day")
 /** what is in the calendar, which is not always every solve */
 const dates = (p) => (p.heat ? `${p.heat.count} on ${day(p.heat.days)}` : p.dated ? `${p.dated} on ${day(p.days)}` : "")
+/** why the two numbers of a platform are not the same, when they are not */
+const gap = (p) => {
+  if (p.heat) return p.heat.count === p.total ? "" : `its calendar and its list count apart (${p.heat.count} and ${p.total})`
+  return p.dated && p.dated < p.total ? `${p.total - p.dated} more ${p.total - p.dated === 1 ? "has" : "have"} no known day` : ""
+}
 const words = (data) => el("details", { id: "words" }, el("summary", {}, "what these words mean"),
   el("dl", {}, [
     ["solve", "one challenge or lab. it counts once, however often you come back to it."],
@@ -113,7 +120,7 @@ export async function practicePage() {
     return el("tr", {},
       el("th", { scope: "row" }, el("span", { class: "with-icon" }, icon(p.icon), el("a", { href: `#/platform/${p.id}` }, p.name), !p.public && el("span", { class: "pill" }, "private"))),
       el("td", { class: "num", "data-label": "solves" }, String(p.total)),
-      el("td", { "data-label": "in the calendar", title: p.heat ? `from ${p.name}'s own calendar, not from its list of ${p.total}` : undefined }, dates(p) || faint("no dates")),
+      el("td", { "data-label": "in the calendar", }, el("div", {}, dates(p) || faint("no dates"), gap(p) && el("span", { class: "gap" }, gap(p)))),
       el("td", { "data-label": "tracked", title: METHODS[p.method][1] }, METHODS[p.method][0]),
       el("td", { "data-label": "up to date" }, fresh ? el("span", { title: fresh[1] }, fresh[0]) : faint("unknown")),
       el("td", { class: "end" }, p.kind === "synced" ? el("button", { class: "back", type: "button", disabled: Boolean(data.pending), "aria-label": `sync ${p.name}`, onclick: () => go("#/practice/sync") }, "sync") : el("button", { class: "back", type: "button", disabled: Boolean(data.pending || p.lost), "aria-label": `add solves to ${p.name}`, onclick: () => go(`#/platform/${p.id}/add`) }, "add solves")))
@@ -161,14 +168,15 @@ const versions = (data) => data.versions.length > 0 && !data.pending &&
 /* the settings of one */
 
 function settingsForm(p, { unused = [] } = {}) {
-  const fields = {}
+  // your default is only filled in: it is on the form, and in the review
+  const fields = !p && prefs.privacy.practicePublic ? { public: true } : {}
   const text = (key, label, props = {}) => el("div", { class: "field" }, el("label", { for: `p-${key}` }, label),
     el("input", { id: `p-${key}`, value: p?.[key] ?? "", ...props, oninput: (e) => (fields[key] = e.target.value.trim()) }))
   const mine = !p || p.kind === "own"
   const looks = el("div", { class: "form" },
     el("div", { class: "field" }, el("label", { for: "p-icon" }, "icon"),
       picker("icon", p?.icon ?? "misc", Object.entries(CATEGORIES).filter(([k]) => k !== "notes"), (v) => (fields.icon = v), { id: "p-icon" })),
-    el("label", { class: "confirm" }, el("input", { type: "checkbox", id: "p-public", checked: p?.public, onchange: (e) => (fields.public = e.target.checked) }), "show it on the website"),
+    el("label", { class: "confirm" }, el("input", { type: "checkbox", id: "p-public", checked: p ? p.public : fields.public, onchange: (e) => (fields.public = e.target.checked) }), "show it on the website"),
     el("p", { class: "hint" }, "off: only you see it, and it is not in the website's numbers. on: its name, its counts per category and the days, never the names of challenges. an empty one never shows."))
   const total = el("div", { class: "field", hidden: true }, el("label", { for: "p-total" }, "the total it shows you now"),
     el("input", { id: "p-total", inputmode: "numeric", oninput: (e) => (fields.total = e.target.value.trim()) }), el("p", { class: "hint" }, "everything you list later can be part of this number, so nothing counts twice."))
@@ -198,7 +206,7 @@ export async function newPlatform() {
   const button = el("button", { class: "btn solid", type: "submit" }, "review")
   $("#main").replaceChildren(el("div", { class: "page narrow" },
     el("header", {}, el("button", { class: "back", type: "button", onclick: () => go("#/practice") }, "← practice"), el("h1", {}, "add a platform"),
-      el("p", { class: "soft" }, "a name is enough. it starts private, and studio never signs in anywhere.")),
+      el("p", { class: "soft" }, `a name is enough. ${prefs.privacy.practicePublic ? "it starts public, as you chose in settings" : "it starts private"}, and studio never signs in anywhere.`)),
     el("form", { class: "form", onsubmit: (e) => {
       e.preventDefault()
       act(button, "", () => change({ type: "platform-add", fields: form.fields }, data, { title: "add this platform?", label: "add it", text: "added.", again: (done) => moveTo(done ? `#/platform/${done.opened}` : "#/practice"), after: () => moveTo("#/practice") }))
@@ -210,6 +218,8 @@ export async function newPlatform() {
 
 const FRESH = { query: "", category: "all", state: "all", sort: "date" }
 const view = { ...FRESH, on: "" }
+/** the calendar sends you here for solves without a day */
+export const lookAtUndated = (id) => Object.assign(view, FRESH, { on: id, state: "undated" })
 const levelsOf = (p) => p.levels ?? [...new Set(p.items.map((i) => i.difficulty).filter(Boolean))]
 const STATES = {
   all: ["everything", () => true],
@@ -247,7 +257,7 @@ export async function platformPage(id) {
         el("div", { class: "two" },
           input("category", "category", { list: "known-categories" }),
           p.levels ? el("div", { class: "field" }, el("label", { for: "s-difficulty" }, "difficulty"), picker("difficulty", row.difficulty, levelOptions(row.difficulty), (v) => (row.difficulty = v), { id: "s-difficulty" })) : input("difficulty", "difficulty"),
-          input("day", "solved date", { placeholder: "dd/mm/yyyy, or empty", inputmode: "numeric" }), input("time", "time, WITA", { placeholder: "14:05" }))],
+          input("day", "solved date", { placeholder: "dd/mm/yyyy, or empty", inputmode: "numeric" }), input("time", `time, ${zoneLabel()}`, { placeholder: "14:05" }))],
       el("div", { class: "two" }, input("url", "link", { placeholder: "https://" }), input("tags", "tags", { placeholder: "sqli, blind" })),
       el("div", { class: "field" }, el("label", { for: "s-notes" }, "notes, private"), el("textarea", { id: "s-notes", rows: 3, value: notes, oninput: (e) => (notes = e.target.value) })),
       el("label", { class: "confirm" }, el("input", { type: "checkbox", checked: revisit, onchange: (e) => (revisit = e.target.checked) }), "worth another look (it still counts as solved)"),
@@ -325,7 +335,9 @@ export async function platformPage(id) {
         heads.map((h) => el("th", { scope: "col" }, h)))),
       el("tbody", {}, shown.map(row))) : el("p", { class: "empty" }, p.items.length ? "nothing matches that." : p.total ? "only the total is known. list some solves when you feel like it." : "no solves yet. add the first one ^^"))
     drawBatch()
+    undatedHint.hidden = synced || view.state !== "undated" || !shown.length
   }
+  const undatedHint = el("p", { class: "hint" }, "select the ones you solved on the same day, then \u201cset date\u201d. you see everything before it is saved, and can undo it. leave the rest empty: no date is better than a guess.")
   draw()
 
   async function editTotal() {
@@ -351,7 +363,8 @@ export async function platformPage(id) {
     el("header", { class: "bar" },
       el("div", {}, el("button", { class: "back", type: "button", onclick: () => go("#/practice") }, "← practice"), el("h1", { class: "with-icon" }, icon(p.icon), p.name),
         el("p", { class: "soft" }, facts.join(" · ")),
-        el("p", { class: "with-icon tally" }, el("b", {}, count(p.total, "solve")), faint([p.heat ? `${dates(p)} in its calendar` : p.dated ? `${dates(p)} in the calendar` : "none with a date", extra > 0 && `${extra} not listed here`].filter(Boolean).join(" · ")))),
+        el("p", { class: "with-icon tally" }, el("b", {}, count(p.total, "solve")), faint([p.heat ? `${dates(p)} in its calendar` : p.dated ? `${dates(p)} in the calendar` : "none with a date", extra > 0 && `${extra} not listed here`].filter(Boolean).join(" · "))),
+        gap(p) && el("p", { class: "hint" }, p.heat ? `${gap(p)}. that is fine: ` : `${gap(p)}, so they are not in the calendar. they still count.`, p.heat && el("a", { href: "#numbers", onclick: (e) => { e.preventDefault(); document.getElementById("numbers").scrollIntoView({ block: "center" }) } }, "where the numbers come from"))),
       el("div", { class: "mini-actions" },
         p.url && el("a", { class: "btn", href: p.url, target: "_blank", rel: "noreferrer" }, "website ↗"),
         el("button", { class: "btn", type: "button", disabled: blocked, onclick: (e) => attempt(e, editSettings) }, "edit details"),
@@ -361,18 +374,18 @@ export async function platformPage(id) {
     banners({ ...data, platforms: [p] }, again),
     el("datalist", { id: "known-categories" }, categories.map((c) => el("option", { value: c }))),
     el("div", { class: "stack tight" },
-      p.items.length > 5 && el("div", { class: "filters" },
+      (p.items.length > 5 || view.state !== "all") && el("div", { class: "filters" },
         el("input", { type: "search", placeholder: "search challenge, tag or note", "aria-label": "search challenge, tag or note", value: view.query, oninput: (e) => { view.query = e.target.value; draw() } }),
         picker("category", view.category, [["all", "every category"], ...categories.map((c) => [c, c.toLowerCase()])], (v) => { view.category = v; draw() }),
         picker("show", view.state, Object.entries(STATES).map(([k, [label]]) => [k, label]), (v) => { view.state = v; draw() }),
         picker("sort by", view.sort, [["date", "newest first"], ["name", "name"], ["category", "category"], ...(synced ? [] : [["difficulty", "hardest first"]])], (v) => { view.sort = v; draw() })),
-      batch, list),
+      undatedHint, batch, list),
     el("div", { class: "columns" },
       section("only for you", undefined, el("div", { class: "private-notes" },
         p.username && el("p", {}, `username: ${p.username}`), p.profile && el("p", {}, link(p.profile)), p.notes && el("p", { class: "soft" }, p.notes),
         !(p.username || p.profile || p.notes) && el("p", { class: "empty" }, "no username, profile or notes."))),
       section("where the numbers come from", undefined,
-        el("p", { class: "soft" }, `${METHODS[p.method][1]}.`),
+        el("p", { class: "soft", id: "numbers" }, `${METHODS[p.method][1]}.`),
         p.heat && el("p", { class: "sub" }, `${p.name} gives two things. its list of solved challenges has ${p.total}. its calendar only says how many per day: ${p.heat.count} on ${day(p.heat.days)}. ${p.heat.count === p.total ? "they match." : "it does not say which challenge was on which day, so the difference cannot be explained from here. studio shows both and corrects neither."}`),
         el("p", { class: "sub" }, p.source))),
     (p.kind === "own" || (!synced && !p.total)) && el("details", {}, el("summary", {}, "remove this platform"),

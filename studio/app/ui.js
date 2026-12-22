@@ -1,4 +1,6 @@
 // Shared by every screen. Everything from your files is set as text, never as HTML.
+import { showDate, showTime } from "./prefs.js"
+
 export const $ = (selector) => document.querySelector(selector)
 
 export function el(tag, props = {}, ...children) {
@@ -29,14 +31,48 @@ export function ago(iso) {
   if (minutes < 60) return `${count(minutes, "minute")} ago`
   if (minutes < 60 * 24) return `${count(Math.round(minutes / 60), "hour")} ago`
   const days = Math.round(minutes / 1440)
-  return days < 31 ? `${count(days, "day")} ago` : new Date(iso).toLocaleDateString("en-GB", { dateStyle: "medium" }).toLowerCase()
+  return days < 31 ? `${count(days, "day")} ago` : showDate(iso)
 }
 
-export const when = (iso) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }).toLowerCase()
+export const when = (iso) => `${showDate(iso)}, ${showTime(iso)}`
 export const size = (bytes) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
 
 export const section = (title, note, ...children) =>
   el("section", {}, el("h2", {}, title, note !== undefined && el("small", {}, String(note))), ...children)
+
+const MARKS = { ok: "✓", fresh: "+", ask: "?", bad: "!", busy: "…", never: "–" }
+/** how something is doing: a sign and a word, so it never depends on the colour */
+export const mark = (kind, word) => el("span", { class: "mark", "data-mark": kind }, el("i", { "aria-hidden": "true" }, MARKS[kind]), el("span", {}, word))
+
+/** the less common actions of a row, behind one button. a click outside or escape closes it */
+export function menu(name, items, label = "more") {
+  const node = el("details", { class: "menu", ontoggle: () => {
+    if (!node.open) return
+    for (const other of document.querySelectorAll("details.menu[open]")) if (other !== node) other.open = false
+    // never off the side of the window
+    const list = node.lastElementChild
+    list.classList.toggle("left", node.getBoundingClientRect().right - list.offsetWidth < 8)
+  }, onkeydown: (e) => {
+    const all = [...node.querySelectorAll(".menu-items :is(a, button)")]
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+    if (e.key === "Escape" && node.open) {
+      e.preventDefault()
+      e.stopPropagation()
+      node.open = false
+      node.firstElementChild.focus()
+    } else if (step && node.open && all.length) {
+      e.preventDefault()
+      const at = all.indexOf(document.activeElement)
+      all[at < 0 ? (step > 0 ? 0 : all.length - 1) : (at + step + all.length) % all.length].focus()
+    }
+  }, onfocusout: (e) => { if (e.relatedTarget && !node.contains(e.relatedTarget)) node.open = false },
+  onclick: (e) => { if (e.target.closest(".menu-items :is(a, button)")) node.open = false } },
+    el("summary", { class: "btn", "aria-label": `${label}: ${name}` }, label), el("div", { class: "menu-items" }, items))
+  return node
+}
+addEventListener("pointerdown", (e) => {
+  for (const open of document.querySelectorAll("details.menu[open]")) if (!open.contains(e.target)) open.open = false
+})
 
 export const rows = (items, empty) => (items.length ? el("ul", {}, items) : el("p", { class: "empty" }, empty))
 
@@ -71,7 +107,7 @@ export async function api(path, options = {}) {
     signOut()
     locked()
   }
-  throw Object.assign(new Error(body.error ?? response.statusText), { status: response.status })
+  throw Object.assign(new Error(body.error ?? response.statusText), { status: response.status, detail: body.detail })
 }
 
 export const send = (path, body) =>
@@ -134,6 +170,9 @@ export function dialog(title, content, actions) {
 
 export const confirmation = async (title, text, label) =>
   (await dialog(title, el("p", { class: "soft" }, text), [{ label, value: true }])) === true
+
+/** a page with something unsaved says so here, and you are asked before it goes */
+export const guard = { dirty: () => false }
 
 export const go = (route) => (location.hash = route)
 

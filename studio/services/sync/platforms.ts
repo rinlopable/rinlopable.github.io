@@ -28,7 +28,7 @@ export const FACTS: Fact[] = [
   },
   {
     id: "pwncollege", name: "pwn.college", way: "sync", how: "its public api, not documented", login: "none, only your username and the dojos you follow",
-    gives: "module, name", dates: "the time of every solve, kept as the day in WITA", source: "https://github.com/pwncollege/dojo",
+    gives: "module, name", dates: "the time of every solve, kept as the day in your own time zone", source: "https://github.com/pwncollege/dojo",
     limits: "one request a second. it may change without notice. solutions are not to be published, so there are no write-ups.",
   },
   {
@@ -39,7 +39,7 @@ export const FACTS: Fact[] = [
   {
     id: "picoctf", name: "picoctf", way: "manual", how: "type or paste. the heatmap comes from a file you save yourself", login: "no api to log in to",
     gives: "what you write down", dates: "only how many per day, never which one", source: "https://picoctf.org",
-    limits: "no official export or api. bun run activity:sync picoctf reads the file with the daily numbers.",
+    limits: "no official export or api. settings, connections reads a file with the daily numbers.",
   },
   {
     id: "portswigger", name: "portswigger", way: "manual", how: "type or paste", login: "no api to log in to",

@@ -1,6 +1,6 @@
 // The shell: sidebar, routes, the dashboard and the backup screens.
 import {
-  act, ago, api, art, count, drawing, el, $, go, notice, onLocked, remember, rows, section, send, signedIn, signIn, signOut, size, when,
+  act, ago, api, art, confirmation, count, drawing, el, $, go, guard, notice, onLocked, remember, rows, section, send, signedIn, signIn, signOut, size, when,
 } from "./ui.js"
 import { openEditor } from "./editor.js"
 import { newWriteup, writeupsPage } from "./writeups.js"
@@ -12,7 +12,13 @@ import { addSolvesPage } from "./add-solves.js"
 import { newPlatform, platformPage, practicePage } from "./practice.js"
 import { addPracticePage } from "./practice-add.js"
 import { backlogPage } from "./practice-backlog.js"
+import { calendarPage, refreshCalendar } from "./calendar.js"
+import { comingUp, refreshUpcoming } from "./upcoming.js"
+import { mediaImagePage, mediaPage, refreshMedia } from "./media.js"
+import { refreshStatistics, statisticsPage } from "./statistics.js"
 import { lookForUpdates, syncPage, syncReviewPage } from "./sync.js"
+import { settingsPage } from "./settings.js"
+import { prefs, take, weekStart } from "./prefs.js"
 
 const root = document.documentElement
 /** the open editor: it survives a lock, and is asked before you leave it */
@@ -26,21 +32,21 @@ const SECTIONS = [
   ["import center", "misc", "#/import"],
   ["competitions", "pwn", "#/competitions"],
   ["practice", "crypto", "#/practice"],
-  ["calendar", "rev"],
-  ["media", "forensics"],
-  ["settings", "web"],
+  ["calendar", "rev", "#/calendar"],
+  ["media", "forensics", "#/media"],
+  ["statistics", "chart", "#/statistics"],
+  ["settings", "web", "#/settings"],
 ]
 
 function sidebar() {
-  const here = /^#\/(writeups|new|edit|history|review|unpublish)/.test(route) ? "writeups" : route.startsWith("#/import") ? "import center" : route.startsWith("#/competition") ? "competitions" : /^#\/(practice|platform)/.test(route) ? "practice" : "dashboard"
+  const here = /^#\/(writeups|new|edit|history|review|unpublish)/.test(route) ? "writeups" : route.startsWith("#/import") ? "import center" : route.startsWith("#/competition") ? "competitions" : /^#\/(practice|platform)/.test(route) ? "practice" : route.startsWith("#/calendar") ? "calendar" : route.startsWith("#/media") ? "media" : route.startsWith("#/statistics") ? "statistics" : /^#\/(settings|backups)/.test(route) ? "settings" : "dashboard"
   $("#nav").replaceChildren(
     ...SECTIONS.map(([name, icon, to]) =>
       el(
         "button",
-        { class: "nav", type: "button", title: to ? name : `${name} — coming soon`, "aria-current": name === here ? "page" : undefined, disabled: !to, onclick: to && (() => go(to)) },
+        { class: "nav", type: "button", title: name, "aria-current": name === here ? "page" : undefined, onclick: () => go(to) },
         drawing("icon", art.icons[icon]),
         el("span", { class: "label" }, name),
-        !to && el("span", { class: "tag" }, "soon"),
       ),
     ),
   )
@@ -53,7 +59,7 @@ const writeupRow = (w) =>
     el("a", { class: "grow title", href: `#/edit/${w.id}` }, w.title, " ", el("span", { class: "faint" }, `· ${w.group}`)),
     el("span", { class: "pill" }, w.category),
     w.draft && el("span", { class: "pill draft" }, "draft"),
-    el("span", { class: "meta", title: new Date(w.edited).toLocaleString() }, `edited ${ago(w.edited)}`),
+    el("span", { class: "meta", title: when(w.edited) }, `edited ${ago(w.edited)}`),
   )
 
 const statRow = (label, total, icon) =>
@@ -69,7 +75,7 @@ function heatmap(data) {
 
   function draw(year) {
     const first = new Date(`${year}-01-01T00:00:00Z`)
-    const cells = Array.from({ length: first.getUTCDay() }, () => el("i", { class: "blank" }))
+    const cells = Array.from({ length: (first.getUTCDay() + 7 - weekStart()) % 7 }, () => el("i", { class: "blank" }))
     let active = 0
     for (let t = first.getTime(); new Date(t).getUTCFullYear() === Number(year); t += 86400000) {
       const day = new Date(t).toISOString().slice(0, 10)
@@ -134,7 +140,7 @@ const fix = (button, action) =>
 const fileList = (title, files, open) =>
   files.length > 0 && el("details", { open }, el("summary", {}, `${title} · ${files.length}`), el("ul", { class: "files" }, files.map((f) => el("li", {}, f))))
 
-const BACKUP_KINDS = { auto: "automatic", "before-restore": "safety copy", "before-delete": "safety copy", "before-publish": "safety copy", "before-competitions": "safety copy", "before-practice": "safety copy" }
+const BACKUP_KINDS = { auto: "automatic", "before-restore": "safety copy", "before-delete": "safety copy", "before-publish": "safety copy", "before-competitions": "safety copy", "before-practice": "safety copy", "before-media": "safety copy" }
 
 async function showBackups() {
   const { dir, backups, interrupted: broken } = await api("/api/backups")
@@ -142,7 +148,7 @@ async function showBackups() {
     el(
       "div",
       { class: "page" },
-      el("header", {}, el("button", { class: "back", type: "button", onclick: () => go("#/") }, "← dashboard"), el("h1", {}, "backups"),
+      el("header", {}, el("button", { class: "back", type: "button", onclick: () => go("#/settings/backup") }, "← settings"), el("h1", {}, "backups"),
         el("p", { class: "soft" }, "copies of your drafts, writeups and solve data, kept outside the project.")),
       broken && interrupted(),
       el("div", { class: "actions" }, backupButton("back up now", showBackups)),
@@ -157,7 +163,7 @@ async function showBackups() {
         el("div", { class: "stack" },
           section("where they are", undefined,
             el("p", { class: "path" }, dir),
-            el("p", { class: "sub" }, "one is made automatically the first time you open studio each day, if something changed. to move the folder, set STUDIO_BACKUP_DIR or \"backupDir\" in .studio/settings.json, then restart studio. nothing here is ever deleted automatically."))),
+            el("p", { class: "sub" }, "one is made automatically the first time you open studio each day, if something changed. you can choose another folder in settings. nothing here is ever deleted automatically."))),
       ),
     ),
   )
@@ -194,9 +200,9 @@ async function showRestore(backup) {
   )
 }
 
-const UNSAVED = { competitions: ["saving your competitions", "#/competitions"], practice: ["saving your practice", "#/practice"], import: ["making drafts from a document", "#/import"] }
+const UNSAVED = { competitions: ["saving your competitions", "#/competitions"], practice: ["saving your practice", "#/practice"], calendar: ["saving your calendar", "#/calendar"], media: ["changing your images", "#/media"], import: ["making drafts from a document", "#/import"] }
 
-function dashboard(data) {
+function dashboard(data, ahead) {
   const all = [...data.drafts, ...data.published]
   // what you had open last, or else the draft saved most recently
   const latest = all.find((w) => w.id === remember.get("studio-last", null)) ?? data.drafts[0]
@@ -271,6 +277,7 @@ function dashboard(data) {
           el("p", { class: "sub" }, `competitions · ${data.totals.competitions}`),
           rows(data.competitions.map((c) => statRow(c.name, c.total, "trophy")), "no competitions yet"),
         ),
+        ahead && comingUp(ahead),
         section("little things", undefined, el("ul", {}, reminders)),
       ),
     ),
@@ -278,9 +285,9 @@ function dashboard(data) {
 }
 
 async function showDashboard() {
-  const data = await api("/api/dashboard")
+  const [data, ahead] = await Promise.all([api("/api/dashboard"), api("/api/upcoming").catch(() => null)])
   if (route !== "#/") return
-  $("#main").replaceChildren(dashboard(data))
+  $("#main").replaceChildren(dashboard(data, ahead))
   wakeCat()
   const broken = await interruptedPublish(showDashboard)
   if (broken && route === "#/") $("#main .page").prepend(broken)
@@ -306,6 +313,7 @@ onLocked(() => {
 
 async function show() {
   closeEditor()
+  guard.dirty = () => false
   // the import desk and a phone-width window need the room. your own choice comes back afterwards
   desk = /^#\/import\/./.test(route) || matchMedia("(max-width: 700px)").matches
   collapse(desk || localStorage.getItem("studio-sidebar") === "collapsed")
@@ -333,7 +341,12 @@ async function show() {
     else if (route.startsWith("#/practice/sync/")) await syncReviewPage(decodeURIComponent(route.slice(16)))
     else if (/^#\/platform\/[^/]+\/add$/.test(route)) await addPracticePage(decodeURIComponent(route.split("/")[2]))
     else if (route.startsWith("#/platform/")) await platformPage(decodeURIComponent(route.slice(11)))
+    else if (route.startsWith("#/calendar")) await calendarPage()
+    else if (route === "#/media") await mediaPage()
+    else if (route.startsWith("#/media/")) await mediaImagePage(decodeURIComponent(route.slice(8)))
+    else if (route.startsWith("#/statistics")) await statisticsPage()
     else if (route === "#/backups") await showBackups()
+    else if (/^#\/settings(\/|$)/.test(route)) await settingsPage()
     else await showDashboard()
     wakeCat()
   } catch (error) {
@@ -341,12 +354,17 @@ async function show() {
   }
 }
 
+async function mayLeave() {
+  if (editor) return editor.leave()
+  return !guard.dirty() || confirmation("leave without saving?", "what you changed on this page is not saved yet.", "leave")
+}
+
 async function navigate() {
   if (location.hash.includes("code=")) return open()
   const next = location.hash || "#/"
   if (next === route || !signedIn()) return
   // unsaved words are saved first, or you are asked
-  if (editor && !(await editor.leave())) return history.replaceState(null, "", route)
+  if (!(await mayLeave())) return history.replaceState(null, "", route)
   route = next
   await show()
 }
@@ -368,6 +386,14 @@ async function open() {
     }
     if (!signedIn()) return message(LOCKED)
     await api("/api/session")
+    take(await api("/api/settings/start"))
+    // only with a new link: a reload stays where you are
+    if (code && !editor && route === "#/" && prefs.general.startPage !== "dashboard") {
+      route = `#/${prefs.general.startPage}`
+      history.replaceState(null, "", `/${route}`)
+    }
+    unveil()
+    active()
     Object.assign(art, await api("/api/art"))
     // signing in again with a write-up open: carry on where you were
     if (editor) {
@@ -401,20 +427,81 @@ $("#theme").addEventListener("click", () => {
   editor?.theme()
 })
 $("#lock").addEventListener("click", async () => {
-  if (editor && !(await editor.leave())) return
+  if (!(await mayLeave())) return
+  await lock()
+})
+
+/* nobody here for a while: saved, locked, and off the screen */
+
+const ACTIVE = "studio-active"
+let pinged = Date.now()
+let locking = false
+const unveil = () => $("#veil")?.remove()
+const idle = () => Date.now() - Number(localStorage.getItem(ACTIVE) ?? 0)
+const limit = () => prefs.privacy.lockMinutes * 60_000
+/** every tab says when you were last here, so one you are not looking at does not lock you out */
+function active() {
+  localStorage.setItem(ACTIVE, String(Date.now()))
+}
+async function watch() {
+  if (!signedIn() || locking) return
+  if (idle() > limit()) {
+    locking = true
+    const kept = editor ? await Promise.resolve(editor.save()).catch(() => false) : true
+    // what could not be saved stays in this tab, covered
+    if (kept) await lock()
+    else {
+      await send("/api/session/end", {}).catch(() => {})
+      signOut()
+      editor.locked()
+    }
+    for (const open of document.querySelectorAll("dialog[open]")) open.leave ? open.leave(null) : open.remove()
+    unveil()
+    document.body.append(el("div", { id: "veil", role: "alert" }, el("p", { class: "soft" }, `nothing happened for a while, so ${LOCKED}`)))
+    locking = false
+  } else if (Date.now() - pinged > 30_000 && idle() < 30_000) {
+    // reading and typing count too, also when nothing is asked from the server
+    pinged = Date.now()
+    api("/api/session").catch(() => {})
+  }
+}
+for (const type of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"]) {
+  addEventListener(type, () => {
+    if (!signedIn() || idle() < 5000) return
+    // back after a long time: locked first, whatever was pressed
+    if (idle() > limit()) return void watch()
+    active()
+  }, { capture: true, passive: true })
+}
+setInterval(watch, 10_000)
+document.addEventListener("visibilitychange", () => document.hidden || watch())
+addEventListener("beforeunload", (e) => guard.dirty() && e.preventDefault())
+
+async function lock() {
   await send("/api/session/end", {}).catch(() => {})
   signOut()
   closeEditor()
+  guard.dirty = () => false
   $("#nav").replaceChildren()
   message(LOCKED)
-})
+}
 // pick up changes made in your editor or the commands
 addEventListener("focus", () => {
   if (!signedIn()) return
   if (editor) editor.check()
   else if (route === "#/") showDashboard().catch(() => {})
+  // also when it became the next day meanwhile
+  else if (route.startsWith("#/calendar/upcoming")) refreshUpcoming().catch(() => {})
+  else if (route.startsWith("#/calendar")) refreshCalendar().catch(() => {})
+  else if (route === "#/media") refreshMedia().catch(() => {})
+  else if (route.startsWith("#/statistics")) refreshStatistics().catch(() => {})
 })
 addEventListener("hashchange", navigate)
+// reminders become due while you sit on the page
+setInterval(() => {
+  if (!signedIn() || document.hidden || editor) return
+  if (route.startsWith("#/calendar/upcoming")) refreshUpcoming().catch(() => {})
+}, 60_000)
 
 collapse(root.classList.contains("collapsed"))
 open()

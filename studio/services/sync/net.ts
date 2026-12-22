@@ -39,21 +39,30 @@ async function whole(response: Response) {
   return new Response([101, 204, 205, 304].includes(response.status) ? null : Buffer.concat(parts), { status: response.status, headers })
 }
 
-/** what went wrong, in words you can do something with. `secrets` never appear in it */
-export function explain(error: unknown, name: string, secrets: string[] = []) {
+/** a short reason, and the longer story for who wants it */
+export class Told extends Invalid {
+  constructor(message: string, readonly detail?: string) {
+    super(message)
+  }
+}
+
+/** what went wrong, without the name of who said it. `secrets` never appear in it */
+export function explain(error: unknown, secrets: string[] = []): { error: string; detail?: string } {
   const plain = (text: string) => secrets.filter(Boolean).reduce((t, s) => t.replaceAll(s, "…"), text).replace(/\s+/g, " ").slice(0, 200)
+  const say = (short: string, detail?: string) => ({ error: plain(short), ...(detail && { detail: plain(detail) }) })
   if (error instanceof FetchError) {
     const { kind, status = 0, retryAfter } = error
-    if (kind === "cancelled") return "cancelled"
-    if (kind === "timeout") return `${name} took too long to answer. try again later`
-    if (kind === "network") return `could not reach ${name}. are you online?`
-    if (kind === "reply") return `${name} sent something incomplete, so none of it is used`
-    if (status === 429) return `${name} asks us to slow down. try again ${retryAfter ? `in ${Math.max(1, Math.ceil(retryAfter / 60))} min` : "later"}`
-    if (status === 401 || status === 403) return `${name} refuses to answer (${status}). it may want a login now`
-    if (status === 404) return `${name} does not know this username or list (404). check the setup: bun run activity:setup`
-    if (status >= 500) return `${name} has a problem of its own (${status}). try again later`
-    return `${name} answered ${status}, which studio does not expect`
+    if (kind === "cancelled") return say("cancelled")
+    if (kind === "timeout") return say("took too long to answer", "it may be busy. nothing is wrong here, so try again later.")
+    if (kind === "network") return say("could not be reached", `are you online? the connection said: ${error.message || "nothing"}`)
+    if (kind === "reply") return say("sent something incomplete", "it was not the whole list studio expects, so none of it is used.")
+    if (status === 429) return say(`asks us to slow down. try again ${retryAfter ? `in ${Math.max(1, Math.ceil(retryAfter / 60))} min` : "later"}`, "http 429, too many requests.")
+    if (status === 401 || status === 403) return say("refuses to answer", `http ${status}. it may want a login now, which studio does not do here.`)
+    if (status === 404) return say("does not know this username or list", "http 404. check the username under settings, connections")
+    if (status >= 500) return say("has a problem of its own", `http ${status}. only they can fix it, so try again later.`)
+    return say("gave an unexpected answer", `http ${status}.`)
   }
-  if (error instanceof Invalid) return plain(error.message)
-  return `${name}: ${plain((error as Error).message ?? "something went wrong")}`
+  if (error instanceof Invalid) return say(error.message, error instanceof Told ? error.detail : undefined)
+  // what the reader of the list stumbled over
+  return say("sent something studio cannot read", (error as Error).message ?? "")
 }

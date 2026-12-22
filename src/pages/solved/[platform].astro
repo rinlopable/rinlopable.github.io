@@ -4,7 +4,7 @@ import MetaPage from "@/components/MetaPage.astro"
 import PixelIcon from "@/components/PixelIcon.astro"
 import Layout from "@/layouts/Layout.astro"
 import type { Category } from "@/lib/categories"
-import type { SolvedPlatform, Stats } from "@/lib/solved"
+import { labelOf, unsortedNote, type SolvedPlatform, type Stats } from "@/lib/solved"
 
 export function getStaticPaths() {
   const files = import.meta.glob<Stats>("../../../data/solved/*.json", { eager: true, import: "default" })
@@ -73,17 +73,19 @@ const stats = Astro.props.stats as Stats
   <MetaPage slot="head" title={platform.title} description={`${platform.about}. ${stats.total} so far :D`} />
   <h1 class="page-title">{platform.title}</h1>
   <p>{platform.line(stats)}</p>
-  <p class="quiet">{stats.difficulty.map(([level, count]) => `${count} ${level.toLowerCase()}`).join(" · ")}</p>
+  <p class="quiet">{stats.difficulty.map(([level, count]) => `${count} ${labelOf(level)}`).join(" · ")}</p>
 
   <ul>
     {stats.categories.map(([category, count]) => (
       <li data-pixel-hover>
         <PixelIcon name={ICONS[category] ?? platform.icon} />
-        <span>{category.toLowerCase()}</span>
+        <span>{labelOf(category)}</span>
         <span class="count">{count}</span>
       </li>
     ))}
   </ul>
+
+  {unsortedNote(stats) && <p class="quiet">{unsortedNote(stats)}</p>}
 
   <p class="quiet">
     {platform.from} <a href={platform.url} rel="noopener noreferrer" target="_blank">{platform.name}</a>

@@ -33,6 +33,7 @@ export type Op =
   | { type: "create"; fields: Fields; rows?: AddRow[]; from?: CtfSolve["from"] }
   | { type: "details"; event: string; fields: Fields }
   | { type: "delete"; event: string }
+  | { type: "names"; event: string; show: boolean }
   | { type: "add"; event: string; rows: AddRow[]; from?: CtfSolve["from"] }
   /** what an import records along with its drafts: solves for competitions you have, or new ones */
   | { type: "import"; groups: { event?: string; fields?: Fields; rows: AddRow[] }[] }
@@ -246,6 +247,19 @@ export function planChange(root: string, op: Op, base: string | null, now: Date)
       out.infos.push(`“${event.name}” and its private details are removed`)
       break
     }
+    case "names": {
+      const event = eventOf(events, op.event)
+      opened = op.event
+      if (Boolean(event.showNames) === op.show) break
+      event.showNames = op.show === true
+      out.changed.push({ before: `challenge names of “${event.name}”: ${op.show ? "private" : "public"}`, after: op.show ? "public" : "private" })
+      const names = event.solves.map((s) => s.name)
+      if (op.show) {
+        out.links.push(...names.map((n) => `becomes public: ${n}`))
+        out.warnings.push("check that the rules of the event allow this. drafts are included: every recorded name is listed below", "once pushed, git history keeps the names, also if you hide them later")
+      } else out.infos.push(`${count(names.length, "name")} ${names.length === 1 ? "leaves" : "leave"} the website with your next push. git history still has what was online`)
+      break
+    }
     case "add":
       opened = op.event
       add(eventOf(events, op.event), op.rows, op.from)
@@ -349,7 +363,7 @@ export function planChange(root: string, op: Op, base: string | null, now: Date)
   }
 
   const publicNames = events.filter((e) => e.showNames && JSON.stringify(e.solves) !== JSON.stringify(before.find((b) => eventId(b) === eventId(e))?.solves))
-  for (const e of publicNames) out.warnings.push(`challenge names are public for “${e.name}”, so these names will be on the site. bun run activity:ctfd names changes that`)
+  for (const e of publicNames) out.warnings.push(`challenge names are public for “${e.name}”, so these names will be on the site. settings, privacy changes that`)
   const notes = JSON.stringify(events.flatMap((e) => [e.notes, ...e.solves.map((s) => s.notes)]))
   if (looksLikeFlag(notes) && notes !== JSON.stringify(before.flatMap((e) => [e.notes, ...e.solves.map((s) => s.notes)]))) out.warnings.push("something in your notes looks like a flag. they are private, but do you need it there?")
 

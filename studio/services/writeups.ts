@@ -299,7 +299,8 @@ export const taken = (root: string, id: string) =>
 
 type New = { title: string; category: string; event?: string; eventName?: string; slug?: string; start?: string }
 
-export function createWriteup(root: string, input: New) {
+/** always a private draft. `body` is your template, for the ones you start yourself */
+export function createWriteup(root: string, input: New, body = "") {
   const title = check("title", input.title) as string
   const category = check("category", input.category) as string
   const eventName = input.eventName?.trim()
@@ -316,7 +317,7 @@ export function createWriteup(root: string, input: New) {
     store.write(writable(root, `drafts/${event}/event.yaml`), `${patchFrontmatter("kind: competition", { name: eventName, start: input.start })}\n`, { expect: null })
   }
   const head = patchFrontmatter("draft: true", { title, category }).split("\n")
-  store.write(writable(root, `drafts/${id}/index.md`), `---\n${[...head.slice(1), head[0]].join("\n")}\n---\n\n`, { expect: null })
+  store.write(writable(root, `drafts/${id}/index.md`), `---\n${[...head.slice(1), head[0]].join("\n")}\n---\n\n${body && `${body.trim()}\n`}`, { expect: null })
   return id
 }
 

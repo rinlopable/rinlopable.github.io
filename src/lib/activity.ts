@@ -187,6 +187,14 @@ function fromWriteup(item: WriteupSource): Activity[] {
   ]
 }
 
+/** why something counts the way it does. for studio; the website only needs the result */
+export type Note =
+  | { kind: "merged"; into: string; gone: string; days?: { kept: string; other: string; event: boolean } }
+  | { kind: "unlinked"; writeup: string; record: string }
+  | { kind: "inside"; into: string; ids: string[]; open: string[] }
+  | { kind: "total"; id: string; said: number; known: number }
+  | { kind: "twins"; ids: string[] }
+
 const describeRecord = (r: Activity) =>
   `${r.day} ${SOURCES[r.source]} ${r.title ?? `(${r.count} unnamed)`}`
 
@@ -196,6 +204,7 @@ const describeRecord = (r: Activity) =>
  */
 export function collect(entries: Entry[], writeups: WriteupSource[], today: string) {
   const warnings: string[] = []
+  const notes: Note[] = []
   const hrefs = new Map(writeups.map((w) => [w.id, w.href]))
 
   const all: Activity[] = [
@@ -223,7 +232,12 @@ export function collect(entries: Entry[], writeups: WriteupSource[], today: stri
     }
     // the event's own timestamp beats a date typed into a write-up
     const fromEvent = record.origin === "import" && record.source === "ctf"
+    const note: Note = { kind: "merged", into: kept.id, gone: record.id }
+    notes.push(note)
     if (kept.day !== record.day) {
+      const days = [kept.day, record.day].sort()
+      const day = fromEvent ? record.day : days[0]
+      note.days = { kept: day, other: days.find((d) => d !== day)!, event: fromEvent }
       const rule = fromEvent ? "used the event's time" : "kept the earliest"
       warnings.push(`same solve on two days, ${rule}: ${describeRecord(kept)} / ${record.day}`)
       if (fromEvent || record.day < kept.day) kept.day = record.day
@@ -250,8 +264,9 @@ export function collect(entries: Entry[], writeups: WriteupSource[], today: stri
       (c) => (slugs.includes(eventSlug(c.event ?? "")) || c.id.startsWith(`ctf-${slugs[0]}-${c.day}-`)) && c.category === r.category,
     )
     if (at < 0) continue
-    recorded.splice(at, 1)
+    const [match] = recorded.splice(at, 1)
     records.splice(records.indexOf(r), 1)
+    notes.push({ kind: "unlinked", writeup: r.id, record: match.id })
     warnings.push(`write-up not linked to its solve, run \`bun run activity:ctfd\`: ${r.writeup}`)
   }
 
@@ -268,7 +283,9 @@ export function collect(entries: Entry[], writeups: WriteupSource[], today: stri
     if (!overlap.length) continue
     for (const r of overlap) covered.add(r)
     total.count -= overlap.length
-    const unreviewed = overlap.filter((r) => r.overlap !== "included").length
+    const open = overlap.filter((r) => r.overlap !== "included").map((r) => r.id)
+    notes.push({ kind: "inside", into: total.id, ids: overlap.map((r) => r.id), open })
+    const unreviewed = open.length
     if (unreviewed) {
       warnings.push(
         `please review: ${unreviewed} detailed solve(s) on ${total.day} ${SOURCES[total.source]} are counted as part of your unnamed count for now`,
@@ -282,23 +299,29 @@ export function collect(entries: Entry[], writeups: WriteupSource[], today: stri
       .filter((r) => !r.total && r.day === day.day && r.source === day.source && r.kind === day.kind)
       .filter((r) => !(day.overlap === "additional" && !r.origin && isAggregate(r)))
       .reduce((sum, r) => sum + r.count, 0)
+    if (known) notes.push({ kind: "total", id: day.id, said: day.count, known })
     day.count = Math.max(0, day.count - known)
   }
 
   // 3. look-alikes are only reported
-  const titles = new Map<string, number>()
+  const titles = new Map<string, string[]>()
   for (const r of records) {
     if (!r.title) continue
     const key = `${r.day} ${SOURCES[r.source]} ${r.kind} "${r.title.toLowerCase()}"`
-    titles.set(key, (titles.get(key) ?? 0) + 1)
+    titles.set(key, [...(titles.get(key) ?? []), r.id])
   }
-  for (const [key, n] of titles) {
-    if (n > 1) warnings.push(`possible duplicate (${n}x), please check: ${key}`)
+  for (const [key, ids] of titles) {
+    if (ids.length < 2) continue
+    notes.push({ kind: "twins", ids })
+    warnings.push(`possible duplicate (${ids.length}x), please check: ${key}`)
   }
 
   return {
     records: records.filter((r) => r.count > 0).sort((a, b) => a.day.localeCompare(b.day)),
     warnings,
+    /** the same, before what adds nothing was left out */
+    all: records,
+    notes,
   }
 }
 

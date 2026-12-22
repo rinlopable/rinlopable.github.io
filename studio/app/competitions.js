@@ -1,5 +1,7 @@
 // The competitions you played: the list, one of them, and what you solved there.
 import { act, api, art, count, drawing, el, $, go, notice, section, send, when } from "./ui.js"
+import { showClock } from "./prefs.js"
+import { zoneLabel } from "../../src/lib/time.ts"
 import { dateInput, prettyDay } from "./parts.js"
 import { CATEGORIES } from "./writeups.js"
 import { modal, review, savedNotice } from "./save-preview.js"
@@ -182,7 +184,9 @@ export async function newCompetition() {
 
 /* one competition */
 
-const view = { query: "", category: "all", writeup: "all", sort: "date" }
+const view = { query: "", category: "all", writeup: "all", day: "all", sort: "date" }
+/** the calendar sends you here for solves without a day */
+export const lookAtUndated = () => Object.assign(view, { query: "", category: "all", writeup: "all", day: "none" })
 const SOLVE_SORTS = {
   date: (a, b) => (b.day ?? "").localeCompare(a.day ?? "") || (b.time ?? "").localeCompare(a.time ?? ""),
   name: (a, b) => a.name.localeCompare(b.name),
@@ -236,7 +240,7 @@ export async function competitionPage(id) {
       el("div", { class: "two" },
         el("div", { class: "field" }, el("label", { for: "s-category" }, "category"), picker("category", solve.category, options, (v) => (row.category = v), { id: "s-category" })),
         input("points", "points", { inputmode: "numeric" }),
-        input("day", "solved date", { placeholder: "dd/mm/yyyy", inputmode: "numeric" }), input("time", "time, WITA", { placeholder: "14:05" }),
+        input("day", "solved date", { placeholder: "dd/mm/yyyy", inputmode: "numeric" }), input("time", `time, ${zoneLabel()}`, { placeholder: "14:05" }),
         input("author", "challenge author"), input("difficulty", "difficulty", { placeholder: "easy, medium…" })),
       input("tags", "tags", { placeholder: "rsa, lattice" }),
       el("div", { class: "field" }, el("label", { for: "s-notes" }, "notes, private"), el("textarea", { id: "s-notes", rows: 3, value: notes, oninput: (e) => (notes = e.target.value) })),
@@ -266,7 +270,7 @@ export async function competitionPage(id) {
     el("td", { class: "pick" }, el("input", { type: "checkbox", "aria-label": `select ${s.name}`, checked: picked.has(s.uid), disabled: blocked, onchange: (e) => { picked[e.target.checked ? "add" : "delete"](s.uid); drawBatch() } })),
     el("th", { scope: "row" }, el("button", { class: "section-name", type: "button", disabled: blocked, title: "correct this solve", onclick: (e) => attempt(e, () => editSolve(s)) }, s.name), s.notes && el("span", { class: "faint", title: s.notes }, " · has notes")),
     el("td", { "data-label": "category" }, el("span", { class: "with-icon" }, icon(s.category), CATEGORIES[s.category] ?? s.category)),
-    el("td", { "data-label": "solved" }, s.day ? prettyDay(s.day) : el("span", { class: "faint" }, "no date"), s.time && el("span", { class: "faint" }, ` ${s.time}`)),
+    el("td", { "data-label": "solved" }, s.day ? prettyDay(s.day) : el("span", { class: "faint" }, "no date"), s.time && el("span", { class: "faint" }, ` ${showClock(s.time)}`)),
     el("td", { class: "num", "data-label": "points" }, s.points ?? el("span", { class: "faint" }, "–")),
     el("td", { "data-label": "writeup" }, s.writeup
       ? el("span", { class: "with-icon" }, el("a", { href: `#/edit/${s.writeup.id}`, title: s.writeup.title }, s.writeup.status === "draft" ? "open draft" : "open article"), el("span", { class: s.writeup.status === "draft" ? "pill draft" : "pill" }, s.writeup.status),
@@ -283,7 +287,7 @@ export async function competitionPage(id) {
     batch.hidden = !picked.size
     if (!picked.size) return
     const uids = [...picked]
-    const { input, note } = dateInput("", (iso) => { if (iso) change({ type: "batch", uids, day: iso.split("-").reverse().join("/") }, `change the date of ${count(uids.length, "solve")}?`, "change", "dates changed.").catch((e) => notice(e.message, true)) }, { "aria-label": "set the solved date", class: "small" })
+    const { input, note } = dateInput("", (iso) => { if (iso) change({ type: "batch", uids, day: iso.split("-").reverse().join("/") }, `change the date of ${count(uids.length, "solve")}?`, "change", "dates changed.").then((ok) => ok || drawBatch()).catch((e) => notice(e.message, true)) }, { "aria-label": "set the solved date", class: "small" })
     note.className = "sr"
     batch.replaceChildren(el("span", {}, `${picked.size} selected`),
       picker("set the category", "", [["", "set category…"], ...SOLVE_CATEGORIES], (v) => { if (v) change({ type: "batch", uids, category: v }, `change the category of ${count(uids.length, "solve")}?`, "change", "categories changed.").then((ok) => ok || drawBatch()).catch((e) => notice(e.message, true)) }, { class: "small" }),
@@ -296,6 +300,7 @@ export async function competitionPage(id) {
     shown = event.solves
       .filter((s) => view.category === "all" || s.category === view.category)
       .filter((s) => view.writeup === "all" || (view.writeup === "none" ? !s.writeup : s.writeup?.status === view.writeup))
+      .filter((s) => view.day === "all" || !s.day)
       .filter((s) => !q || `${s.name} ${(s.tags ?? []).join(" ")} ${s.author ?? ""} ${s.notes ?? ""}`.toLowerCase().includes(q))
       .sort((a, b) => SOLVE_SORTS[view.sort](a, b) || a.name.localeCompare(b.name))
     for (const uid of [...picked]) if (!shown.some((s) => s.uid === uid)) picked.delete(uid)
@@ -310,7 +315,7 @@ export async function competitionPage(id) {
   const w = writeupsOf(event)
   const facts = [span(event), event.stage, event.format, event.status].filter(Boolean).join(" · ")
   const team = [event.team, event.rank && `rank ${event.rank}${event.teams ? ` of ${event.teams}` : ""}`, event.score !== undefined && `${event.score} points`].filter(Boolean).join(" · ")
-  const filters = event.solves.length > 5 || view.query || view.category !== "all" || view.writeup !== "all"
+  const filters = event.solves.length > 5 || view.query || view.category !== "all" || view.writeup !== "all" || view.day !== "all"
   $("#main").replaceChildren(el("div", { class: "page" },
     el("header", { class: "bar" },
       el("div", {}, el("button", { class: "back", type: "button", onclick: () => go("#/competitions") }, "← competitions"), el("h1", {}, event.name),
@@ -327,6 +332,7 @@ export async function competitionPage(id) {
         el("input", { type: "search", placeholder: "search challenge, tag or author", "aria-label": "search challenge, tag or author", value: view.query, oninput: (e) => { view.query = e.target.value; draw() } }),
         picker("category", view.category, [["all", "every category"], ...SOLVE_CATEGORIES], (v) => { view.category = v; draw() }),
         picker("writeup", view.writeup, [["all", "with or without writeup"], ["none", "no writeup"], ["draft", "draft"], ["published", "published"]], (v) => { view.writeup = v; draw() }),
+        picker("date", view.day, [["all", "with or without a date"], ["none", "without a date"]], (v) => { view.day = v; draw() }),
         picker("sort by", view.sort, [["date", "newest first"], ["name", "name"], ["category", "category"], ["points", "points"]], (v) => { view.sort = v; draw() })),
       batch, list),
     el("div", { class: "columns" },

@@ -40,13 +40,16 @@ const TOTALS = [["all", "all solves"], ["competitions", "competitions"], ["pract
 export function previewNode(p) {
   const skipped = p.rows.filter((r) => r.state === "skip").length
   const [mine, site] = [p.files.filter((f) => !f.public), p.files.filter((f) => f.public)]
+  // only a number that moves is worth a line
+  const numbers = [...(p.only ? [[p.only.name, p.only.before, p.only.after]] : []), ...TOTALS.map(([key, label]) => [label, ...p.totals[key]])].filter(([, now, then]) => now !== then)
   const says = (kind, items) => items.length > 0 && el("ul", { class: `says ${kind}` }, items.map((m) => el("li", {}, m)))
   return el("div", { class: "save-preview" },
     says("error", p.errors), says("warning", p.warnings), says("info", p.infos),
-    el("table", { class: "totals" },
+    numbers.length > 0 && el("table", { class: "totals" },
       el("thead", {}, el("tr", {}, el("th", { scope: "col" }, el("span", { class: "sr" }, "count")), el("th", { scope: "col" }, "now"), el("th", { scope: "col" }, "after saving"))),
-      el("tbody", {}, [...(p.only ? [[p.only.name, p.only.before, p.only.after]] : []), ...TOTALS.map(([key, label]) => [label, ...p.totals[key]])].map(([label, now, then]) =>
+      el("tbody", {}, numbers.map(([label, now, then]) =>
         el("tr", {}, el("th", { scope: "row" }, label), el("td", {}, String(now)), el("td", { class: now === then ? "" : "moved" }, String(then)))))),
+    !numbers.length && el("p", { class: "hint" }, "the solve totals stay the same."),
     list("added", p.added, "add"),
     list("changed", p.changed.map((c) => (c.before === c.after ? c.after : `${c.before}  →  ${c.after}`))),
     list("removed", p.removed, "del"),
@@ -55,7 +58,7 @@ export function previewNode(p) {
     list("write-up links", p.links),
     p.days.length > 0
       ? list(`calendar${p.newDays ? `, ${count(p.newDays, "new active day")}` : ""}`, p.days.map((d) => `${prettyDay(d.day)}: ${d.before} → ${d.after}`))
-      : el("p", { class: "hint" }, "the calendar stays the same."),
+      : numbers.length > 0 && el("p", { class: "hint" }, "the calendar stays the same."),
     mine.length > 0 && el("p", { class: "where" }, el("b", {}, "stays on this computer"), " ", mine.map((f) => f.path).join(", ")),
     el("p", { class: "where" }, el("b", {}, "on the website"), " ",
       site.length ? `only after you commit and push: ${site.map((f) => f.path).join(", ")}` : "nothing changes."))

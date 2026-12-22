@@ -2,7 +2,8 @@
 import { el } from "./ui.js"
 import { dateInput } from "./parts.js"
 import { eventPicker } from "./desk-panels.js"
-import { oddDates, SITE_ZONE, ZONES } from "../services/import/metadata.ts"
+import { TIME_ZONE, zoneLabel } from "../../src/lib/time.ts"
+import { oddDates, ZONES } from "../services/import/metadata.ts"
 
 const ZONE_LABEL = { "Asia/Jakarta": "WIB (Jakarta)", "Asia/Makassar": "WITA (Makassar)", "Asia/Jayapura": "WIT (Jayapura)", UTC: "UTC" }
 const PREFILLED = ["stage", "start", "end", "solved", "solvedTime", "written", "zone"]
@@ -59,7 +60,7 @@ export function setupStep(desk, host, { first, done }) {
         const next = Object.fromEntries(Object.entries(values).filter(([, v]) => v))
         // with a name of its own, the event is not one you already have
         if (next.eventName) delete next.event
-        if (next.zone === SITE_ZONE) delete next.zone
+        if (next.zone === TIME_ZONE) delete next.zone
         desk.work.defaults = next
       }
       desk.work.setup = true
@@ -84,8 +85,8 @@ export function setupStep(desk, host, { first, done }) {
             day("solved", "solved date"),
             field("solvedTime", "solved time (optional)", time, timeError)),
           el("p", { class: "hint" }, "only if most of them were solved that day. the days of the event are never used for this."),
-          field("zone", "times in this document are in", el("select", { onchange: (e) => { values.zone = e.target.value; delete why.zone } }, Object.keys(ZONES).map((z) => el("option", { value: z, selected: z === (values.zone ?? SITE_ZONE) }, ZONE_LABEL[z])))),
-          values.zone && values.zone !== SITE_ZONE && el("p", { class: "hint" }, "times are turned into WITA, like the rest of your site. a late evening can become the next day."),
+          field("zone", "times in this document are in", el("select", { onchange: (e) => { values.zone = e.target.value; delete why.zone } }, [...new Set([...Object.keys(ZONES), TIME_ZONE])].map((z) => el("option", { value: z, selected: z === (values.zone ?? TIME_ZONE) }, ZONE_LABEL[z] ?? zoneLabel(z))))),
+          values.zone && values.zone !== TIME_ZONE && el("p", { class: "hint" }, `times are turned into ${zoneLabel()}, like the rest of your site. a late evening can become the next day.`),
           day("written", "written date", "when the writeup was written, not when you import it."))),
       found.dates.length > 0 && el("section", {}, el("h2", {}, "dates in the document"), el("p", { class: "hint" }, "nobody wrote what these are, so you say it."),
         el("ul", {}, found.dates.slice(0, 6).map((d) => el("li", {}, el("span", { class: "grow" }, `“${d.raw}”`),

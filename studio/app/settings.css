@@ -1,0 +1,50 @@
+/* settings: one page per subject, a line per choice */
+.settings .stack { gap: 34px; grid-template-columns: minmax(0, 1fr) }
+.settings :is(.hint, .about) { overflow-wrap: anywhere }
+.settings .btn { white-space: normal; max-width: 100% }
+.settings section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px }
+.settings section > h2 { margin-bottom: 0 }
+.save-bar .grow { flex: 1 }
+.set { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); gap: 4px 28px; align-items: start; padding: 11px 0; border-bottom: 1px solid var(--line) }
+.set > .about { display: grid; gap: 2px }
+.set > .about label, .set > .about b { font-weight: 500; color: var(--text); font-size: 14px }
+.set > .value { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: flex-end; min-height: 34px }
+.set > .value > :is(select, input:not([type="checkbox"])) { width: 100% }
+.set > .value > input[type="number"] { width: 96px }
+.set > .value > input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--lav) }
+.set.wide { grid-template-columns: minmax(0, 1fr) }
+.set.wide > .value { justify-content: flex-start }
+.set[data-changed] > .about :is(label, b)::after { content: " · changed"; color: var(--lav); font-weight: 400; font-size: 12px }
+.save-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 0; background: var(--bg) }
+.save-bar .state-text { color: var(--soft); font-size: 12.5px }
+.save-bar[data-dirty] { position: sticky; bottom: 0; z-index: 3; border-top: 1px solid var(--lav) }
+.save-bar[data-dirty] .state-text { color: var(--lav) }
+.type-sample { font-family: PlexMono, monospace; padding: 10px 12px; background: var(--panel); border-radius: 8px; overflow: auto; white-space: pre-wrap }
+.type-sample.no-wrap { white-space: pre }
+.lines { display: grid; gap: 7px }
+.lines > div { display: flex; gap: 8px; align-items: center }
+.lines input { flex: 1; min-width: 0 }
+.connection { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 14px 0; border-bottom: 1px solid var(--line) }
+.connection > .bar { flex-wrap: wrap; gap: 4px 16px; align-items: baseline }
+.connection h3 { font-size: 14px; font-weight: 500 }
+.connection .mark { white-space: normal; flex-wrap: wrap; min-width: 0 }
+.facts-list { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 3px 18px; font-size: 13px }
+.facts-list dt { color: var(--soft) }
+.facts-list dd { overflow-wrap: anywhere }
+.open-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 14px 32px }
+.open-list ul { padding-left: 16px; list-style: disc }
+.open-list li { display: list-item; padding: 2px 0; border: 0 }
+.owner { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 7px }
+.owner legend { padding: 0 6px; font-size: 12.5px; color: var(--soft) }
+.owner label { display: flex; gap: 8px; align-items: baseline }
+.checklist { display: grid; gap: 5px; flex-basis: 100% }
+#veil { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: var(--bg) }
+
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] ::before, :root[data-motion="reduce"] ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important }
+:root[data-motion="reduce"] .hero .cat.petted .cat-heart { animation: none !important; opacity: 1 }
+
+@media (max-width: 620px) {
+  .set { grid-template-columns: minmax(0, 1fr) }
+  .set > .value { justify-content: flex-start }
+  .set.check { grid-template-columns: minmax(0, 1fr) auto }
+}

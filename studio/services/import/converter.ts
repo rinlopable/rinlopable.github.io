@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { isAbsolute, join, resolve } from "node:path"
 import { Invalid } from "../backup"
+import { readSettings } from "../settings/store"
 
 export const PROTOCOL = 1
 
@@ -17,11 +18,8 @@ export class Stopped extends Error {}
 /** STUDIO_IMPORTER_DIR, then .studio/settings.json, then Documents */
 export function converterDir(root: string): { dir: string; from: "environment" | "settings" | "default" } {
   if (process.env.STUDIO_IMPORTER_DIR) return { dir: process.env.STUDIO_IMPORTER_DIR, from: "environment" }
-  const settings = join(root, ".studio", "settings.json")
-  if (existsSync(settings)) {
-    const { importerDir } = JSON.parse(readFileSync(settings, "utf8")) as { importerDir?: unknown }
-    if (typeof importerDir === "string" && importerDir) return { dir: importerDir, from: "settings" }
-  }
+  const { importerDir } = readSettings(root).data
+  if (typeof importerDir === "string" && importerDir) return { dir: importerDir, from: "settings" }
   return { dir: join(process.env.USERPROFILE ?? homedir(), "Documents", "rinverse-tools", "importer"), from: "default" }
 }
 

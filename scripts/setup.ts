@@ -6,11 +6,13 @@
   ignores. Usernames only: never a password, cookie or token.
 */
 import { dojoId } from "../src/lib/pwncollege"
+import { accountMark } from "../src/lib/sync"
 import { ask, run, say, yes } from "./prompt"
 import {
   ACCOUNTS,
   PLATFORMS,
   readAccounts,
+  readEntries,
   requireIgnored,
   writeJson,
   type Platform,
@@ -64,6 +66,7 @@ function editDojos(action: string, words: string[]) {
 
 async function configure(platform: Platform, accounts: ReturnType<typeof readAccounts>) {
   const account = accounts[platform]
+  const owner = account.recordsOf ?? (account.username && accountMark(account.username))
   say(`\n${platform}: ${NOTES[platform]}`)
   for (;;) {
     const name = await ask(
@@ -80,9 +83,21 @@ async function configure(platform: Platform, accounts: ReturnType<typeof readAcc
     }
     break
   }
+  // two accounts in one list could not be told apart afterwards
+  const saved = platform === "cryptohack" || platform === "pwncollege" ? readEntries(`${platform}.json`).length : 0
   if (!account.username) {
     account.enabled = false
+    if (saved && owner) account.recordsOf = owner
     return
+  }
+  if (platform === "cryptohack" || platform === "pwncollege") {
+    if (!owner || !saved || owner === accountMark(account.username)) delete account.recordsOf
+    else if (await yes(`your ${saved} saved solve(s) came from another username. is it the same account, renamed?`, "n")) delete account.recordsOf
+    else {
+      account.recordsOf = owner
+      account.enabled = false
+      return say("  kept apart: nothing is synced into the solves of the other account.")
+    }
   }
   if (platform === "pwncollege") return configurePwnCollege(account)
   account.enabled = await yes("enable?", "y")

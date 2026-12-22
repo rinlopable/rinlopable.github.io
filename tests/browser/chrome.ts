@@ -89,6 +89,24 @@ export async function openBrowser(profile: string) {
         await send("Input.insertText", { text: value }, sessionId)
         await run(`void $(${JSON.stringify(selector)}).dispatchEvent(new Event("change", { bubbles: true }))`)
       },
+      /** the real mouse, resting on the middle of an element */
+      async hover(selector: string) {
+        await until(`$(${JSON.stringify(selector)})`)
+        await run(`void $(${JSON.stringify(selector)}).scrollIntoView({ block: "nearest" })`)
+        const [x, y] = await run(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])($(${JSON.stringify(selector)}).getBoundingClientRect())`)
+        await send("Page.bringToFront", {}, sessionId)
+        await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId)
+      },
+      /** the real mouse, from one place in an element to another. places are parts of its size */
+      async drag(selector: string, from: [number, number], to: [number, number]) {
+        await until(`$(${JSON.stringify(selector)})`)
+        const r = await run(`(({ x, y, width, height }) => ({ x, y, width, height }))($(${JSON.stringify(selector)}).getBoundingClientRect())`)
+        const mouse = (type: string, [x, y]: [number, number]) => send("Input.dispatchMouseEvent", { type, x: r.x + x * r.width, y: r.y + y * r.height, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 }, sessionId)
+        await send("Page.bringToFront", {}, sessionId)
+        await mouse("mousePressed", from)
+        for (const part of [0.3, 0.7, 1]) await mouse("mouseMoved", [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part])
+        await mouse("mouseReleased", to)
+      },
       async upload(selector: string, file: string) {
         await until(`$(${JSON.stringify(selector)})`)
         const { root } = await send("DOM.getDocument", {}, sessionId)
@@ -98,6 +116,8 @@ export async function openBrowser(profile: string) {
       async picture(path: string) {
         // a tab behind another one draws nothing, and its picture would take minutes
         await send("Page.bringToFront", {}, sessionId)
+        // things that fade in only move once the tab is in front
+        await Bun.sleep(300)
         await Bun.write(path, Buffer.from((await send("Page.captureScreenshot", { format: "png" }, sessionId)).data, "base64"))
       },
     }

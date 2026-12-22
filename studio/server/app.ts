@@ -5,7 +5,7 @@
   - a login link carries a one-time code that lives two minutes
   - the session is a token the page keeps in its own tab storage and sends by
     hand. no cookie: the browser would send one to every server on 127.0.0.1
-  - sessions end after 4 idle hours, 12 hours at most, on lock, or with this process
+  - sessions end after 4 idle hours, or sooner if you chose so, 12 hours at most, on lock, or with this process
   - every change needs the same Origin and a CSRF token
   - serves a fixed list of its own files: no path from a request touches disk
 */
@@ -27,10 +27,19 @@ import { listVersions, readVersion, restoreVersion, saveVersion } from "../servi
 import { previewOg } from "../services/og"
 import { competitionRoutes } from "../services/competitions/routes"
 import { practiceRoutes } from "../services/practice/routes"
+import { calendarRoutes } from "../services/calendar/routes"
+import { createHold } from "../services/media/hold"
+import { mediaRoutes } from "../services/media/routes"
 import { createCtfd } from "../services/sync/ctfd"
 import { syncRoutes } from "../services/sync/routes"
 import { createSync, type Net } from "../services/sync/service"
+import { applyZone } from "../services/settings/connections"
+import { prefsOf } from "../services/settings/preferences"
+import { settingsRoutes } from "../services/settings/routes"
+import { readSettings } from "../services/settings/store"
 import { importRoutes } from "../services/import/routes"
+import { statisticsView } from "../services/statistics/routes"
+import { upcomingRoutes } from "../services/upcoming/routes"
 import { pendingPublish, plan, publish, recoverPublish, siteBuild, type Build } from "../services/publish"
 
 const HERE = join(import.meta.dirname, "..")
@@ -44,6 +53,12 @@ const FILES: Record<string, [path: string, type: string]> = {
   "/app.css": [join(HERE, "app/app.css"), "text/css; charset=utf-8"],
   "/import.css": [join(HERE, "app/import.css"), "text/css; charset=utf-8"],
   "/competitions.css": [join(HERE, "app/competitions.css"), "text/css; charset=utf-8"],
+  "/media.css": [join(HERE, "app/media.css"), "text/css; charset=utf-8"],
+  "/settings.css": [join(HERE, "app/settings.css"), "text/css; charset=utf-8"],
+  "/calendar.css": [join(HERE, "app/calendar.css"), "text/css; charset=utf-8"],
+  "/upcoming.css": [join(HERE, "app/upcoming.css"), "text/css; charset=utf-8"],
+  "/statistics.css": [join(HERE, "app/statistics.css"), "text/css; charset=utf-8"],
+  "/motion.css": [join(HERE, "app/motion.css"), "text/css; charset=utf-8"],
   ...Object.fromEntries(
     [["sans", 400], ["sans", 500], ["sans", 600], ["mono", 400], ["mono", 500]].map(([family, weight]) => [
       `/fonts/${family}-${weight}.woff2`,
@@ -81,7 +96,6 @@ const PREVIEW_CSP =
   "img-src data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
 
 const CODE_MS = 2 * 60_000
-const IDLE_MS = 4 * 3_600_000
 const MAX_MS = 12 * 3_600_000
 const token = () => randomBytes(32).toString("base64url")
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
@@ -102,9 +116,16 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
 
   const imports = importRoutes(root, backupDir, now, reply)
   const ctfd = createCtfd(root, now, net)
-  const sync = syncRoutes(createSync(root, backupDir, now, net), ctfd, reply)
+  const syncs = createSync(root, backupDir, now, net)
+  const sync = syncRoutes(syncs, ctfd, reply)
+  const settings = settingsRoutes(root, backupDir, now, reply, syncs)
+  const prefs = () => prefsOf(readSettings(root).data).prefs
   const competitions = competitionRoutes(root, backupDir, now, reply, ctfd.saved)
   const practice = practiceRoutes(root, backupDir, now, reply)
+  const calendar = calendarRoutes(root, backupDir, now, reply)
+  const upcoming = upcomingRoutes(root, now, reply, { get: net?.get, base: net?.bases?.ctftime, timeout: net?.timeout })
+  const hold = createHold(now)
+  const media = mediaRoutes(root, backupDir, now, reply, hold)
   const nonce = token()
   const serve = (content: string | Uint8Array<ArrayBuffer>, type: string, extra: Record<string, string> = {}) =>
     new Response(content, { headers: { ...SECURITY, "content-type": type, "x-dns-prefetch-control": "off", ...extra } })
@@ -158,7 +179,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     const change = input as Parameters<typeof saveWriteup>[2]
     switch (pathname) {
       case "/api/writeups":
-        return reply(200, { id: createWriteup(root, input as Parameters<typeof createWriteup>[1]) })
+        return reply(200, { id: createWriteup(root, input as Parameters<typeof createWriteup>[1], prefs().editor.template) })
       case "/api/writeups/save":
         text(change.hash)
         return reply(200, saveWriteup(root, text(input.id), change, now()))
@@ -250,7 +271,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     const session = id ? sessions.get(id) : undefined
     if (!session) return undefined
     const time = now().getTime()
-    if (time - session.seen > IDLE_MS || time - session.created > MAX_MS) {
+    if (time - session.seen > prefs().privacy.lockMinutes * 60_000 || time - session.created > MAX_MS) {
       sessions.delete(id!)
       ctfd.forget(id!)
       return undefined
@@ -323,6 +344,8 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       return reply(200, { token: id, csrf, ...(backupError && { backupError }) })
     }
 
+    // also after a restore, or an edit outside of studio
+    applyZone(root)
     const session = sessionOf(request)
     if (!session) return reply(401, { error: "not signed in" })
 
@@ -332,6 +355,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       if (pathname === "/api/session/end") {
         sessions.delete(session.id)
         ctfd.forget(session.id)
+        hold.clear()
         return reply(200, {})
       }
       if (publishing && pathname !== "/api/render") return reply(409, { error: "publishing is running. try again in a moment" })
@@ -339,18 +363,28 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       if (/^\/api\/import(\/|$)/.test(pathname)) return imports(request, url)
       if (/^\/api\/competitions(\/|$)/.test(pathname)) return competitions(request, url)
       if (/^\/api\/practice(\/|$)/.test(pathname)) return practice(request, url)
+      if (/^\/api\/calendar(\/|$)/.test(pathname)) return calendar(request, url)
+      if (/^\/api\/upcoming(\/|$)/.test(pathname)) return upcoming(request, url)
+      if (/^\/api\/media(\/|$)/.test(pathname)) return media(request, url)
+      if (/^\/api\/settings(\/|$)/.test(pathname)) return settings(request, url)
       if (/^\/api\/sync(\/|$)/.test(pathname)) return sync(request, url, session.id)
       return /^\/api\/(writeups|render)/.test(pathname) ? writeups(request, url) : backups(request, pathname)
     }
 
     if (pathname === "/api/session") return reply(200, {})
     if (pathname === "/api/dashboard") return reply(200, loadDashboard({ root, backupDir, now: now() }))
+    // read only: there is nothing to post to
+    if (pathname === "/api/statistics") return reply(200, statisticsView(root, now(), url.searchParams))
     if (pathname === "/api/art") return reply(200, loadArt(createSafeFs(root)))
     if (pathname.startsWith("/api/writeups")) return writeups(request, url)
     if (/^\/api\/(history|publish)/.test(pathname)) return workflow(request, url)
     if (/^\/api\/import(\/|$)/.test(pathname)) return imports(request, url)
     if (/^\/api\/competitions(\/|$)/.test(pathname)) return competitions(request, url)
     if (/^\/api\/practice(\/|$)/.test(pathname)) return practice(request, url)
+    if (/^\/api\/calendar(\/|$)/.test(pathname)) return calendar(request, url)
+    if (/^\/api\/upcoming(\/|$)/.test(pathname)) return upcoming(request, url)
+    if (/^\/api\/media(\/|$)/.test(pathname)) return media(request, url)
+    if (/^\/api\/settings(\/|$)/.test(pathname)) return settings(request, url)
     if (/^\/api\/sync(\/|$)/.test(pathname)) return sync(request, url, session.id)
     return backups(request, pathname)
   }
@@ -365,7 +399,8 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     fetch: (request: Request) =>
       handle(request).catch((error: Error) => {
         const status = error instanceof Conflict ? 409 : error instanceof NotAllowed ? 403 : error instanceof Invalid ? 400 : 500
-        return reply(status, { error: error.message })
+        const { detail } = error as { detail?: string }
+        return reply(status, { error: error.message, ...(error instanceof Invalid && detail && { detail }) })
       }),
   }
   return app

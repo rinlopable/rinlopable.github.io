@@ -1,5 +1,6 @@
 // What you still want to try. Private, and it counts nowhere until it is solved.
 import { act, count, el, $, notice } from "./ui.js"
+import { zoneLabel } from "../../src/lib/time.ts"
 import { prettyDay } from "./parts.js"
 import { picker } from "./competitions.js"
 import { modal } from "./save-preview.js"
@@ -30,7 +31,7 @@ export async function backlogPage() {
       const p = data.platforms.find((x) => x.id === platform)
       details.replaceChildren(...(p?.kind === "synced"
         ? [el("p", { class: "soft" }, `${p.name} is synced. if the solve is there already it is linked to this, otherwise it counts once the sync brings it. nothing is added twice.`)]
-        : [el("div", { class: "two" }, input("day", "solved date, if you know it", { placeholder: "dd/mm/yyyy", inputmode: "numeric" }), input("time", "time, WITA", { placeholder: "14:05" }), input("category", "category"),
+        : [el("div", { class: "two" }, input("day", "solved date, if you know it", { placeholder: "dd/mm/yyyy", inputmode: "numeric" }), input("time", `time, ${zoneLabel()}`, { placeholder: "14:05" }), input("category", "category"),
             p?.levels ? el("div", { class: "field" }, el("label", { for: "d-difficulty" }, "difficulty"), picker("difficulty", p.levels.find((l) => l.toLowerCase() === fields.difficulty.toLowerCase()) ?? "", [["", "unknown"], ...p.levels.map((l) => [l, l.toLowerCase()])], (v) => (fields.difficulty = v), { id: "d-difficulty" })) : input("difficulty", "difficulty")),
           el("p", { class: "hint" }, "without a date it still counts, it is only not on the calendar. notes, tags and the link come along.")]))
       if (p?.levels && !p.levels.some((l) => l.toLowerCase() === fields.difficulty.toLowerCase())) fields.difficulty = ""

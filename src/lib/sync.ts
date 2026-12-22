@@ -84,6 +84,17 @@ export function mergeImported(saved: Entry[], incoming: Entry[]) {
   return { entries, added, existing, missing, redated }
 }
 
+/** which account records belong to, without writing its name down a second time */
+export const accountMark = (username: string) =>
+  createHash("sha256").update(username.trim().toLowerCase()).digest("hex").slice(0, 16)
+
+/** what a check proves: this username, asked for these dojos. change either and it is not proven */
+export const askedAs = (username: string, dojos: string[] = []) => accountMark([username.trim(), ...[...dojos].sort()].join("\n"))
+
+/** the saved solves are another account's, so nothing of this one may go into them */
+export const isMixed = ({ username, recordsOf }: { username?: string; recordsOf?: string }) =>
+  Boolean(username && recordsOf && recordsOf !== accountMark(username))
+
 const isUnnamed = (e: Entry) => !e.origin && !e.title && !e.uid && !e.writeup
 
 const sameSlot = (a: Entry, b: Entry) =>

@@ -17,10 +17,13 @@ import { eventId, readCtfd } from "../../../src/lib/ctfd"
 import { Invalid } from "../backup"
 import { ctfEvents } from "../writeups"
 import { type Line, record } from "./history"
-import { explain, onlyTo } from "./net"
+import { explain, onlyTo, Told } from "./net"
 import type { Net } from "./service"
 
-type Connection = { origin: string; token: string; me: { id: number; name: string }; event: string; timer: ReturnType<typeof setTimeout> }
+type Connection = { origin: string; token: string; me: { id: number; name: string }; event: string; timer: ReturnType<typeof setTimeout>; until: number }
+export type Saved = { before: number; after: number; versions: [string, string] }
+/** the site no longer takes the token, so there is no reason to keep it */
+class Refused extends Told {}
 const IDLE_MS = 30 * 60_000
 const PAGES = 50
 
@@ -46,22 +49,28 @@ export function createCtfd(root: string, now: () => Date, net: Net = {}) {
   /** what was fetched and not saved yet, for the history */
   const waiting = new Map<string, Line>()
 
+  /** why there is no connection any more. only the site and the reason, never the token */
+  const ended = new Map<string, { host: string; why: "idle" | "refused" }>()
+
   /** connecting takes a moment, and you may lock studio in it: then the token is dropped, not kept */
   const trying = new Map<string, symbol>()
 
-  function forget(session: string) {
+  function forget(session: string, why?: "idle" | "refused") {
+    const c = connections.get(session)
     trying.delete(session)
-    clearTimeout(connections.get(session)?.timer)
+    clearTimeout(c?.timer)
     connections.delete(session)
+    if (c && why) ended.set(session, { host: new URL(c.origin).host, why })
+    else ended.delete(session)
   }
   const later = (session: string) => {
-    const timer = setTimeout(() => forget(session), IDLE_MS)
+    const idle = net.idle ?? IDLE_MS
+    const timer = setTimeout(() => forget(session, "idle"), idle)
     timer.unref?.()
-    return timer
+    return { timer, until: Date.now() + idle }
   }
 
   async function get(origin: string, token: string, path: string) {
-    const host = new URL(origin).host
     const timeout = AbortSignal.timeout(net.timeout ?? 30_000)
     let response: Response
     try {
@@ -73,9 +82,9 @@ export function createCtfd(root: string, now: () => Date, net: Net = {}) {
     } catch (error) {
       throw new FetchError((error as Error).message, timeout.aborted ? "timeout" : "network")
     }
-    if (response.status === 401 || (response.status >= 300 && response.status < 400)) throw new Invalid(`${host} does not accept this token. it may be wrong, expired or taken back`)
-    if (response.status === 403) throw new Invalid(`${host} does not let this account see that (403). the competition may be over, hidden, or not started`)
-    if (response.status === 404) throw new Invalid(`${host} has no such list (404). is it a ctfd site?`)
+    if (response.status === 401 || (response.status >= 300 && response.status < 400)) throw new Refused("does not accept this token", "it may be wrong, expired or taken back. make a new one on the site.")
+    if (response.status === 403) throw new Told("does not let this account see that", "http 403. the competition may be over, hidden, or not started.")
+    if (response.status === 404) throw new Told("has no such list", "http 404. is it a ctfd site?")
     if (!response.ok) throw new FetchError("", "status", response.status, Number(response.headers.get("retry-after")) || undefined)
     const body = (await response.json().catch(() => null)) as { success?: unknown; data?: unknown; meta?: { count?: unknown; pagination?: { page?: number; pages?: number; total?: number } } } | null
     if (body?.success !== true || body.data === undefined || body.data === null) throw new FetchError("", "reply")
@@ -95,7 +104,7 @@ export function createCtfd(root: string, now: () => Date, net: Net = {}) {
       rows.push(...next.data)
     }
     const said = total ?? (pages === 1 ? first.meta?.count : undefined)
-    if (typeof said === "number" && said !== rows.length) throw new Invalid(`${new URL(origin).host} says there are ${said} solves and sent ${rows.length}. an incomplete list is not used`)
+    if (typeof said === "number" && said !== rows.length) throw new Told("sent an incomplete list", `it says there are ${said} solves, and sent ${rows.length}. half a list is not used.`)
     return { success: true, data: rows }
   }
 
@@ -103,7 +112,8 @@ export function createCtfd(root: string, now: () => Date, net: Net = {}) {
     try {
       return await task()
     } catch (error) {
-      throw new Invalid(explain(error, new URL(origin).host, [token]))
+      const { error: short, detail } = explain(error, [token])
+      throw new (error instanceof Refused ? Refused : Told)(`${new URL(origin).host} ${short}`, detail)
     }
   }
   const eventOf = (id: unknown) => {
@@ -116,7 +126,9 @@ export function createCtfd(root: string, now: () => Date, net: Net = {}) {
     forget,
     status(session: string) {
       const c = connections.get(session)
-      return c ? { connected: true, host: new URL(c.origin).host, name: c.me.name, event: c.event } : { connected: false }
+      if (!c) return { connected: false, ...(ended.has(session) && { ended: ended.get(session) }) }
+      const event = ctfEvents(root).find((e) => eventId(e) === c.event)
+      return { connected: true, host: new URL(c.origin).host, name: c.me.name, event: c.event, eventName: event?.name, until: new Date(c.until).toISOString() }
     },
     async connect(session: string, input: { event?: unknown; url?: unknown; token?: unknown }) {
       const event = eventOf(input.event)
@@ -130,7 +142,7 @@ export function createCtfd(root: string, now: () => Date, net: Net = {}) {
       if (typeof me.id !== "number") throw new Invalid(`${new URL(origin).host} does not say whose token this is`)
       if (trying.get(session) !== mine) throw new Invalid("studio was locked while connecting. connect again")
       trying.delete(session)
-      connections.set(session, { origin, token, me: { id: me.id, name: String(me.name ?? "") }, event: eventId(event), timer: later(session) })
+      connections.set(session, { origin, token, me: { id: me.id, name: String(me.name ?? "") }, event: eventId(event), ...later(session) })
       return this.status(session)
     },
     /** `team`: everyone's, to choose from. otherwise only what the site says is yours */
@@ -140,7 +152,7 @@ export function createCtfd(root: string, now: () => Date, net: Net = {}) {
       const event = eventOf(input.event)
       if (c.event !== eventId(event)) throw new Invalid(`you are connected for another competition`)
       clearTimeout(c.timer)
-      c.timer = later(session)
+      Object.assign(c, later(session))
       const line: Line = { id: randomBytes(9).toString("base64url"), at: now().toISOString(), platform: "ctfd", event: event.name, by: "you", result: "failed" }
       const host = new URL(c.origin).host
       try {
@@ -149,7 +161,7 @@ export function createCtfd(root: string, now: () => Date, net: Net = {}) {
           try {
             return readCtfd(reply, dayIn(now()))
           } catch (error) {
-            throw new Invalid(`${host} sent a list studio cannot read: ${(error as Error).message}`)
+            throw new Told("sent a list studio cannot read", (error as Error).message)
           }
         })
         // even in your own list, a solve that names someone else is not yours
@@ -165,16 +177,18 @@ export function createCtfd(root: string, now: () => Date, net: Net = {}) {
           people: mine.map((p) => ({ name: p.name, solves: p.solves, you: p.owner === c.me.id, unsure: p.owner === undefined })),
         }
       } catch (error) {
-        record(root, { ...line, error: (error as Error).message.slice(0, 200) })
+        if (error instanceof Refused) forget(session, "refused")
+        const { message, detail } = error as Told
+        record(root, { ...line, error: message.replace(`${host} `, "").slice(0, 200), ...(detail && { detail }) })
         throw error
       }
     },
     /** the rows went through the normal review and are recorded now */
-    saved(id: string, before: number, after: number) {
+    saved(id: string, { before, after, versions }: Saved) {
       const line = waiting.get(id)
       if (!line) return
       waiting.delete(id)
-      record(root, { ...line, result: "applied", applied: now().toISOString(), added: after - before, before, after })
+      record(root, { ...line, result: "applied", applied: now().toISOString(), added: after - before, before, after, versions })
     },
   }
 }

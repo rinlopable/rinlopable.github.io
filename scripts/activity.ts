@@ -4,6 +4,7 @@
 
   Only ever writes data/activity/manual.json. No network, no git.
 */
+import "./zone"
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"

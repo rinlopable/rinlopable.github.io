@@ -13,10 +13,11 @@ import { homedir } from "node:os"
 import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { CONTENT_ROOTS, isContent, linked, NotAllowed, PRIVATE_DIR } from "../server/paths"
 import { Conflict, createStore, rename, sha256, writeAtomic } from "../server/store"
+import { readSettings } from "./settings/store"
 
 export class Invalid extends Error {}
 
-export type Kind = "manual" | "auto" | "before-restore" | "before-delete" | "before-publish" | "before-competitions" | "before-practice"
+export type Kind = "manual" | "auto" | "before-restore" | "before-delete" | "before-publish" | "before-competitions" | "before-practice" | "before-media"
 export type Manifest = {
   version: 1
   id: string
@@ -34,11 +35,8 @@ const ID = /^\d{4}-\d{2}-\d{2}_\d{6}(-\d+)?$/
 /** STUDIO_BACKUP_DIR, then .studio/settings.json, then Documents */
 export function backupDirSetting(root: string) {
   if (process.env.STUDIO_BACKUP_DIR) return process.env.STUDIO_BACKUP_DIR
-  const settings = join(root, ".studio", "settings.json")
-  if (existsSync(settings)) {
-    const { backupDir } = JSON.parse(readFileSync(settings, "utf8")) as { backupDir?: unknown }
-    if (typeof backupDir === "string" && backupDir) return backupDir
-  }
+  const { backupDir } = readSettings(root).data
+  if (typeof backupDir === "string" && backupDir) return backupDir
   return join(process.env.USERPROFILE ?? homedir(), "Documents", "rinverse-backups")
 }
 

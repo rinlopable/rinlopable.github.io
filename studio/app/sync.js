@@ -1,5 +1,5 @@
 // Sync: ask a platform, look at what would change, then say yes. Asking saves nothing.
-import { act, ago, api, count, drawing, art, el, $, go, notice, rows, section, send, when } from "./ui.js"
+import { act, ago, api, count, drawing, art, el, $, go, mark, notice, rows, section, send, when } from "./ui.js"
 import { picker } from "./competitions.js"
 import { banners, load as loadPractice, moveTo, tabs } from "./practice.js"
 import { previewNode, savedNotice } from "./save-preview.js"
@@ -17,32 +17,69 @@ export async function checkFor(platforms) {
   await moveTo(ROUTE)
 }
 
-function state(p) {
+const DAY = 24 * 3_600_000
+/** one sign and one word per platform. `last` is its newest line in the history, for what is not in memory any more */
+function state(p, last) {
   const { check } = p
-  if (p.problem) return faint(p.problem)
-  if (!check) return p.attempt ? faint(`last asked ${ago(p.attempt)}`) : faint("not asked from here yet")
-  if (check.state === "asking") return el("span", {}, "asking…", check.step && faint(` ${check.step}`))
-  if (check.state === "failed") return el("span", { class: "problem" }, `${check.error}. your records stay as they are.`)
-  if (check.state === "cancelled") return faint("stopped. nothing changed.")
-  if (check.state === "applied") return el("span", { class: "ok" }, `saved. ${check.before} → ${check.after}`)
-  if (check.state === "same") return el("span", {}, "nothing new")
-  return el("span", {}, el("b", {}, news(check) || "nothing new, but something to look at"), check.partly && faint(" · part of it did not answer"))
+  if (p.problem) return ["never", "not set up", p.problem]
+  if (check?.state === "asking") return ["busy", "checking", check.step]
+  if (check?.state === "failed") return ["bad", "failed"]
+  if (check?.state === "ready") {
+    const rest = [news(check), check.open && `${count(check.open, "question")} for you`, check.partly && "part of it did not answer"].filter(Boolean).join(" · ")
+    return check.added && !check.open ? ["fresh", count(check.added, "new solve"), rest === `${check.added} new` ? "" : rest] : ["ask", "review needed", rest]
+  }
+  if (check?.partly && (check.state === "same" || check.state === "applied")) return ["ask", "partly checked", "part of it did not answer"]
+  if (check?.state === "applied") return ["ok", "up to date", check.before === check.after ? "saved" : `saved, ${check.before} → ${check.after}`]
+  if (check?.state === "same") return ["ok", "up to date", "nothing new"]
+  // from before studio was started, or from the terminal
+  if (last && (!p.success || last.at > p.success)) {
+    if (last.result === "failed") return ["bad", "failed last time", last.error]
+    if (last.result === "found" || last.result === "discarded") return ["ask", "not saved yet", "check again to see it"]
+  }
+  if (p.success) return ["ok", "up to date", Date.now() - new Date(p.success) > DAY ? `as of ${ago(p.success)}` : ""]
+  return ["never", "never checked"]
 }
 
 const RESULTS = {
   same: () => "nothing new",
   found: (l) => l.event ? `lists ${count(l.added, "solve")}. not saved` : `${news(l) || "something to decide"}. not saved`,
-  applied: (l) => `saved ${news(l) || "your answers"}${l.before !== l.after ? `, ${l.before} → ${l.after}` : ""}${l.days ? `, ${count(l.days, "day")} in the calendar` : ""}`,
-  failed: (l) => `did not work: ${l.error}`,
+  applied: (l) => `saved ${news(l) || "your answers"}${l.before !== l.after ? `, ${l.before} → ${l.after}` : ""}`,
+  failed: (l) => l.error,
   cancelled: () => "stopped by you",
   discarded: (l) => `${news(l) || "looked at"}. you said not now`,
+}
+
+/** what is behind one line of the history. names are read from the private versions, only now */
+async function story(l) {
+  const list = (title, items) => items.length > 0 && el("div", {}, el("p", { class: "sub" }, `${title} · ${items.length}`), el("ul", { class: "changes" }, items.slice(0, 30).map((t) => el("li", {}, t))), items.length > 30 && el("p", { class: "faint" }, `and ${items.length - 30} more`))
+  const told = {
+    same: `it listed nothing you do not have.${l.after === undefined ? "" : ` you had ${count(l.after, "solve")} saved.`}`,
+    found: "nothing was saved, so only the numbers were kept. check again to see which ones.",
+    discarded: "nothing was saved, so only the numbers were kept. check again to see which ones.",
+    cancelled: "it was stopped before the answer was complete. nothing changed.",
+    failed: `${l.detail ?? ""} your records stayed as they were.`.trim(),
+  }[l.result]
+  if (told) return [el("p", {}, told)]
+  const c = l.more ? await api(`/api/sync/changes?id=${encodeURIComponent(l.id)}`) : { known: false }
+  return [
+    c.undone && el("p", {}, "it was taken back since: the list is as it was before."),
+    !c.known && el("p", {}, `which ones is not known any more, because that version of the list is gone.${l.days ? ` it changed ${count(l.days, "day")} in the calendar.` : ""}`),
+    ...(c.known ? [list("new", c.added), list("changed", c.changed.map((x) => `${x.before} → ${x.after}`)), list("removed", c.removed), list("days", c.days.map((d) => `${d.day}: ${d.before} → ${d.after}`))] : []),
+    l.also && el("p", { class: "soft" }, `also changed: ${l.also.join(", ")}.`),
+    l.applied && el("p", { class: "faint" }, `asked ${when(l.at)}, saved ${when(l.applied)}`),
+  ].filter(Boolean)
 }
 
 export async function syncPage() {
   const [data, practice] = await Promise.all([load(), loadPractice()])
   if (location.hash !== ROUTE) return
   let latest = data
-  const list = el("div", { "aria-live": "polite" })
+  const list = el("div")
+  const said = el("p", { class: "sr", role: "status" })
+  /** what you opened stays open while the rest is still being asked */
+  const opened = new Set()
+  const fold = (key, props, summary, ...body) => el("details", { ...props, open: opened.has(key), ontoggle: (e) => opened[e.target.open ? "add" : "delete"](key) }, el("summary", {}, summary), ...body)
+  let drawn = ""
   const past = el("div")
   const all = el("button", { class: "btn solid", type: "button", onclick: () => act(all, "", async () => { await send("/api/sync/check", { platforms: data.platforms.filter((p) => !p.problem).map((p) => p.id) }); await watch() }) }, "check all")
 
@@ -57,21 +94,36 @@ export async function syncPage() {
   }
   function draw(now) {
     latest = now
+    if (drawn === JSON.stringify(now)) return
+    drawn = JSON.stringify(now)
+    const states = now.platforms.map((p) => [p, state(p, now.history.find((l) => l.platform === p.id && l.result !== "cancelled"))])
+    const words = states.map(([p, [, word]]) => `${p.name}: ${word}`).join(". ")
+    if (said.textContent !== words) said.textContent = words
     all.disabled = practice.pending || asking(now) || now.platforms.every((p) => p.problem)
     list.replaceChildren(el("table", { class: "records sync" },
-      el("thead", {}, el("tr", {}, ["platform", "saved here", "last sync", "now", ""].map((h) => el("th", { scope: "col", class: h === "saved here" ? "num" : undefined }, h)))),
-      el("tbody", {}, now.platforms.map((p) => el("tr", { "data-platform": p.id, "data-state": p.check?.state ?? "" },
+      el("thead", {}, el("tr", {}, ["platform", "saved here", "last sync", "status", ""].map((h) => el("th", { scope: "col", class: h === "saved here" ? "num" : undefined }, h)))),
+      el("tbody", {}, states.map(([p, [kind, word, more]]) => el("tr", { "data-platform": p.id, "data-state": p.check?.state ?? "" },
         el("th", { scope: "row" }, el("a", { href: `#/platform/${p.id}` }, p.name)),
         el("td", { class: "num", "data-label": "saved here" }, String(p.saved)),
         el("td", { "data-label": "last sync", title: "when you were last up to date with it" }, p.success ? el("span", { title: when(p.success) }, ago(p.success)) : faint("never")),
-        el("td", { "data-label": "now" }, state(p)),
+        el("td", { "data-label": "status" }, el("div", { class: "how" }, el("span", {}, mark(kind, word), more && faint(` ${more}`)),
+          p.check?.state === "failed" && fold(`why ${p.id}`, { class: "why" }, `${p.name} ${p.check.error}`, el("p", {}, p.check.detail, " your records stay as they are.")))),
         el("td", { class: "end" }, button(p)))))))
     past.replaceChildren(section("what happened before", now.history.length || undefined, rows(now.history.slice(0, 12).map(line), "nothing yet. it only keeps counts and dates, on this computer.")),
       now.history.length > 12 ? el("details", {}, el("summary", {}, `older · ${now.history.length - 12}`), el("ul", {}, now.history.slice(12).map(line))) : "")
   }
-  const line = (l) => el("li", { "data-result": l.result },
-    el("span", { class: "grow" }, el("b", {}, l.event ?? data.facts.find((f) => f.id === l.platform)?.name ?? l.platform), l.event && faint(" on its ctfd"), " ", el("span", { class: l.result === "failed" ? "problem" : "soft" }, RESULTS[l.result](l)), l.partly && faint(" · part of it did not answer")),
-    el("span", { class: "meta", title: l.applied ? `asked ${when(l.at)}, saved ${when(l.applied)}` : undefined }, `${when(l.at)}${l.by === "startup" ? " · when studio opened" : ""}`))
+  const line = (l) => {
+    const body = el("div", { class: "story" })
+    const tell = async () => {
+      if (body.childNodes.length) return
+      body.replaceChildren(el("p", { class: "faint" }, "looking…"))
+      body.replaceChildren(...await story(l).catch((error) => [el("p", { class: "field-error" }, error.message)]))
+    }
+    const node = fold(l.id, {}, el("span", { class: "entry-line" }, el("span", { class: "grow" }, el("b", {}, l.event ?? data.facts.find((f) => f.id === l.platform)?.name ?? l.platform), l.event && faint(" on its ctfd"), " ", el("span", { class: "soft" }, RESULTS[l.result](l)), l.partly && faint(" · part of it did not answer")),
+      el("span", { class: "meta" }, `${when(l.at)}${l.by === "startup" ? " · when studio opened" : ""}`)), body)
+    node.addEventListener("toggle", () => node.open && tell())
+    return el("li", { class: "past", "data-result": l.result }, node)
+  }
 
   /** while something is being asked, and only while you look at it */
   let watching = false
@@ -95,7 +147,7 @@ export async function syncPage() {
       el("div", {}, el("h1", {}, "sync"), el("p", { class: "soft" }, "ask a platform what you solved, look at what would change, then save it. asking alone changes nothing.")),
       el("div", { class: "mini-actions" }, all)),
     banners(practice, syncPage), tabs(practice, ROUTE),
-    list,
+    said, list,
     ready && el("label", { class: "confirm" }, el("input", { type: "checkbox", id: "startup", checked: data.startup, onchange: (e) => act(e.target, "", async () => { await send("/api/sync/startup", { on: e.target.checked }) }) }),
       el("span", {}, "look for updates when i open studio ", faint("at most every six hours, and it only tells you"))),
     past,

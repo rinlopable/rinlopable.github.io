@@ -1,12 +1,13 @@
 /*
   The ways through studio that must never break, in a real browser:
 
-      bun run check:studio
+      bun run check:studio          ONLY=calendar runs the steps with that word
 
   Everything happens in a made-up project in the temp folder: your drafts, solves
   and published articles are not opened, and the site is not built. `bun test` and
   CI do not run this. If a step fails, a picture of it is saved next to the project.
 */
+import sharp from "sharp"
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, relative } from "node:path"
@@ -14,12 +15,15 @@ import { startStudio } from "../../studio/server/app"
 import { emptyRow } from "../../studio/services/practice/rows"
 import { type Op, planPractice, practiceOf } from "../../studio/services/practice/service"
 import { accounts, ctfdSolve, type Hack, hack, platforms, pwn, savedHacks, savedPwns, TOKEN } from "../fixtures/platforms"
+import { calendarProject, NOW } from "../fixtures/calendar"
+import { mediaProject, terminal } from "../fixtures/media"
+import { statisticsProject } from "../fixtures/statistics"
 import { openBrowser, type Tab } from "./chrome"
 
 const REPO = join(import.meta.dir, "../..")
 const base = mkdtempSync(join(tmpdir(), "studio-browser-"))
 const root = join(base, "project")
-const put = (path: string, content: string) => {
+const put = (path: string, content: string | Uint8Array) => {
   mkdirSync(dirname(join(base, path)), { recursive: true })
   writeFileSync(join(base, path), content)
 }
@@ -54,14 +58,61 @@ process.env.STUDIO_IMPORTER_DIR = join(base, "tool")
 let builds = true
 const options = { root, backupDir: join(base, "backups"), port: 0, net: sites.net, build: async () => ({ ok: builds, log: builds ? "" : "a made-up failure" }) }
 let { server, url, link } = startStudio(options)
+// the calendar has a made-up year of its own, on a fixed day, so the other steps keep their numbers
+const year = join(base, "year")
+cpSync(join(root, "src"), join(year, "src"), { recursive: true })
+calendarProject((path, content) => put(`year/${path}`, typeof content === "string" ? content : JSON.stringify(content, null, 2)))
+const logged = () => JSON.parse(readFileSync(join(year, "data/activity/manual.json"), "utf8")) as { day: string; title?: string; count: number }[]
+const other = startStudio({ root: year, backupDir: join(base, "backups-year"), port: 0, now: () => NOW })
+// and so do the pictures
+const shelf = join(base, "shelf")
+cpSync(join(root, "src"), join(shelf, "src"), { recursive: true })
+await mediaProject((path, content) => put(`shelf/${path}`, content))
+// a year of records for the statistics, and a studio with nothing in it
+const counted = join(base, "counted")
+const blankRoot = join(base, "blank")
+for (const at of [counted, blankRoot]) cpSync(join(root, "src"), join(at, "src"), { recursive: true })
+statisticsProject((path, content) => put(`counted/${path}`, typeof content === "string" ? content : JSON.stringify(content, null, 2)))
+put("blank/.gitignore", "/drafts/\n/.studio/\ndata/activity/private/\n")
+const sixth = startStudio({ root: counted, backupDir: join(base, "backups-counted"), port: 0, now: () => NOW })
+const seventh = startStudio({ root: blankRoot, backupDir: join(base, "backups-blank"), port: 0, now: () => NOW })
+const ALPHA = "drafts/demo-ctf/alpha"
+const SECRET = ["$ curl -s -c jar https://shop.example/login", "HTTP/1.1 302 Found", "Set-Cookie: session=not-a-real-one-7f3a; HttpOnly", "", "$ curl -s -b jar https://shop.example/admin", "<h1>welcome back, demo admin</h1>", "", "$ sqlmap -r request.txt --batch --dbs", "available databases [2]:", "[*] information_schema", "[*] shop"]
+for (const [name, lines] of Object.entries({ "login-page": SECRET.slice(0, 6), "login-copy": SECRET.slice(0, 6), "burp-request": SECRET.slice(4), "notes-only": SECRET.slice(7) })) put(`shelf/${ALPHA}/assets/${name}.png`, await terminal(lines))
+put("shelf/drafts/demo-ctf/beta/assets/own.png", await terminal(["$ file mystery.bin", "mystery.bin: PNG image data, 1024 x 768", "$ binwalk mystery.bin", "0      0x0      PNG image", "78211  0x13183  Zip archive data"]))
+const words = (path: string) => readFileSync(join(shelf, path), "utf8")
+const third = startStudio({ root: shelf, backupDir: join(base, "backups-shelf"), port: 0, now: () => NOW })
+// settings change how studio behaves, so they have a project to themselves
+const den = join(base, "den")
+cpSync(join(root, "src"), join(den, "src"), { recursive: true })
+calendarProject((path, content) => put(`den/${path}`, typeof content === "string" ? content : JSON.stringify(content, null, 2)))
+put("den/data/activity/private/accounts.json", JSON.stringify(accounts))
+put("den/package.json", JSON.stringify({ version: "9.9.9" }))
+const fourth = startStudio({ root: den, backupDir: join(base, "backups-den"), port: 0, now: () => NOW, net: sites.net })
+// competitions to come: a made-up watchlist, a made-up feed, and a day that does not move
+const ahead = join(base, "ahead")
+cpSync(join(root, "src"), join(ahead, "src"), { recursive: true })
+const TODAY = new Date("2026-12-22T04:00:00Z")
+const coming = (id: string, name: string, more: object) => ({ id, uid: `${id}@rinverse`, name, status: "watching", zone: "Asia/Jakarta", source: { kind: "manual", at: "2026-12-01T00:00:00Z" }, ...more })
+put("ahead/.gitignore", "/drafts/\n/.studio/\ndata/activity/private/\n")
+put("ahead/data/activity/private/upcoming.json", JSON.stringify({ done: {}, events: [
+  coming("live", "Lantern CTF", { status: "participating", organizer: "Night Shift", format: "Jeopardy", mode: "online", start: "2026-12-21T12:00:00Z", end: "2026-12-22T12:00:00Z", writeupDeadline: "2026-12-29", reminders: [{ what: "end", before: 1440 }] }),
+  coming("next", "Paper Lock CTF", { organizer: "Demo Team", format: "Jeopardy", mode: "online", start: "2026-12-26T01:00:00Z", end: "2026-12-27T13:00:00Z", regDeadline: "2026-12-23T16:00:00Z", website: "https://paper.example/", eligibility: "students, teams of four", teamSize: "1 to 4", participation: "team", notes: "ask about the team first.", ctftimeId: 11, ctftimeUrl: "https://ctftime.org/event/11/", reminders: [{ what: "registration", before: 4320 }, { what: "start", before: 1440 }] }),
+  coming("clash", "Harbor Quals", { status: "registered", format: "Attack-Defense", mode: "hybrid", location: "Makassar", start: "2026-12-26T23:00:00Z", end: "2026-12-28T11:00:00Z" }),
+  coming("past", "Old Kettle CTF", { status: "participated", start: "2026-12-05T02:00:00Z", end: "2026-12-06T02:00:00Z", reminders: [{ what: "end", before: 60 }] }),
+] }))
+const entry = (id: number, name: string, start: string, end: string, onsite = "False") => `<item><title>${name}</title><guid>https://ctftime.org/event/${id}</guid><start_date>${start}</start_date><finish_date>${end}</finish_date><url>https://${id}.example/</url><ctftime_url>/event/${id}</ctftime_url><format_text>Jeopardy</format_text><restrictions>Open</restrictions><onsite>${onsite}</onsite><organizers>[{"name": "Feed Crew"}]</organizers></item>`
+const feed = `<rss version="2.0"><channel>${entry(11, "Paper Lock CTF", "20261226T030000", "20261227T130000")}${entry(12, "Winter Byte Jam", "20261229T000000", "20261230T000000")}${entry(13, "Cold Start Finals", "20270109T020000", "20270111T020000", "True")}</channel></rss>`
+const fifth = startStudio({ root: ahead, backupDir: join(base, "backups-ahead"), port: 0, now: () => TODAY, net: { get: async () => new Response(feed), bases: { ctftime: "https://feed.example" } } })
+put("new.ics", ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:fig@elsewhere.example", "SUMMARY:Fig Leaf CTF", "DTSTART:20270116T010000Z", "DTEND:20270117T010000Z", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n"))
 const browser = await openBrowser(join(base, "profile"))
 const DRAFT = `${url}#/edit/demo-ctf-2026/paper-boat`
 const FILE = "drafts/demo-ctf-2026/paper-boat/index.md"
 
-async function signIn() {
+async function signIn(at = link) {
   const tab = await browser.tab()
   await tab.size(1366, 768)
-  await tab.goto(link())
+  await tab.goto(at())
   await tab.until(`$(".home")`)
   return tab
 }
@@ -87,9 +138,17 @@ const narrow = async (tab: Tab, name: string) => {
   await tab.size(390, 844)
   await Bun.sleep(150)
   const wide = await tab.run("document.documentElement.scrollWidth - innerWidth")
+  const what = wide > 0 && await tab.run(`$$("#main *").filter((e) => e.getBoundingClientRect().right > innerWidth && !e.closest(".cal-year-box")).slice(0, 3).map((e) => e.tagName + "." + e.className).join(", ")`)
   await shot(tab, `phone-${name}`)
   await tab.size(1366, 768)
-  ok(wide <= 0, `${name} is ${wide}px too wide on a phone`)
+  ok(wide <= 0, `${name} is ${wide}px too wide on a phone: ${what}`)
+}
+/** opened on a phone the sidebar is already folded. a window made narrow later keeps it, so both are checked */
+const phone = async (tab: Tab, name: string) => {
+  await narrow(tab, `wide-sidebar-${name}`)
+  await tab.run(`void document.documentElement.classList.add("collapsed")`)
+  await narrow(tab, name)
+  await tab.run(`void document.documentElement.classList.remove("collapsed")`)
 }
 const total = async (tab: Tab) => { await open(tab, "", ".total strong"); return tab.run(`$(".total strong").textContent`) }
 
@@ -97,7 +156,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
   ["navigation: every page opens, laptop and phone width, and nothing runs off the side", async (tab) => {
     for (const [width, height] of [[1366, 768], [1920, 1080], [390, 844]]) {
       await tab.size(width, height)
-      for (const [route, ready] of [["", ".home"], ["writeups", ".filters"], ["new", "#f-title"], ["import", ".drop input"], ["competitions", ".records"], ["competition/demo-ctf-2026", ".solves"], ["competitions/add", ".entry"], ["competitions/new", "#k-name"], ["practice", ".records"], ["practice/new", "#p-name"], ["practice/add", ".entry"], ["practice/backlog", "#todo-names"], ["practice/sync", ".sync"], ["competition/demo-ctf-2026/ctfd", "#ctfd-token"], ["platform/picoctf", ".solves"], ["platform/cryptohack", ".records"], ["platform/portswigger/add", ".entry"], ["backups", ".path"]]) {
+      for (const [route, ready] of [["", ".home"], ["writeups", ".filters"], ["new", "#f-title"], ["import", ".drop input"], ["competitions", ".records"], ["competition/demo-ctf-2026", ".solves"], ["competitions/add", ".entry"], ["competitions/new", "#k-name"], ["practice", ".records"], ["practice/new", "#p-name"], ["practice/add", ".entry"], ["practice/backlog", "#todo-names"], ["practice/sync", ".sync"], ["competition/demo-ctf-2026/ctfd", "#ctfd-token"], ["platform/picoctf", ".solves"], ["platform/cryptohack", ".records"], ["platform/portswigger/add", ".entry"], ["media", ".page.media"], ["calendar", ".cal-year"], ["calendar/look", ".tabs"], ["calendar/undated", ".tabs"], ["calendar/upcoming", ".page.up .tabs"], ["calendar/upcoming/discover", ".source"], ["calendar/upcoming/schedule", ".segments"], ["backups", ".path"], ["settings", ".settings form"], ["settings/connections", ".connection"], ["settings/editor", ".type-sample"], ["settings/privacy", ".open-list"], ["settings/backup", ".facts-list"], ["settings/about", ".facts-list"]]) {
         await open(tab, route, ready)
         const wide = await tab.run("document.documentElement.scrollWidth - innerWidth")
         ok(wide <= 0, `#/${route} is ${wide}px too wide at ${width}px`)
@@ -340,7 +399,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await tab.until(`byText("dialog h2", "is it the same one?")`)
     await tab.run(`(() => { const s = $("dialog select"); s.value = "skip"; s.dispatchEvent(new Event("change", { bubbles: true })) })()`)
     await yes(tab)
-    await tab.until(`$("dialog .totals")`)
+    await tab.until(`$("dialog .save-preview")`)
     await yes(tab)
     await tab.until(`$(".empty") && !$("dialog")`)
     ok((await total(tab)) === "132", "it should count once, and the synced one not again")
@@ -387,7 +446,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await edit(tab, "from the first tab")
     await edit(other, "from the second tab")
     await yes(tab)
-    await tab.until(`$("dialog .totals")`)
+    await tab.until(`$("dialog .save-preview")`)
     await yes(tab)
     await tab.until(`$(".notice") && !$("dialog")`)
     await yes(other)
@@ -429,7 +488,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await tab.until(`$("#link-to")`)
     await tab.run(`(() => { const s = $("#link-to"); s.value = "notes/tab-notes"; s.dispatchEvent(new Event("change", { bubbles: true })) })()`)
     await yes(tab)
-    await tab.until(`$("dialog .totals")`)
+    await tab.until(`$("dialog .save-preview")`)
     await yes(tab)
     await tab.until(`byText(".solves tbody tr", "Tab Lab").querySelector('a[href="#/edit/notes/tab-notes"]') && !$("dialog")`)
     const open_ = () => ["data/solved/portswigger.json", "data/activity/portswigger-solved.json"].map(text).join("")
@@ -457,12 +516,16 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await open(tab, "", ".home")
     await tab.click(".home .btn", "sync practice")
     await tab.until(`$(".sync")`)
+    ok(await tab.run(`$$(".sync .mark").every((m) => m.textContent.length > 3)`), "a sign without a word")
     await shot(tab, "sync-overview")
     const before = text("data/activity/cryptohack.json")
     await tab.click(".bar .btn.solid", "check all")
     await tab.until(`$('[data-platform="cryptohack"]').dataset.state === "ready" && $('[data-platform="pwncollege"]').dataset.state === "failed"`)
     ok(await tab.run(`$('[data-platform="cryptohack"]').textContent.includes("3 new")`), "it does not say what is new")
     ok(await tab.run(`$('[data-platform="pwncollege"]').textContent.includes("problem of its own")`), "it does not say what went wrong")
+    ok(!(await tab.run(`$(".why").open`)) && (await tab.run(`$('[data-platform="pwncollege"] button').textContent`)) === "try again", "trying again is not right there")
+    await tab.click(".why summary")
+    ok(await tab.run(`$(".why").textContent.includes("http 503")`), "the longer story is missing")
     await shot(tab, "sync-error")
     await narrow(tab, "sync-error")
     ok(text("data/activity/cryptohack.json") === before, "asking changed something")
@@ -473,7 +536,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     const row = `$('[data-platform="cryptohack"]')`
     const review = async (t: Tab) => { await open(t, "practice/sync", ".sync"); await t.click(".sync button", "review"); await t.until(`$("#sync-save") && !$("#sync-save").disabled`) }
     await review(tab)
-    ok(await tab.run(`$(".totals").innerText.replace(/\\s+/g, " ").includes("cryptohack 11 14 all solves 135 138 competitions 5 5")`), "the numbers before and after are not there")
+    ok(await tab.run(`$(".totals").innerText.replace(/\\s+/g, " ").includes("cryptohack 11 14 all solves 135 138 practice") && !$(".totals").innerText.includes("competitions")`), "the numbers before and after are not there")
     await shot(tab, "sync-review")
     await narrow(tab, "sync-review")
     await tab.click(".publish-bar .btn", "not now")
@@ -498,8 +561,14 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await tab.until(`${row}.dataset.state === "same"`)
     await shot(tab, "sync-no-changes")
     ok(await tab.run(`$$("[data-result]").map((l) => l.dataset.result).join().startsWith("same,applied,failed,discarded")`), "the history is not what happened")
+    await tab.click('[data-result="applied"] summary')
+    await tab.until(`$('[data-result="applied"] .story').textContent.includes("Night Train · general · 2026-05-04")`)
+    ok(!text(".studio/sync.json").includes("Night"), "the history keeps names")
+    await tab.click('[data-result="failed"] summary')
+    await tab.until(`$('[data-result="failed"] .story').textContent.includes("http 503")`)
     await tab.size(1366, 1100)
     await shot(tab, "sync-history")
+    await narrow(tab, "sync-history")
     await tab.size(1366, 768)
     await tab.run(`void ($("#facts").open = true)`)
     await narrow(tab, "sync-facts")
@@ -573,6 +642,8 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await shot(tab, "ctfd-connect")
     await tab.click("#ctfd-connect")
     await tab.until(`$(".ctfd .field-error")?.textContent.includes("does not accept this token")`)
+    ok((await tab.run(`$("#ctfd-url").value`)) === sites.origin && !(await tab.run(`$("#ctfd-token").value`)), "the address should stay, and the token should not")
+    await shot(tab, "ctfd-wrong")
     await tab.type("#ctfd-url", sites.origin)
     await tab.type("#ctfd-token", TOKEN)
     await tab.click("#ctfd-connect")
@@ -598,6 +669,26 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await open(tab, "practice/sync", ".sync")
     ok(await tab.run(`$("[data-result]").textContent.includes("Demo CTF 2026") && $("[data-result]").dataset.result === "applied"`), "the history does not know it")
     await open(tab, "competition/demo-ctf-2026/ctfd", "#ctfd-mine")
+    ok(await tab.run(`$(".ctfd").textContent.includes("the token is forgotten at")`), "it does not say when the session ends")
+    await shot(tab, "ctfd-connected")
+    const connect = async () => {
+      await tab.type("#ctfd-url", sites.origin)
+      await tab.type("#ctfd-token", TOKEN)
+      await tab.click("#ctfd-connect")
+      await tab.until(`$("#ctfd-mine")`)
+    }
+    // the site takes the token back
+    sites.say.instead.set("/api/v1/users/me/solves", () => new Response("", { status: 401 }))
+    await tab.click("#ctfd-mine")
+    await tab.until(`$("#ctfd-token") && $(".connection").textContent.includes("disconnected")`)
+    ok(!(await tab.run(`$(".ctfd .field-error")`)) && (await tab.run(`$("#ctfd-url").value !== ""`)), "it is said twice, or the address is gone")
+    await shot(tab, "ctfd-ended")
+    await narrow(tab, "ctfd-ended")
+    sites.say.instead.clear()
+    await connect()
+    await tab.click(".ctfd .btn", "disconnect")
+    await tab.until(`$(".connection")?.textContent.includes("not connected")`)
+    await connect()
     await tab.click("#lock")
     await tab.until(`document.body.textContent.includes("studio is locked")`)
     await tab.goto(link())
@@ -629,11 +720,853 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await tab.click("dialog .btn", "cancel")
     await tab.size(1366, 768)
   }],
+
+  ["calendar: three views of the same days, with the same filters, by mouse and by keyboard", async () => {
+    const tab = await openYear()
+    const day = () => tab.run(`$("#day-title").firstChild.textContent`)
+    const press = (key: string, more = "") => tab.run(`void document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true, cancelable: true, ${more} }))`)
+    await open(tab, "calendar/2026-05-04", ".cal-year")
+    ok((await tab.run(`$$(".cal-year .cell").length`)) === 365, "the year is not complete")
+    ok(!(await tab.run(`$$(".cal-year .cell").some((c) => !c.style.gridColumn)`)), "a day has no place in the grid")
+    ok((await day()) === "04 may 2026", "the link to a day opened another one")
+    await shot(tab, "calendar-year")
+    await tab.run(`$$(".adds").forEach((d) => { d.open = true; d.scrollIntoView({ block: "end" }) })`)
+    ok((await tab.run(`$(".adds").textContent`)).includes("you logged 3. 2 of them are listed"), "the day does not say how it adds up")
+    await shot(tab, "calendar-day")
+    // an empty day answers too
+    await tab.click('[data-day="2026-05-20"]')
+    await tab.until(`byText(".day-panel", "nothing on this day")`)
+    await shot(tab, "calendar-empty-day")
+    // the hint, then the arrow keys, also over the end of the year
+    await tab.run(`void $('[data-day="2026-05-04"]').dispatchEvent(new PointerEvent("pointerover", { bubbles: true }))`)
+    ok((await tab.run(`$(".cal-tip").hidden ? "" : $(".cal-tip").textContent`)).includes("4 activities"), "no hint on hover")
+    await tab.run(`void $('[data-day="2026-05-20"]').focus()`)
+    await press("ArrowRight")
+    ok((await tab.run("document.activeElement.dataset.day")) === "2026-05-27", "arrow right should be one week in the year")
+    await tab.run(`void $('[data-day="2026-01-01"]').focus()`)
+    await press("ArrowUp")
+    ok((await tab.run("document.activeElement.dataset.day")) === "2025-12-31", "the arrows stop at new year")
+    ok((await tab.run(`$$(".cal-year [tabindex='0']").length`)) === 1, "tab should stop at one day only")
+    await tab.click(".cal-nav button", "today")
+    ok((await day()) === "22 december 2026" || (await day()) === "22 dec 2026", "today is another day")
+    // filters stay on in every view
+    await tab.run(`void ($(".cal-filters").open = true)`)
+    await tab.run(`void (() => { const s = $('[aria-label="category"]'); s.value = "web"; s.dispatchEvent(new Event("change", { bubbles: true })) })()`)
+    await tab.until(`byText(".blind", "studio doesn't guess")`)
+    await tab.click(".cal-top button", "timeline")
+    await tab.until(`$(".timeline")`)
+    ok((await tab.run(`$('[aria-label="category"]').value`)) === "web", "the filter was lost")
+    await tab.click(".cal-filters .clear")
+    await tab.until(`$$(".timeline section").length > 10`)
+    await shot(tab, "calendar-timeline")
+    await tab.type('.cal-filters [type="search"]', "hidden pico")
+    await tab.until(`$$(".timeline section").length === 3`)
+    ok((await tab.run(`document.activeElement.type`)) === "search", "the search lost its focus")
+    await tab.click(".cal-filters .clear")
+    // jump to a month, and the day comes along to the next view
+    await tab.click(".cal-top button", "month")
+    await tab.run(`void (() => { const s = $('.cal-nav [aria-label="month"]'); s.value = "5"; s.dispatchEvent(new Event("change", { bubbles: true })) })()`)
+    await tab.click('[data-day="2026-05-02"]')
+    ok((await day()) === "02 may 2026", "the month did not open its day")
+    await shot(tab, "calendar-month")
+    await tab.click(".cal-top button", "public preview")
+    await tab.until(`byText(".banner", "what visitors get")`)
+    ok(!(await tab.run(`$("#main").textContent.includes("Hidden Glass")`)), "a private name is in the public preview")
+    ok((await tab.run(`$(".day-panel").textContent`)).includes("solved Paper Boat"), "the preview misses a public line")
+    await shot(tab, "calendar-public")
+    await tab.click(".cal-top button", "public preview")
+    await tab.until(`$(".cal-filters")`)
+    // for screen readers and the keyboard: enter goes to the day, escape comes back
+    await tab.run(`void $('[data-day="2026-05-03"]').click()`)
+    ok((await tab.run("document.activeElement.id")) === "day-title", "enter should bring you to the day")
+    await press("Escape")
+    ok((await tab.run("document.activeElement.dataset.day")) === "2026-05-03", "escape should bring you back")
+    await tab.click("#theme")
+    await tab.run(`void ($("html").dataset.theme === "light" || $("#theme").click())`)
+    await shot(tab, "calendar-light-month")
+    await open(tab, "calendar/2026-05-04", ".cal-month")
+    await tab.click(".cal-top button", "year")
+    await tab.until(`$(".cal-year")`)
+    await shot(tab, "calendar-light")
+    await tab.click("#theme")
+    for (const [view, ready] of [["year", ".cal-year"], ["month", ".cal-month"], ["timeline", ".timeline"]]) {
+      await tab.click(".cal-top button", view)
+      await tab.until(`$("${ready}")`)
+      await phone(tab, `calendar-${view}`)
+    }
+    await tab.size(390, 844)
+    await tab.run(`void document.documentElement.classList.add("collapsed")`)
+    await tab.click(".cal-top button", "year")
+    await tab.click('[data-day="2026-05-04"]')
+    await tab.run(`void $(".day-panel").scrollIntoView()`)
+    await shot(tab, "phone-calendar-day")
+    await tab.size(1366, 768)
+    ok(!tab.problems.length, tab.problems.join("\n"))
+  }],
+
+  ["calendar: log, look at it, save, undo, and a tab that is behind", async () => {
+    const [tab, late] = [await openYear(), await openYear()]
+    await open(late, "calendar/2026-12-21", ".day-panel")
+    await open(tab, "calendar/2026-12-21", ".day-panel")
+    const log = async (t: Tab, name: string) => {
+      await t.click(".day-panel .btn", "log something on this day")
+      await t.type("#l-names", name)
+    }
+    await log(tab, "night train")
+    await tab.run(`void (() => { const s = $("#l-source"); s.value = "cryptohack"; s.dispatchEvent(new Event("change", { bubbles: true })) })()`)
+    await yes(tab)
+    await tab.until(`byText("dialog .field-error[role=alert]", "already there") && !$("dialog .confirm").hidden`)
+    await shot(tab, "calendar-form")
+    await tab.type("#l-names", "Browser One")
+    await yes(tab)
+    await tab.until(`byText("dialog .save-preview", "0 → 1")`)
+    ok(!(await tab.run(`$("dialog .totals")`)), "totals that do not move are shown")
+    ok(!logged().some((e) => e.title === "Browser One"), "it was saved before the yes")
+    await shot(tab, "calendar-review")
+    await yes(tab)
+    await tab.until(`byText(".notice", "logged.") && byText(".day-panel", "Browser One")`)
+    ok(logged().some((e) => e.title === "Browser One" && e.day === "2026-12-21"), "it was not written")
+    await log(late, "Too Late")
+    await yes(late)
+    await late.until(`byText("dialog .field-error[role=alert]", "another tab")`)
+    await late.click("dialog .btn", "cancel")
+    await tab.click(".notice button", "undo")
+    await yes(tab)
+    await tab.until(`byText(".notice", "undone")`)
+    ok(!logged().some((e) => e.title === "Browser One"), "undo left it there")
+
+    await open(tab, "calendar/look", ".looks")
+    await shot(tab, "calendar-look")
+    await phone(tab, "calendar-look")
+    const before = await tab.run(`$$(".looks > li").length`)
+    await tab.run(`void byText(".looks > li", "Low Tide” is there").querySelector(".menu summary").click()`)
+    await tab.until(`$(".menu[open]")`)
+    await shot(tab, "calendar-look-menu")
+    await tab.run(`void $(".menu[open]").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }))`)
+    ok((await tab.run("document.activeElement.textContent")) === "it's fine, leave it", "arrow up should reach the last action")
+    await tab.run(`void document.activeElement.click()`)
+    await tab.until(`byText("summary", "left as they are · 1")`)
+    await tab.click(".notice button", "undo")
+    await yes(tab)
+    await tab.until(`!byText("summary", "left as they are") && $$(".looks > li").length === ${before}`)
+    await open(tab, "calendar/undated", ".names")
+    await shot(tab, "calendar-undated")
+    await phone(tab, "calendar-undated")
+
+    // days for several at once, in the platform's own page
+    await tab.click(".cal section a.end", "add days there")
+    await tab.until(`$("table.solves") && $('[aria-label="show"]').value === "undated"`)
+    ok((await tab.run(`$$("table.solves tbody tr").length`)) === 6, "only the ones without a date should be listed")
+    for (const n of [1, 2, 3]) await tab.run(`void $('[aria-label="select Undated Pico ${n}"]').click()`)
+    await tab.type('[aria-label="set the solved date"]', "11/12/2026")
+    await tab.until(`byText("dialog .save-preview", "never matched to these names")`)
+    await shot(tab, "calendar-undated-dates")
+    await yes(tab)
+    await tab.until(`byText(".notice", "date changed.") && $$("table.solves tbody tr").length === 3`)
+    await tab.click(".notice button", "undo")
+    await yes(tab)
+    await tab.until(`byText(".notice", "undone") && $$("table.solves tbody tr").length === 6`)
+    ok(!tab.problems.length, tab.problems.join("\n"))
+  }],
+
+  ["media: find, sort, both views, a missing picture, and the list is as you left it", async () => {
+    const tab = await openShelf()
+    await open(tab, "media", ".media-grid")
+    const shown = () => tab.run(`$$(".media-item b").map((b) => b.textContent).join(" ")`)
+    const pictures = () => tab.until(`$$(".shot").length && $$(".shot").every((s) => s.querySelector("img")?.complete)`)
+    ok((await tab.run(`$$(".media-item").length`)) === 8, "eight images should be there")
+    await pictures()
+    await shot(tab, "media-grid")
+    await tab.run(`void (document.documentElement.dataset.theme = "light")`)
+    await shot(tab, "media-grid-light")
+    await tab.run(`void (document.documentElement.dataset.theme = "dark")`)
+    await phone(tab, "media-grid")
+    await tab.type("#media-search", "beta own")
+    await tab.until(`$$(".media-item").length === 1`)
+    ok((await shown()) === "own.png", "searching a write-up and a name should find one")
+    await tab.run(`void (() => { const s = $("#media-search"); s.value = ""; s.dispatchEvent(new Event("input", { bubbles: true })) })()`)
+    await tab.click(".kind-tabs button", "unused")
+    ok((await shown()) === "desk-photo.jpg left-behind.png login-copy.png notes-only.png", `unused should be four: ${await shown()}`)
+    await tab.click(".tool", "list")
+    await tab.until(`$(".media-list")`)
+    await tab.run(`void $('[aria-label="select login-copy.png"]').click()`)
+    await tab.click(".media-item a", "login-copy.png")
+    await tab.until(`$(".media-one .zoom-frame img")`)
+    await tab.click(".back", "← media")
+    await tab.until(`$(".media-list")`)
+    ok((await tab.run(`$$(".media-item").length`)) === 4 && (await tab.run(`$(".batch b").textContent`)) === "1 selected", "filter and selection should still be there")
+    await tab.click(".kind-tabs button", "all")
+    await pictures()
+    await shot(tab, "media-list")
+    await phone(tab, "media-list")
+    await tab.click(".tool", "grid")
+    await tab.click(".batch button", "clear")
+    await tab.click(".kind-tabs button", "missing")
+    await tab.until(`byText(".missing li", "gone.png")`)
+    await shot(tab, "media-missing")
+    await tab.click(".missing .btn", "choose a picture")
+    await yes(tab)
+    await tab.until(`byText("dialog .changes", "./assets/own.png")`)
+    ok(words("drafts/demo-ctf/beta/index.md").includes("./assets/gone.png"), "it was saved before the yes")
+    await yes(tab)
+    await tab.until(`byText(".notice", "fixed.")`)
+    await tab.click(".notice button", "undo")
+    await yes(tab)
+    await tab.until(`byText(".notice", "undone") && byText(".missing li", "gone.png")`)
+    await tab.click(".kind-tabs button", "all")
+    ok(!tab.problems.length, tab.problems.join("\n"))
+  }],
+
+  ["media: paste a screenshot into a draft, name it, redact a secret, describe it, insert", async () => {
+    const tab = await openShelf()
+    await open(tab, "edit/demo-ctf/alpha", ".pane-edit .cm-content")
+    const picture = (await terminal(SECRET)).toString("base64")
+    const paste = (target: string) => tab.run(`void (async () => { const bytes = Uint8Array.from(atob("${picture}"), (c) => c.charCodeAt(0)); const d = new DataTransfer(); d.items.add(new File([bytes], "image.png", { type: "image/png" })); (${target}).dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })) })()`)
+    await paste(`$(".pane-edit .cm-content")`)
+    await tab.until(`$("#img-alt") && $(".import-card .preview").naturalWidth`)
+    ok((await tab.run(`$("#img-name").value`)) === "", "a pasted picture has no name of its own")
+    await tab.type("#img-alt", "The session cookie & admin page")
+    await tab.until(`$("#img-name").value === "the-session-cookie-admin-page"`)
+    await tab.click("#img-edit")
+    await tab.until(`$(".draw-sheet > img")?.naturalWidth && $(".draw-sheet").offsetWidth > 100`)
+    await tab.drag(".draw-sheet", [0.19, 0.2], [0.75, 0.26])
+    await tab.until(`$$(".box.redact").length === 1`)
+    await shot(tab, "media-redact")
+    await tab.run(`void $(".box.redact").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true, bubbles: true }))`)
+    await phone(tab, "media-redact")
+    await tab.run(`void [...document.querySelectorAll("dialog")].at(-1).querySelector("button[type=submit]").click()`)
+    // only the result, until the original is asked for: someone may be watching the screen
+    await tab.until(`$("dialog img[alt='the result']")?.naturalWidth`)
+    ok(await tab.run(`!$(".both") && !$$("dialog img").some((i) => i.alt === "before") && !$(".draw-sheet")`), "the original is on the screen without asking")
+    await shot(tab, "media-result")
+    await tab.run(`void [...document.querySelectorAll("dialog")].at(-1).querySelector(".view-foot .back").click()`)
+    await tab.until(`$(".both img")?.naturalWidth && $(".slide input")`)
+    await shot(tab, "media-compare")
+    await tab.click("dialog .back", "hide the original")
+    await tab.until(`!$(".both") && $("dialog img[alt='the result']")`)
+    await tab.run(`void [...document.querySelectorAll("dialog")].at(-1).querySelector("button[type=submit]").click()`)
+    await tab.until(`document.querySelectorAll("dialog").length === 1`)
+    await Bun.sleep(300)
+    await shot(tab, "media-insert")
+    await phone(tab, "media-insert")
+    const file = `${ALPHA}/assets/the-session-cookie-admin-page.png`
+    ok(!existsSync(join(shelf, file)), "the picture was written before the yes")
+    await yes(tab)
+    await status(tab, "saved")
+    await tab.until(`!$("dialog") && $(".pane-edit .cm-content").textContent.includes("the-session-cookie-admin-page.png")`)
+    for (let n = 0; n < 60 && !words(`${ALPHA}/index.md`).includes("the-session-cookie"); n++) await Bun.sleep(100)
+    ok(words(`${ALPHA}/index.md`).includes("![The session cookie \\& admin page](./assets/the-session-cookie-admin-page.png)"), "the line in the text is not right")
+    // the pixels themselves, in the file that was written
+    const { data, info } = await sharp(join(shelf, file)).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+    let left = 0
+    for (let y = Math.ceil(info.height * 0.205); y < info.height * 0.255; y++) for (let x = Math.ceil(info.width * 0.195); x < info.width * 0.745; x++) left += data[(y * info.width + x) * 3]
+    ok(left === 0, "something of the redacted part is still in the file")
+    const original = Buffer.from(picture, "base64")
+    const everywhere = [...new Bun.Glob("**/*").scanSync({ cwd: shelf, dot: true })].filter((p) => readFileSync(join(shelf, p)).equals(original))
+    ok(!everywhere.length, `the picture before redacting was written to ${everywhere}`)
+
+    // the same picture again is noticed, and used instead of a copy
+    await paste(`$(".pane-edit .cm-content")`)
+    await tab.until(`$("#img-alt")`)
+    await tab.click("dialog .btn", "cancel")
+    await tab.until(`!$("dialog")`)
+    ok(!tab.problems.length, tab.problems.join("\n"))
+  }],
+
+  ["media: one image. alt text, rename, replace, metadata, insert, delete, undo", async () => {
+    const tab = await openShelf()
+    const before = words(`${ALPHA}/index.md`)
+    await open(tab, `media/${ALPHA}/assets/login-page.png`, ".media-one .zoom-frame img")
+    await Bun.sleep(200)
+    await shot(tab, "media-image")
+    await tab.run(`void (document.documentElement.dataset.theme = "light")`)
+    await shot(tab, "media-image-light")
+    await tab.run(`void (document.documentElement.dataset.theme = "dark")`)
+    await phone(tab, "media-image")
+    const wide = () => tab.run(`$(".zoom-frame img").offsetWidth`)
+    // back from the phone size, the picture takes a moment to fill the page again
+    await Bun.sleep(200)
+    const fit = await wide()
+    await tab.run(`void $(".zoom-frame").dispatchEvent(new KeyboardEvent("keydown", { key: "+", bubbles: true }))`)
+    ok((await wide()) > fit, "plus should bring it closer")
+    await tab.run(`void $(".zoom-frame").dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }))`)
+    ok((await wide()) === (await tab.run(`$(".zoom-frame img").naturalWidth`)), "1 should show it at 100%")
+    await tab.click(".zoom-tools .tool", "fit")
+    ok((await wide()) === fit, `fit should fit it again: ${await wide()} and not ${fit}`)
+    await tab.click(".zoom-tools .tool", "100%")
+    await tab.run(`void $(".zoom-frame").dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true }))`)
+
+    await tab.run(`void (() => { const i = $$(".use-alt input")[1]; i.value = "the same page, later"; i.dispatchEvent(new Event("input", { bubbles: true })) })()`)
+    await tab.click(".use-alt .btn:not([hidden])", "save")
+    await tab.until(`byText(".notice", "alt text saved")`)
+    ok(words(`${ALPHA}/index.md`) === before.replace("![](./assets/login-page.png", "![the same page, later](./assets/login-page.png"), "more than the alt text changed")
+
+    const more = async (name: string) => { await tab.run(`void $(".media-one .menu summary").click()`); await tab.click(".menu-items button", name) }
+    await more("rename")
+    await tab.type("#new-name", "burp-request")
+    await yes(tab)
+    await tab.until(`byText("dialog .field-error", "is free")`)
+    await tab.type("#new-name", "shop-login")
+    await yes(tab)
+    await tab.until(`byText("dialog .changes", "./assets/shop-login.png")`)
+    await shot(tab, "media-rename")
+    await yes(tab)
+    await tab.until(`byText(".notice", "renamed.") && $(".media-one h1").textContent === "shop-login.png"`)
+    ok(!words(`${ALPHA}/index.md`).includes("(./assets/login-page.png \"") && words(`${ALPHA}/index.md`).includes("![never a picture](./assets/login-page.png)"), "the references are not right")
+    ok((await tab.run("location.hash")).endsWith("shop-login.png"), "the address should follow the name")
+    await tab.click(".notice button", "undo")
+    await yes(tab)
+    await tab.until(`!$("dialog")`)
+
+    await open(tab, `media/${ALPHA}/assets/desk-photo.jpg`, ".media-one .zoom-frame img")
+    ok(await tab.run(`byText(".day-facts dd", "a location") !== undefined`), "the location should be named")
+    await shot(tab, "media-metadata")
+    await more("take metadata out")
+    await tab.until(`$(".draw-more input")?.checked`)
+    await yes(tab)
+    await tab.until(`$("dialog img[alt='the result']")?.naturalWidth && !$(".both")`)
+    await yes(tab)
+    await tab.until(`byText("dialog .changes", "desk-photo.jpg gets new contents")`)
+    await yes(tab)
+    await tab.until(`byText(".notice", "replaced.") && byText(".day-facts dd", "none found")`)
+    ok(!readFileSync(join(shelf, `${ALPHA}/assets/desk-photo.jpg`)).includes("Demo Phones"), "the phone is still in the file")
+
+    // into another write-up: it gets its own copy, and the line is put in
+    await tab.click(".media-one .btn.solid", "insert")
+    await tab.until(`$("#img-doc")`)
+    await tab.run(`void (() => { const s = $("#img-doc"); s.value = "demo-ctf/beta"; s.dispatchEvent(new Event("change", { bubbles: true })) })()`)
+    await tab.type("#img-alt", "my desk")
+    await tab.until(`byText("dialog .says", "next to “Alpha”")`)
+    await shot(tab, "media-insert-other")
+    await yes(tab)
+    await tab.until(`$(".pane-edit .cm-content")?.textContent.includes("![my desk](./assets/desk-photo.jpg)")`)
+    await status(tab, "saved")
+    ok(existsSync(join(shelf, "drafts/demo-ctf/beta/assets/desk-photo.jpg")), "beta has no copy of its own")
+
+    await open(tab, "media", ".media-grid")
+    await tab.click(".kind-tabs button", "all")
+    for (const name of ["login-copy.png", "notes-only.png"]) await tab.run(`void $('[aria-label="select ${name}"]').click()`)
+    await tab.click("#bulk-delete")
+    await tab.until(`byText("dialog .says.error", "may be used after all")`)
+    await yes(tab)
+    await tab.until(`byText("dialog .field-error", "look at the notes")`)
+    await shot(tab, "media-delete")
+    await tab.run(`void $("dialog .confirm input").click()`)
+    await tab.until(`!$("dialog .says.error") && $("dialog .says.warning")`)
+    await yes(tab)
+    await tab.until(`byText(".notice", "deleted 2 images")`)
+    ok(!existsSync(join(shelf, `${ALPHA}/assets/login-copy.png`)), "it is still there")
+    await tab.click(".notice button", "undo")
+    await yes(tab)
+    await tab.until(`byText(".notice", "undone") && byText(".media-item b", "login-copy.png")`)
+
+    await tab.click(".kind-tabs button", "draft")
+    await tab.run(`void $(".batch .menu summary")?.click()`)
+    await tab.run(`void $('[aria-label="select burp-request.png"]').click()`)
+    await tab.run(`void $(".batch .menu summary").click()`)
+    await tab.click(".batch .menu-items button", "smaller")
+    await tab.until(`byText("dialog .changes", "burp-request.webp")`)
+    await shot(tab, "media-smaller")
+    await tab.click("dialog .btn", "cancel")
+    ok(!tab.problems.length, tab.problems.join("\n"))
+  }],
+
+  ["media: a tab that is behind is told, and a published article waits in its working copy", async () => {
+    const [tab, late] = [await openShelf(), await openShelf()]
+    const live = "src/content/writeups/demo-ctf/live/assets/curve.png"
+    const public_ = readFileSync(join(shelf, live))
+    for (const t of [tab, late]) await open(t, `media/${ALPHA}/assets/burp-request.png`, ".media-one .zoom-frame img")
+    for (const t of [tab, late]) {
+      await t.run(`void $(".media-one .menu summary").click()`)
+      await t.click(".menu-items button", "rename")
+      await t.type("#new-name", "request")
+      await yes(t)
+      await t.until(`$("dialog .changes")`)
+    }
+    await yes(tab)
+    await tab.until(`byText(".notice", "renamed.")`)
+    await yes(late)
+    await late.until(`$("dialog .field-error").textContent.length > 5`)
+    await open(tab, `media/${live}`, ".media-one .zoom-frame img")
+    await tab.run(`void $(".media-one .menu summary").click()`)
+    await tab.click(".menu-items button", "rename")
+    await tab.type("#new-name", "elliptic-curve")
+    await yes(tab)
+    await tab.until(`byText("dialog .says.info", "working copy")`)
+    await shot(tab, "media-published")
+    await yes(tab)
+    await tab.until(`byText(".notice", "renamed.")`)
+    ok(readFileSync(join(shelf, live)).equals(public_) && words("src/content/writeups/demo-ctf/live/index.md").includes("curve.png"), "the public files should not have moved")
+    ok(existsSync(join(shelf, "drafts/_working/demo-ctf/live/assets/elliptic-curve.png")), "the next version is not there")
+    ok(![...tab.problems, ...late.problems].length, [...tab.problems, ...late.problems].join("\n"))
+  }],
+
+  ["settings: every section, saved once, kept after a reload, and nothing leaves unsaved without asking", async () => {
+    const tab = await openDesk()
+    const html = "document.documentElement.dataset"
+    for (const [section, ready] of [["", "#startup, .set select"], ["/connections", ".connection"], ["/editor", ".type-sample"], ["/privacy", ".open-list"], ["/backup", ".facts-list"], ["/about", ".facts-list"]]) {
+      await open(tab, `settings${section}`, `.settings ${ready}`)
+      const name = `settings${section.replace("/", "-") || "-general"}`
+      await tab.run(`void (${html}.theme = "dark")`)
+      await tab.until(`document.fonts.status === "loaded"`)
+      await shot(tab, name)
+      await tab.run(`void (${html}.theme = "light")`)
+      await Bun.sleep(320)
+      await shot(tab, `${name}-light`)
+      await tab.run(`void (${html}.theme = "dark")`)
+      await phone(tab, name)
+      ok(await tab.run(`$$(".settings :is(input:not([type=file]), select, textarea)").every((e) => e.labels?.length || e.ariaLabel)`), `a field without a name in ${name}`)
+    }
+    await open(tab, "settings", ".settings form")
+    ok(await tab.run(`byText(".save-bar .btn", "save").disabled && !$("[data-dirty]")`), "nothing changed yet")
+    const choose = (label: string, value: string) => tab.run(`void (() => { const s = document.getElementById(byText(".settings label", ${JSON.stringify(label)}).htmlFor); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event("change", { bubbles: true })) })()`)
+    await choose("a week starts on", "monday")
+    await choose("dates", "iso")
+    await choose("the calendar opens as", "month")
+    await tab.until(`byText(".save-bar[data-dirty]", "2 unsaved changes") || byText(".save-bar[data-dirty]", "3 unsaved changes")`)
+    ok((await tab.run(`$$("[data-changed]").length`)) === 3, "the changed lines are not marked")
+    await shot(tab, "settings-unsaved")
+    // leaving asks. staying keeps what you chose
+    await tab.run(`void (location.hash = "#/media")`)
+    await tab.until(`byText("dialog h2", "leave without saving?")`)
+    await tab.click("dialog .btn", "cancel")
+    await tab.until(`location.hash === "#/settings" && $("[data-dirty]")`)
+    await tab.click(".save-bar .btn", "save")
+    await tab.until(`byText(".notice", "saved.") && !$("[data-dirty]")`)
+    ok(JSON.parse(readFileSync(join(den, ".studio/settings.json"), "utf8")).general.weekStart === "monday", "it was not written")
+    await tab.reload()
+    await tab.until(`byText(".save-bar", "everything is saved")`)
+    await open(tab, "calendar", ".cal-month")
+    ok((await tab.run(`$(".cal-month .month-name").textContent`)) === "mon", "the week should start on monday")
+    ok(/^\d{4}-\d\d-\d\d/.test(await tab.run(`$("#day-title").textContent`)), "the date should look as chosen")
+    ok(await tab.run(`!/ on/.test($(".filter-count")?.textContent ?? "")`), "a setting ended up as a filter")
+    await shot(tab, "settings-calendar-monday")
+    // the way back
+    await open(tab, "settings", ".settings form")
+    await tab.click(".save-bar .back", "use the defaults")
+    await tab.until(`byText(".notice", "back to the defaults")`)
+    await tab.click(".notice .back", "undo")
+    await tab.until(`byText(".notice", "undone")`)
+    await tab.click(".save-bar .back", "use the defaults")
+    await tab.until(`byText(".notice", "back to the defaults")`)
+    // less motion counts in the page and for the cat
+    await choose("motion", "reduce")
+    ok(await tab.run(`matchMedia("(prefers-reduced-motion: reduce)").matches && getComputedStyle($(".nav")).animationDuration !== "1s"`), "less motion is not heard")
+    await choose("motion", "")
+    ok(!tab.problems.length, tab.problems.join("\n"))
+  }],
+
+  ["settings: the time zone solves are counted in is reviewed first, and can be undone", async () => {
+    const tab = await openDesk()
+    await open(tab, "settings", ".settings form")
+    const before = readFileSync(join(den, "data/activity/manual.json"), "utf8")
+    await tab.run(`void (() => { const s = $('select[aria-label^="time zone solves"]'); s.value = "Asia/Jakarta"; s.dispatchEvent(new Event("change")) })()`)
+    await tab.click(".set .btn", "see what changes")
+    await tab.until(`byText("dialog", "keep that day")`)
+    ok(!existsSync(join(den, "data/site.json")), "it was written before the yes")
+    await shot(tab, "settings-zone")
+    await phone(tab, "settings-zone")
+    await yes(tab)
+    await tab.until(`byText(".notice", "Asia/Jakarta now")`)
+    ok(readFileSync(join(den, "data/activity/manual.json"), "utf8") === before, "a record changed")
+    await tab.click(".notice .back", "undo")
+    await yes(tab)
+    await tab.until(`byText(".notice", "undone")`)
+    ok(!existsSync(join(den, "data/site.json")), "undo did not take the file away")
+    ok(!tab.problems.length, tab.problems.join("\n"))
+  }],
+
+  ["settings: another username is asked about, a test saves nothing, and daily numbers are looked at first", async () => {
+    const tab = await openDesk()
+    const accounts = () => JSON.parse(readFileSync(join(den, "data/activity/private/accounts.json"), "utf8"))
+    await open(tab, "settings/connections", ".connection")
+    await tab.click('[data-platform="cryptohack"] .btn', "change or test")
+    await tab.click("dialog .btn", "test it")
+    await tab.until(`byText("dialog .hint", "no solves were saved")`)
+    await tab.type("#c-username", "other-player")
+    await tab.until(`!$(".owner").hidden`)
+    await yes(tab)
+    await tab.until(`byText("dialog .field-error", "whose solves")`)
+    await shot(tab, "settings-account")
+    await phone(tab, "settings-account")
+    await tab.run(`void $('.owner input[value="other"]').click()`)
+    await yes(tab)
+    await tab.until(`byText("dialog .says.warning", "belong to the other account")`)
+    await shot(tab, "settings-account-review")
+    await yes(tab)
+    await tab.until(`byText('[data-platform="cryptohack"]', "account mismatch")`)
+    ok(accounts().cryptohack.username === "other-player" && !accounts().cryptohack.enabled, "the accounts were not kept apart")
+    await tab.click(".notice .back", "undo")
+    await yes(tab)
+    await tab.until(`byText('[data-platform="cryptohack"]', "verified") && byText(".notice", "undone")`)
+    ok(accounts().cryptohack.username === "dummy-player", "undo did not bring the username back")
+
+    writeFileSync(join(base, "daily.json"), JSON.stringify({ "2026-02-10": 8, "2026-02-11": 2, "2026-03-10": 1 }))
+    await tab.upload('.settings input[type="file"]', join(base, "daily.json"))
+    await tab.until(`byText("dialog .changes", "2026-02-11: 2 solves")`)
+    ok(await tab.run(`!!byText("dialog .says.warning", "lower number")`), "the lower day is not said")
+    await shot(tab, "settings-picoctf")
+    await yes(tab)
+    await tab.until(`byText(".notice", "daily numbers saved")`)
+    await tab.click(".notice .back", "undo")
+    await yes(tab)
+    await tab.until(`byText(".notice", "undone")`)
+    ok(!tab.problems.length, tab.problems.join("\n"))
+  }],
+
+  ["settings: the editor and new pictures do what you chose, and a second tab is told", async () => {
+    const [tab, late] = [await openDesk(), await openDesk()]
+    const field = (label: string) => `document.getElementById(byText(".settings label", ${JSON.stringify(label)}).htmlFor)`
+    for (const t of [tab, late]) await open(t, "settings/editor", ".type-sample")
+    const number = (t: Tab, label: string, value: string) => t.run(`void (() => { const e = ${field(label)}; e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event("input", { bubbles: true })) })()`)
+    await number(tab, "text size", "18")
+    for (const label of ["check spelling", "wrap long lines", "ask when alt text"]) await tab.run(`void ${field(label)}.click()`)
+    await tab.run(`void (() => { const e = ${field("opens in")}; e.value = "write"; e.dispatchEvent(new Event("change", { bubbles: true })) })()`)
+    const forms = `$$(".settings form")`
+    await tab.run(`void ${forms}[0].requestSubmit()`)
+    await tab.until(`byText(".notice", "saved.")`)
+    ok(await tab.run(`${field("ask when alt text")}.checked && $$("[data-changed]").length === 1`), "saving one section dropped what was not saved in the other")
+    await tab.run(`void (() => { const e = ${field("format")}; e.value = "webp"; e.dispatchEvent(new Event("change", { bubbles: true })) })()`)
+    await tab.run(`void ${forms}[1].requestSubmit()`)
+    await tab.until(`byText(".notice", "saved.") && !$("[data-dirty]")`)
+    await number(late, "line height", "2")
+    await late.run(`void ${forms}[0].requestSubmit()`)
+    await late.until(`byText(".notice.problem", "another tab") && $("[data-dirty]")`)
+    ok(await late.run(`${field("text size")}.value === "18" && ${field("line height")}.value === "2"`), "the second tab should show both")
+    await shot(late, "settings-conflict")
+    await late.run(`void ${forms}[0].requestSubmit()`)
+    await late.until(`byText(".notice", "saved.") && !$("[data-dirty]")`)
+    ok(JSON.parse(readFileSync(join(den, ".studio/settings.json"), "utf8")).editor.fontSize === 18, "the first tab's choice was lost")
+
+    await tab.reload()
+    await tab.until(`$(".type-sample")`)
+    await open(tab, "edit/loose-notes/quiet-draft", ".pane-edit .cm-content")
+    const look = await tab.run(`(() => { const c = $(".pane-edit .cm-content"), s = getComputedStyle($(".pane-edit .cm-scroller")); return { size: s.fontSize, height: s.lineHeight, spell: c.getAttribute("spellcheck"), wrap: c.classList.contains("cm-lineWrapping"), mode: $(".editor").dataset.mode } })()`)
+    ok(JSON.stringify(look) === JSON.stringify({ size: "18px", height: "36px", spell: "true", wrap: false, mode: "write" }), `the editor looks like ${JSON.stringify(look)}`)
+    const picture = (await terminal(["$ a made-up screen"])).toString("base64")
+    await tab.run(`void (async () => { const bytes = Uint8Array.from(atob("${picture}"), (c) => c.charCodeAt(0)); const d = new DataTransfer(); d.items.add(new File([bytes], "image.png", { type: "image/png" })); $(".pane-edit .cm-content").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })) })()`)
+    await tab.until(`byText(".import-card .made", "made webp")`)
+    await yes(tab)
+    await tab.until(`byText("dialog .field-error", "no alt text")`)
+    await shot(tab, "settings-import")
+    await tab.click("dialog .btn", "cancel")
+    await open(tab, "settings/editor", ".type-sample")
+    for (const n of [0, 1]) { await tab.run(`void ${forms}[${n}].querySelector(".back").click()`); await tab.until(`byText(".notice", "back to the defaults")`) }
+    ok(![...tab.problems, ...late.problems].length, [...tab.problems, ...late.problems].join("\n"))
+  }],
+
+  ["settings: your checklist before publishing, and a lock when nobody is there", async () => {
+    const tab = await openDesk()
+    await open(tab, "settings/privacy", ".open-list")
+    await tab.click(".lines .back", "names of teammates")
+    await tab.click(".lines .back", "every screenshot")
+    await tab.run(`void (() => { const e = document.getElementById(byText(".settings label", "lock when").htmlFor); e.value = "15"; e.dispatchEvent(new Event("change", { bubbles: true })) })()`)
+    await tab.click(".save-bar .btn", "save")
+    await tab.until(`byText(".notice", "saved.")`)
+    await open(tab, "review/loose-notes/quiet-draft", ".checklist")
+    await tab.run(`void $$(".publish-bar > .confirm input").forEach((b) => b.click())`)
+    ok(await tab.run(`$(".publish-bar .btn.solid").disabled`), "the checklist does not hold it back")
+    await tab.run(`void $$(".checklist input").forEach((b) => b.click())`)
+    ok(await tab.run(`!$(".publish-bar .btn.solid").disabled`), "everything is ticked")
+    await shot(tab, "settings-checklist")
+    await phone(tab, "settings-checklist")
+
+    await open(tab, "edit/loose-notes/quiet-draft", ".pane-edit .cm-content")
+    await write(tab, "LAST WORDS ")
+    await tab.run(`void localStorage.setItem("studio-active", String(Date.now() - 16 * 60_000))`)
+    await tab.run(`void window.dispatchEvent(new PointerEvent("pointermove"))`)
+    await tab.until(`byText("#veil", "nothing happened for a while")`)
+    ok(readFileSync(join(den, "drafts/loose-notes/quiet-draft/index.md"), "utf8").includes("LAST WORDS"), "the open text was not saved first")
+    ok(await tab.run(`!sessionStorage.getItem("studio-session") && !$(".cm-content")`), "the session or the text is still there")
+    await shot(tab, "settings-locked")
+    await tab.goto(fourth.link())
+    await tab.until(`!$("#veil") && $(".pane-edit .cm-content")`)
+    ok(!tab.problems.filter((p) => !p.includes("401")).length, tab.problems.join("\n"))
+  }],
+
+  ["settings: look at everything, take preferences along, and a damaged file", async () => {
+    const tab = await openDesk()
+    await open(tab, "settings/backup", ".facts-list")
+    await tab.click(".settings .btn", "back up now")
+    await tab.until(`byText(".notice", "backed up")`)
+    await tab.click(".settings .btn", "look now")
+    await tab.until(`byText(".findings", "newest backup")`)
+    await shot(tab, "settings-looked")
+    writeFileSync(join(base, "prefs.json"), JSON.stringify({ what: "rinverse studio preferences", version: 1, general: { clock: "12" }, editor: { fontSize: 900 } }))
+    await tab.upload('.settings input[type="file"]', join(base, "prefs.json"))
+    await tab.until(`byText("dialog .changes", "clock: 24  →  12") && byText("dialog", "editor.fontSize")`)
+    await shot(tab, "settings-take-along")
+    await yes(tab)
+    await tab.until(`byText(".notice", "taken over")`)
+    ok(/ [ap]m/.test(await tab.run(`$(".findings").previousSibling.textContent`)), "the clock should be the chosen one")
+    writeFileSync(join(den, ".studio/settings.json"), "{ broken")
+    await open(tab, "settings", ".settings form")
+    await tab.until(`byText(".banner", "damaged")`)
+    await shot(tab, "settings-damaged")
+    await tab.click(".banner .btn", "version before")
+    await tab.until(`byText(".notice", "kept as")`)
+    ok(!tab.problems.length, tab.problems.join("\n"))
+  }],
+
+  ["upcoming: watchlist, discover, schedule, one competition, reminders, files and the dashboard", async () => {
+    const tab = await openAhead()
+    const html = "document.documentElement.dataset"
+    const list = () => JSON.parse(readFileSync(join(ahead, "data/activity/private/upcoming.json"), "utf8")).events as { id: string; name: string; status: string; reminders?: unknown[]; competition?: string; start?: string; notes?: string }[]
+    const one = (id: string) => list().find((e) => e.id === id)!
+    const views = async (name: string) => {
+      await tab.run(`void (${html}.theme = "dark")`)
+      await tab.until(`document.fonts.status === "loaded"`)
+      // tall, so the list under the reminders is in the picture too
+      await tab.size(1366, 1300)
+      await Bun.sleep(300)
+      await shot(tab, `up-${name}`)
+      await tab.run(`void (${html}.theme = "light")`)
+      await Bun.sleep(320)
+      await shot(tab, `up-${name}-light`)
+      await tab.run(`void (${html}.theme = "dark")`)
+      await phone(tab, `up-${name}`)
+    }
+
+    await tab.until(`$(".coming li")`)
+    ok(await tab.run(`["live now", "next competition", "registration closes", "write-ups due", "schedule overlap"].every((t) => $(".coming").textContent.includes(t))`), "the dashboard does not say what is ahead")
+    await views("dashboard")
+
+    await open(tab, "calendar/upcoming", ".comps .comp")
+    ok(await tab.run(`$(".reminders") && $(".reminders").textContent.includes("missed")`), "no reminders, or nothing missed")
+    await views("watchlist")
+    // folded on a phone until you say otherwise, and your choice is kept
+    await tab.size(390, 844)
+    await open(tab, "calendar/upcoming", ".reminders")
+    ok(!(await tab.run(`$(".reminders").open`)), "the reminders should start folded on a phone")
+    await tab.size(1366, 768)
+    await open(tab, "calendar/upcoming", ".reminders")
+    await tab.click(".reminders summary")
+    await open(tab, "calendar/upcoming", ".reminders")
+    ok(!(await tab.run(`$(".reminders").open`)), "folding was forgotten")
+    await tab.click(".reminders summary")
+    await tab.until(`$(".reminders").open`)
+    ok(await tab.run(`!$(".reminders").textContent.includes("it ends 16 days ago") && $(".reminders").textContent.includes("it ended 16 days ago")`), "the grammar of what is over")
+    ok(await tab.run(`$(".comps").textContent.includes("8 hours left")`), "a running one does not say how long it has left")
+    await tab.click(".chips .toggle", "next weekend")
+    await tab.until(`!$(".comps")?.textContent.includes("Lantern CTF")`)
+    await tab.click(".chips .toggle", "next weekend")
+    await tab.click(".chips .toggle", "this weekend")
+    await tab.until(`$(".comps").textContent.includes("Paper Lock CTF") && !$(".comps").textContent.includes("Lantern CTF")`)
+    await tab.click(".chips .toggle", "this weekend")
+    await tab.until(`$(".comps").textContent.includes("Lantern CTF")`)
+    await tab.click(".reminders .btn", "dismiss")
+    await tab.until(`byText(".notice", "dismissed")`)
+
+    await open(tab, "calendar/upcoming/discover", ".source")
+    ok(!(await tab.run(`$(".comps")`)), "nothing may be asked before refresh")
+    await tab.click(".source .btn", "refresh")
+    await tab.until(`$$(".comps .comp").length === 3`)
+    await tab.click('[aria-label="save Winter Byte Jam"]')
+    await tab.until(`$('[aria-label="remove Winter Byte Jam"]')`)
+    ok(list().length === 5, "it was not saved")
+    await views("discover")
+    await tab.click('[aria-label="remove Winter Byte Jam"]')
+    await tab.until(`byText(".notice", "removed")`)
+    ok(list().length === 4, "it was not removed")
+    await tab.type('.up-filters [type="search"]', "cold")
+    await tab.until(`$$(".comps .comp").length === 1`)
+    await tab.type('.up-filters [type="search"]', "")
+    await tab.until(`$$(".comps .comp").length === 3`)
+
+    await open(tab, "calendar/upcoming/schedule", ".segments")
+    ok(await tab.run(`$(".clashes").textContent.includes("overlaps for 14 hours with")`), "the overlap is not said")
+    await views("agenda")
+    await tab.click(".segments button", "month")
+    await tab.until(`$(".up-month [data-clash]")`)
+    await views("month")
+    await tab.click(".segments button", "agenda")
+
+    await open(tab, "calendar/upcoming/e/next", ".up-facts")
+    ok(await tab.run(`$(".banner").textContent.includes("ctftime says something else")`), "the news is not said")
+    await views("event")
+    await tab.click(".banner .btn", "look at it")
+    await tab.until(`byText("dialog", "from ctftime")`)
+    ok(await tab.run(`$$("dialog input[type=checkbox]").every((e) => !e.checked || !e.parentElement.textContent.includes("you changed this"))`), "what you typed was ticked for you")
+    await tab.run(`void byText("dialog .confirm", "starts:").querySelector("input").click()`)
+    await Bun.sleep(320); await shot(tab, "up-news")
+    await yes(tab)
+    await tab.until(`byText(".notice", "saved.") && !$(".banner")`)
+    ok(one("next").start === "2026-12-26T03:00:00Z" && one("next").notes === "ask about the team first." && (one("next") as { organizer?: string }).organizer === "Demo Team", "the news was taken over wrongly")
+    await tab.click(".reminder-rows .toggle", "6 hours")
+    await tab.until(`byText(".toggle[aria-pressed=true]", "6 hours")`)
+    await tab.run(`void (() => { const s = $('[aria-label="your status"]'); s.value = "registered"; s.dispatchEvent(new Event("change", { bubbles: true })) })()`)
+    await tab.until(`byText(".notice", "marked as registered")`)
+    await tab.click(".notice .back", "undo")
+    await tab.until(`byText(".notice", "undone")`)
+    ok(one("next").status === "watching", "undo did not work")
+
+    await tab.click("header .btn", "add a competition")
+    await tab.until(`$("#u-name")`)
+    await Bun.sleep(320); await shot(tab, "up-form")
+    await tab.type("#u-name", "Quiet Orchard CTF")
+    await tab.type("#u-start", "26/12/2026")
+    await yes(tab)
+    await tab.until(`byText("dialog", "add this competition?")`)
+    await Bun.sleep(320); await shot(tab, "up-review")
+    await yes(tab)
+    await tab.until(`byText(".notice", "added to your watchlist")`)
+    ok(list().some((e) => e.name === "Quiet Orchard CTF" && e.start === "2026-12-26"), "a day without a time should stay a day")
+
+    await open(tab, "calendar/upcoming", ".up-actions")
+    await tab.upload('.up-actions input[type="file"]', join(base, "new.ics"))
+    await tab.until(`byText("dialog .takes", "Fig Leaf CTF")`)
+    await Bun.sleep(320); await shot(tab, "up-import")
+    await yes(tab)
+    await tab.until(`byText(".comps", "Fig Leaf CTF")`)
+    await tab.click(".up-actions .btn", "export all")
+    await tab.until(`byText("dialog", "one copy made now")`)
+    await Bun.sleep(320); await shot(tab, "up-export")
+    await tab.run(`void byText("dialog .btn", "cancel").click()`)
+    // a question that opens while you are in another tab is fully there when you come back
+    const elsewhere = await browser.tab()
+    await elsewhere.goto("about:blank")
+    await elsewhere.picture(join(base, "elsewhere.png"))
+    await tab.click(".up-actions .btn", "export all")
+    await tab.until(`$("dialog[open]")`)
+    await tab.hover("dialog h2")
+    await Bun.sleep(400)
+    ok(await tab.run(`getComputedStyle($("dialog")).opacity`) === "1", "the question stayed faded")
+    await tab.run(`void byText("dialog .btn", "cancel").click()`)
+
+    await open(tab, "calendar/upcoming/e/past", ".up-facts")
+    await tab.click("section .btn", "create a record")
+    await tab.until(`byText("dialog", "Old Kettle CTF")`)
+    await yes(tab)
+    await tab.until(`byText("dialog", "link it to this one?")`)
+    await yes(tab)
+    await tab.until(`byText("section", "linked to")`)
+    const records = JSON.parse(readFileSync(join(ahead, "data/activity/private/ctfd.json"), "utf8"))
+    ok(records.length === 1 && records[0].solves.length === 0 && one("past").competition, "a record without solves, linked")
+    ok(!existsSync(join(ahead, "data/activity/manual.json")), "activity was recorded")
+
+    await open(tab, "calendar/upcoming", ".comps .comp")
+    ok(await tab.run(`$$("#main :is(input:not([type=file]), select, textarea)").every((e) => e.labels?.length || e.ariaLabel)`), "a field without a name")
+    ok(await tab.run(`getComputedStyle($(".page.up .view")).animationName`) === "none" || await tab.run(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), "movement despite the system setting")
+    await tab.run(`void (${html}.motion = "reduce")`)
+    await open(tab, "calendar/upcoming/schedule", ".segments")
+    ok(await tab.run(`getComputedStyle($(".page.up .view")).animationName`) === "none", "movement although you asked for less")
+    ok(!tab.problems.length, tab.problems.join("\n"))
+  }],
+  ["statistics: five tabs, the radar, filters, drill-down, themes, a phone, and nothing at all", async () => {
+    const tab = await signIn(sixth.link)
+    const html = "document.documentElement.dataset"
+    const figure = (label: string) => tab.run(`$$(".stats .figure").find((f) => f.querySelector("dt").textContent === ${JSON.stringify(label)})?.querySelector("dd").textContent`)
+    const calm = async () => { await Bun.sleep(450) }
+    const theme = async (name: string) => { await tab.run(`void (${html}.theme = ${JSON.stringify(name)})`); await tab.until(`document.fonts.status === "loaded"`) }
+    /** the whole page in one picture */
+    const whole = async (name: string, width = 1366) => {
+      const height = await tab.run(`document.documentElement.scrollHeight`)
+      await tab.size(width, Math.min(Math.max(height, 700), 3600))
+      await calm()
+      await shot(tab, name)
+      await tab.size(width, width < 500 ? 844 : 768)
+    }
+    const fits = async (where: string) => ok(await tab.run("document.documentElement.scrollWidth - innerWidth") <= 0, `${where} is wider than the screen`)
+    const period = (value: string) => tab.run(`void ($('[aria-label="period"]').value = ${JSON.stringify(value)}, $('[aria-label="period"]').dispatchEvent(new Event("change", { bubbles: true })))`)
+
+    await open(tab, "statistics", ".stats .radar")
+    await theme("dark")
+    ok(await tab.run(`$$("#nav .nav").some((b) => b.title === "statistics" && b.getAttribute("aria-current") === "page" && b.querySelector("svg"))`), "no sidebar entry")
+    ok(await figure("total solves") === "38", `total: ${await figure("total solves")}`)
+    ok(await figure("competition") === "10" && await figure("competitions") === "2", "competition figures")
+    ok(await tab.run(`$$(".radar .vertex").length === 5 && $$(".radar .vertex").every((v) => v.getAttribute("tabindex") === "0" && v.getAttribute("aria-label"))`), "the radar cannot be reached")
+    ok(await tab.run(`$(".stats .outside").textContent.includes("general skills") && $(".stats .outside").textContent.includes("web")`), "what is left off the radar is not said")
+    ok(await tab.run(`$$(".radar text").every((t) => { const a = t.getBoundingClientRect(), b = $(".radar").getBoundingClientRect(); return a.left >= b.left - 1 && a.right <= b.right + 1 })`), "a radar label is cut off")
+    await whole("st-overview")
+
+    await tab.hover(`.radar .vertex[data-axis="crypto"] .hit`)
+    await tab.until(`$(".tip.open")?.textContent.includes("Cryptography")`)
+    await calm(); await shot(tab, "st-radar-tooltip")
+    await tab.run(`void $('.radar .vertex[data-axis="pwn"]').dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`)
+    await tab.until(`$(".stats .drill")?.textContent.includes("Binary Exploitation") && $(".stats .drill .solves")`)
+    await tab.run(`void $('.radar .axis-name[data-axis="rev"]').dispatchEvent(new MouseEvent("click", { bubbles: true }))`)
+    await tab.until(`$(".stats .drill").textContent.includes("Reverse Engineering")`)
+    await tab.click(`.stats [aria-label="radar shows: competitions"]`)
+    await tab.until(`$(".radar").dataset.series === "competition"`)
+
+    await period("30")
+    await tab.until(`$(".stats .view").textContent.includes("without a date")`)
+    await tab.click(".stats .toggle", "compare with before")
+    await tab.until(`$(".radar .was")`)
+    await tab.click(`.stats [aria-label="radar shows: together"]`)
+    await tab.until(`$(".radar").dataset.series === "combined"`)
+    ok(await tab.run(`$$(".stats .delta").length >= 4`), "no comparison in the figures")
+    await whole("st-compare")
+    await period("all")
+    await tab.until(`!$(".radar .was") && !$(".stats .delta")`)
+
+    await tab.click(".stats .quality > summary")
+    await tab.click(".stats .issues summary", "solves without a date")
+    ok(await tab.run(`$(".stats .quality").textContent.includes("against your website")`), "no comparison with the website")
+    await tab.run(`void $(".stats .quality").scrollIntoView()`)
+    await calm(); await shot(tab, "st-quality")
+
+    await tab.click(".stats .tabs a", "categories")
+    await tab.until(`$(".stats .detail")`)
+    await tab.click(".stats .hbars button", "forensics")
+    await tab.until(`$(".stats .detail h2").textContent.startsWith("forensics")`)
+    await whole("st-categories")
+    await tab.click(".stats .tabs a", "practice")
+    await tab.until(`$(".stats table.data") && $(".stats .platforms")`)
+    await whole("st-practice")
+    await tab.click(".stats .tabs a", "competitions")
+    await tab.until(`byText(".stats table.data", "Lantern CTF 2026")`)
+    ok(await tab.run(`$(".stats table.data").textContent.includes("4 of 80") && $(".stats table.data").textContent.includes("650")`), "place and your own points")
+    await whole("st-competitions")
+    await tab.click(".stats .tabs a", "write-ups")
+    await tab.until(`$(".stats .meter")`)
+    ok(await figure("published") === "2" && await figure("drafts") === "2", "write-up figures")
+    await whole("st-writeups")
+
+    await theme("light")
+    await open(tab, "statistics", ".stats .radar")
+    await whole("st-light")
+    await theme("dark")
+
+    await tab.size(390, 844)
+    for (const [route, ready, name] of [["statistics", ".radar", "overview"], ["statistics/categories", ".detail", "categories"], ["statistics/practice", ".platforms", "practice"], ["statistics/competitions", "table.data", "competitions"], ["statistics/writeups", ".meter", "writeups"]]) {
+      await open(tab, route, `.stats ${ready}`)
+      await fits(`${name} on a phone`)
+      await whole(`st-phone-${name}`, 390)
+    }
+    await open(tab, "statistics", ".stats .radar")
+    // a touch is a press: the number is there without a mouse
+    await tab.run(`void $('.radar .vertex[data-axis="crypto"]').dispatchEvent(new MouseEvent("click", { bubbles: true }))`)
+    await tab.until(`$(".stats .drill")`)
+    await tab.size(1366, 768)
+
+    await tab.run(`void (${html}.motion = "reduce")`)
+    await open(tab, "statistics/categories", ".stats .detail")
+    await open(tab, "statistics", ".stats .radar")
+    ok(await tab.run(`document.getAnimations().filter((a) => a.effect?.target?.closest?.(".stats")).length`) === 0, "movement although you asked for less")
+    ok(!tab.problems.length, tab.problems.join("\n"))
+
+    const blank = await signIn(seventh.link)
+    await open(blank, "statistics", ".stats .nothing")
+    await blank.run(`void (${html}.theme = "dark")`)
+    await shot(blank, "st-empty")
+    ok(!blank.problems.length, blank.problems.join("\n"))
+  }],
 ]
 
+/** another sign-in, to the studio with competitions to come */
+const openAhead = () => signIn(fifth.link)
+
+/** another sign-in, to the studio whose settings are changed */
+const openDesk = () => signIn(fourth.link)
+/** another sign-in, to the studio with the pictures */
+const openShelf = () => signIn(third.link)
+/** another sign-in, to the studio of the made-up year */
+const openYear = () => signIn(other.link)
 let failed = 0
 const main = await signIn()
-for (const [name, step] of steps) {
+const wanted = steps.filter(([name]) => new RegExp(process.env.ONLY ?? "").test(name))
+for (const [name, step] of wanted) {
   const started = Date.now()
   try {
     main.problems.length = 0
@@ -649,6 +1582,12 @@ for (const [name, step] of steps) {
 }
 await browser.close()
 server.stop(true)
+other.server.stop(true)
+third.server.stop(true)
+fourth.server.stop(true)
+fifth.server.stop(true)
+sixth.server.stop(true)
+seventh.server.stop(true)
 sites.stop()
 // the browser lets go of its profile a little after it has closed
 for (let n = 0; !failed && existsSync(base); n++) {
@@ -662,5 +1601,5 @@ for (let n = 0; !failed && existsSync(base); n++) {
     await Bun.sleep(250)
   }
 }
-console.log(failed ? `\n${failed} of ${steps.length} did not work` : `\nall ${steps.length} work`)
+console.log(failed ? `\n${failed} of ${wanted.length} did not work` : `\nall ${wanted.length} work`)
 process.exit(failed ? 1 : 0)

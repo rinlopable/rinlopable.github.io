@@ -1,8 +1,11 @@
-import { SITE } from "@/consts"
+import { isDateOnly, TIME_ZONE } from "./time"
+
+/** a day from front matter has no time, so no zone may move it */
+const zoneOf = (date: Date) => (isDateOnly(date) ? "UTC" : TIME_ZONE)
 
 const format = (date: Date, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-US", {
-    timeZone: SITE.timeZone,
+    timeZone: zoneOf(date),
     ...options,
   }).format(date)
 
@@ -14,7 +17,7 @@ export const formatShortDate = (date: Date) =>
 
 /** YYYY-MM-DD */
 export const dayOf = (date: Date) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: SITE.timeZone }).format(date)
+  new Intl.DateTimeFormat("en-CA", { timeZone: zoneOf(date) }).format(date)
 
 export const normalizePath = (pathname: string) => {
   try {

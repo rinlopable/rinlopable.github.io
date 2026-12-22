@@ -18,6 +18,7 @@ const WRITERS = {
   import: "making drafts was interrupted. finish or undo that first, in the import center",
   competitions: "saving your competitions was interrupted. open that page and finish or undo it first",
   practice: "saving your practice was interrupted. open that page and finish or undo it first",
+  media: "changing your images was interrupted. open the media page and finish or undo it first",
   publish: "publishing was interrupted. finish or undo that first, on the dashboard",
 }
 export type Writer = keyof typeof WRITERS

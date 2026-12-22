@@ -99,7 +99,7 @@ const KNOWN: [RegExp, string][] = [
 export const siteCategory = (text: string) =>
   KNOWN.find(([pattern]) => pattern.test(text))?.[1] ?? text.trim().toLowerCase()
 
-const clock = new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+const clock = (time: Date) => new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(time)
 
 /** CTFd stores UTC; a time without a zone is read as that. both are given in the site's time zone */
 function whenSolved(value: unknown, today: string) {
@@ -112,7 +112,7 @@ function whenSolved(value: unknown, today: string) {
   }
   const day = dayIn(time)
   if (day > today) throw new Error(`solve dated in the future: ${day}`)
-  return { day, time: clock.format(time) }
+  return { day, time: clock(time) }
 }
 
 const sameRef = (a: CtfSolve, b: CtfSolve) => a.ref !== undefined && a.ref === b.ref

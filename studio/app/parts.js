@@ -1,12 +1,14 @@
 // Pieces shared by the editor, the history page and the review page.
+import { prefs } from "./prefs.js"
 import { api, el, send } from "./ui.js"
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
-/** 2026-03-09 → 09 Mar 2026; anything else is shown as it is */
+/** 2026-03-09 → 09 Mar 2026, or the way you chose; anything else is shown as it is */
 export const prettyDay = (iso) => {
   const m = String(iso ?? "").match(/^(\d{4})-(\d\d)-(\d\d)/)
-  return m ? `${m[3]} ${MONTHS[m[2] - 1]} ${m[1]}` : (iso ?? "")
+  if (!m) return iso ?? ""
+  return { iso: m[0], dmy: `${m[3]}/${m[2]}/${m[1]}` }[prefs.general.dateFormat] ?? `${m[3]} ${MONTHS[m[2] - 1]} ${m[1]}`
 }
 
 /**
@@ -16,6 +18,7 @@ export const prettyDay = (iso) => {
 export function dateInput(value, onchange, props = {}) {
   const shown = (iso) => (iso ? iso.split("-").reverse().join("/") : "")
   const note = el("p", { class: "hint", role: "status" }, prettyDay(value))
+  let last = shown(value)
   const input = el("input", {
     ...props,
     value: shown(value),
@@ -23,6 +26,9 @@ export function dateInput(value, onchange, props = {}) {
     inputmode: "numeric",
     onchange: (e) => {
       const text = e.target.value.trim()
+      // a question that opens takes the focus, and the browser says "changed" once more
+      if (text === last) return
+      last = text
       const m = text.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/)
       const iso = m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : ""
       const date = new Date(`${iso}T00:00:00Z`)

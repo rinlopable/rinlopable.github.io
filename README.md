@@ -333,7 +333,7 @@ it prints a link that works once, within two minutes (press enter for a new one)
 stops it. it listens on `127.0.0.1` only. `STUDIO_PORT` changes the port (default 4310).
 
 it has a dashboard, a write-up editor, an import center, a competition manager, a practice
-manager, version history, a publish review, and backups.
+manager, a calendar, a media library, version history, a publish review, backups and settings.
 
 ### writing
 
@@ -343,7 +343,7 @@ it saves a moment after you stop typing; until then a copy stays in the browser.
 changed somewhere else (vs code, another tab), saving pauses and asks. published articles are
 never edited directly: changes go to a working copy in `drafts/_working/`.
 
-images: paste, drop or pick a png, jpg, gif or webp (10 MB at most). they land in the
+images: paste, drop or pick a png, jpg, gif or webp (10 MB at most), see "media". they land in the
 article's `assets/` folder.
 
 | keys | does |
@@ -424,9 +424,134 @@ picoctf, portswigger, tryhackme and hack the box use the same private lists as
 `data/activity/private/practice.json`. a public platform of your own also gets `data/practice.json`
 and nameless days in `data/activity/practice.json`.
 
+### calendar
+
+"calendar" shows every activity by day as a year, a month or a timeline. click a day, also an
+empty one, to see what is on it, where it was recorded, if visitors see it, and how the number
+adds up. arrow keys move between days, page up and down between months, enter opens a day and
+escape goes back. the day and the filters stay when you change the view.
+
+- **public preview** shows exactly what visitors get. it uses the website's own code
+  (`src/lib/activity.ts`). private platforms, drafts and private names are not in it.
+- **log something** is for activity that no list or sync knows about. it writes the same
+  `data/activity/manual.json` as `bun run activity:add`, so names typed there are public.
+  if the solve seems to be recorded already, studio asks first.
+- **worth a look** lists possible doubles and dates that disagree. nothing is settled for you.
+  "it's fine" hides a question until something about it changes; that is kept in
+  `data/activity/private/calendar.json`. a synced solve is never edited here: you can only say
+  if it is the same as what you logged.
+- **without a day** lists solves with an unknown date. they are on no day, and no date is guessed.
+- a daily number, like picoctf's, never says which challenges it is about. a category filter
+  leaves such numbers out and says how many.
+
+#### days and time zones
+
+- a day is the text `yyyy-mm-dd`. it is never converted, so it cannot shift.
+- "today", and the time of a solve that comes with a clock time, are read in `Asia/Makassar`
+  (wita, utc+8), whatever the computer's own time zone is. the day changes at 16:00 utc.
+- another zone can be chosen in studio under settings, for example `Asia/Jakarta` (wib, utc+7). it is
+  saved in `data/site.json`, which the website and the commands read too. no file means makassar.
+- a platform can use another time zone for its own daily numbers. picoctf's are kept as it
+  shows them. "worth a look" tells you when they disagree with your list.
+
+the zone decides two things only: what "today" is, and on which day a **new** solve with a clock time
+lands. saved days stay as they are, because they are text without a time and nobody could say how far
+to move them. when a sync brings back a solve that is already saved, its saved day wins. a solve at
+16:30 utc is the 23rd in makassar and the 22nd in jakarta, so studio shows what changes before you
+switch. clock times you saved before stay as written, and lose the zone's name on screen, because
+they may be from the zone before.
+
+the "time zone on screen" in settings is something else: it only changes how the time of a save, a
+check or a backup looks in studio.
+
+#### why a day lists more than it counts
+
+the number on a day is not the number of lines under it:
+
+- the same solve recorded in two places, by a sync and by hand, is listed twice and counts once.
+- a private platform, a draft and a private event are listed for you and count for nobody else.
+- a daily number, like picoctf's, is one line that can count for many.
+- something logged by hand counts on the calendar, but not in the solve totals. those come from
+  your competition and practice lists.
+
+"why the numbers differ" on the calendar page shows this with your own numbers. to give days to
+solves without one, use "add days there": it opens the list they come from.
+
+### upcoming competitions
+
+calendar → upcoming. what you want to join, not what you did: none of it counts as activity, and none of it is on the website.
+
+- **watchlist** and **schedule** (agenda or month): add by hand, or save one from discover. unknown things stay empty. overlapping competitions are pointed out.
+- **discover** reads ctftime's public upcoming feed (the RSS one), only when you press refresh and at most once in ten minutes. ctftime's JSON API is not used: its terms limit it to data analysis and mobile apps. the feed has no registration deadlines and no cancellations, so check the official page.
+- when ctftime or a calendar file says something new, you see old and new values and tick what to take. what you typed yourself is never ticked for you.
+- **reminders** only show while studio is open. what you missed is listed when you come back.
+- **.ics** export and import are one copy made at that moment, not a sync. exports never hold your notes, status or reminders.
+- after a competition you can create or link a competition record. it is reviewed first and never adds solves.
+- publishing a write-up warns you by the saved end time, your "do not publish before" date and your publishing note.
+
+it is all kept in `data/activity/private/upcoming.json` (ignored by git, part of your backups). the last feed is cached in `.studio/ctftime.json`.
+
+### statistics
+
+"statistics" counts what is already in your lists, on this computer. it writes nothing, keeps
+nothing of its own, and the website does not get it. five tabs: overview, categories, practice,
+competitions and write-ups.
+
+- **a solve** is one challenge in a practice or competition list. the part of a platform's total
+  you never listed counts in all time totals only, with no date, category or write-up.
+- **activity** is what the calendar counts on a day. days, streaks and the activity charts come
+  from it, so a platform's own number for a day makes that day active without adding a solve.
+- **without a date** means: in all time totals, left out of periods, comparisons, streaks and the
+  line of solves. the page says how many.
+- **streak**: days in a row in your time zone. it is still alive when its last day was yesterday.
+  the activity streak includes publishing, the solve streak only solves and rooms.
+- **radar**: how solves are spread over crypto, reverse, pwn, forensics and misc, by the names in
+  `src/lib/categories.ts`. web and anything else is listed beside it, never put in misc. it counts
+  solves and does not measure skill.
+- **write-up coverage**: solves with a published write-up, over named solves that may have one.
+  totals without names and pwn.college are left out.
+- **taken part in**: a competition with a solve of yours, or with a place or score you wrote down.
+
+### media
+
+"media" shows every image next to your write-ups, drafts and published ones, as a grid or a list.
+nothing in it is sent anywhere, and small copies are never kept on disk.
+
+- **paste a screenshot** into the editor with ctrl+v, or drop files there. you see the picture,
+  can crop it or redact parts, give it alt text and a name, and only then it is written next to
+  the write-up and into your text. on the media page the same works for any write-up.
+- until you say yes, a picture is only in the memory of studio: for half an hour, or until you
+  lock it. so an original you redacted while pasting is never saved anywhere.
+- a taken name is never written over, and the same picture is noticed and used again.
+- **one image** shows where it is used, with alt text for every place, and what is hidden in the
+  file. rename, replace, make smaller and delete are there too.
+- every change is shown first, line by line, and can be undone under "recent changes". before
+  anything is replaced or deleted there is a backup.
+- references are found by reading the markdown properly. a file name in a code block is not a
+  picture: it is never changed, but it is pointed out, and stops a delete until you looked.
+- a published article is not touched. the change waits in its working copy until you apply it.
+
+privacy:
+
+- redacted parts are solid black in the pixels themselves, in a file drawn from scratch. there is
+  nothing left under them, and no metadata.
+- after redacting, studio shows only the result. the original and the slider to compare them come
+  up when you ask, so nothing leaks while you share your screen.
+- if you redact something in an image that was **already saved**, the old one stays in
+  `.studio/` and in your backups, on this computer. they are never public. to be rid of it,
+  delete those copies yourself.
+- if it was **already pushed**, it stays in git history. redacting it later does not take that
+  back, and studio warns you when an image is public or may have been. so change the password, key or token that was in it.
+- metadata is only taken out when you say so. publishing warns you when an image still has some.
+- "make it smaller" uses webp without loss, so text stays as sharp as it was. the smaller, lossy
+  kind is a choice of its own, with a comparison first.
+- svg and avif are listed, but studio does not show or change them. moving gifs keep moving:
+  only their metadata can go.
+
 ### syncing in studio
 
-practice, then "sync". set the accounts up once with `bun run activity:setup`.
+practice, then "sync". set the accounts up once under settings, "connections", or with
+`bun run activity:setup`.
 
 1. **check** asks a platform. nothing is saved, and one that fails does not stop the other.
 2. **review** shows the new solves, the totals before and after, the days and the files.
@@ -438,7 +563,17 @@ backlog. solves the platform stops listing stay, unless you remove them there. a
 incomplete answer is never used. notes, tags, drafts and competitions are not touched.
 
 "look for updates when i open studio" is off by default. it asks at most every six hours and only
-tells you. the history is in `.studio/sync.json`: dates and counts, no challenge names, usernames or replies.
+tells you. the history is in `.studio/sync.json`: dates, counts and short words, no challenge names,
+usernames or replies. open a line to see what a save was about. names are read at that moment from the
+earlier versions studio keeps privately, and when such a version is gone only the numbers are left.
+
+| sign | means |
+| --- | --- |
+| ✓ up to date | nothing new, or what was new is saved |
+| + new solves | found, not saved. "review" shows them |
+| ? review needed | something only you can decide |
+| ! failed | short reason, "try again" next to it, the rest when you open it |
+| … checking / – never checked | |
 
 | platform | how | dates |
 | --- | --- | --- |
@@ -448,6 +583,32 @@ tells you. the history is in `.studio/sync.json`: dates and counts, no challenge
 | picoctf | by hand; daily counts from a file (`activity:import picoctf`) | per day, not per challenge |
 | portswigger | by hand | none |
 | tryhackme, hack the box | by hand: their terms do not allow bots | what you write down |
+
+### trying a real account without saving
+
+everything up to "review" is read-only: your files in `data/` and `drafts/` stay as they are. only a line
+with counts goes to `.studio/sync.json`. to see that for yourself, in powershell, before:
+
+```powershell
+Get-ChildItem data, drafts -Recurse -File | Get-FileHash | Select-Object Path, Hash | Export-Csv "$env:TEMP\rinverse-before.csv"
+```
+
+and after. it prints nothing when nothing changed:
+
+```powershell
+Compare-Object (Import-Csv "$env:TEMP\rinverse-before.csv") (Get-ChildItem data, drafts -Recurse -File | Get-FileHash | Select-Object Path, Hash) -Property Path, Hash
+```
+
+- **cryptohack, pwn.college**: practice, sync, "check" on that one platform. "review", compare the total and
+  a few names with your profile there, then "not now".
+- **ctfd**: use a competition that is over and allows it. make a token with a short life, "from its ctfd",
+  "connect", "get my solves", compare. do not press "review and save": "clear the table" and "disconnect",
+  then delete the token on the site.
+- **picoctf**: choose the file under settings, "connections", look, and cancel. or
+  `bun run activity:import picoctf`, which shows a preview and asks. answer no.
+- **portswigger, tryhackme, hack the box**: nothing connects to them, so there is nothing to try.
+
+stop if a total is lower than expected, a name is not yours, or a question makes no sense.
 
 ### publishing
 
@@ -474,10 +635,34 @@ git and never deploys.
 
 one is made the first time you open studio each day, if something changed, and before a
 delete, a restore, a publish or a change to your competitions or practice. a backup is a folder of copies with
-checksums, in `Documents/rinverse-backups` (change it with `STUDIO_BACKUP_DIR` or `"backupDir"`
-in `.studio/settings.json`; it must be outside the project). a restore shows what it would
+checksums, in `Documents/rinverse-backups` (change it in settings or with `STUDIO_BACKUP_DIR`;
+it must be outside the project). a restore shows what it would
 change first, asks, saves a safety copy, and never deletes anything. backups include private
 data, so treat that folder as private.
+
+### settings
+
+general, connections, editor & media, privacy, backup & recovery, and about. each part says where it
+counts:
+
+| what | where it is saved | who sees it |
+| --- | --- | --- |
+| theme, motion, scrolling along | this browser | only this browser |
+| the other preferences, backup folder | `.studio/settings.json` | only this computer |
+| usernames, dojos | `data/activity/private/accounts.json`, the same file as the commands | only this computer |
+| time zone solves are counted in | `data/site.json` | public, after a review |
+
+- preferences are saved when you press "save", and can be undone. two tabs do not overwrite each other.
+- everything that touches records or the website is shown first, makes a backup, and can be undone.
+- **another username**: if you have solves already, studio asks whether it is the same account under a
+  new name. if it is another one, your solves stay, and nothing is synced into them, in studio or
+  from the terminal. "forget" removes the username and keeps the solves.
+- **picoctf daily activity** takes the same file as `activity:import picoctf`. a lower number than you
+  have is only taken when you ask for it.
+- **a damaged settings file** does not stop studio. it uses the defaults, leaves the file alone, and
+  offers the version before. the damaged one is kept in `.studio/settings-earlier/`.
+- **taking preferences along** never includes usernames, folders, your template or checklist.
+- a password, cookie or token is never asked for here. a ctfd token stays in memory only.
 
 `bun run typecheck:studio` checks studio's types. `bun run check:studio` clicks through the most
 important parts in the edge or chrome you already have, on a made-up project. ci does not run it.

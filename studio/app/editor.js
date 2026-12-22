@@ -7,21 +7,14 @@ import { Compartment, EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import * as md from "./commands.js"
 import { button, formattingToolbar, group, sourceEditing } from "./source.js"
+import { importPictures, markdownFor, pictureFiles, picturePicker, reviewMedia } from "./media-tools.js"
+import { prefs as chosen } from "./prefs.js"
 import { act, ago, api, art, confirmation, count, dialog, drawing, el, $, go, notice, remember, send, size } from "./ui.js"
 import { dateInput, effectiveTheme, ogCard } from "./parts.js"
 import { categoryPicker, slugOf } from "./writeups.js"
 
-const SAVE_AFTER_MS = 1200
 const RENDER_AFTER_MS = 350
 const META = ["title", "category", "solved", "solvedTime", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt"]
-
-const readAsDataUrl = (file) =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result)
-    reader.onerror = () => reject(reader.error)
-    reader.readAsDataURL(file)
-  })
 
 const empty = (value) => value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0)
 const sameValue = (a, b) => (empty(a) && empty(b)) || JSON.stringify(a) === JSON.stringify(b)
@@ -42,6 +35,7 @@ export async function openEditor(id) {
   let images = doc.images
   let status = "saved"
   let saving = null
+  let addingImages = false
   let saveTimer
   let renderTimer
   let destroyed = false
@@ -59,7 +53,8 @@ export async function openEditor(id) {
   // there the details cover the words, so they always start closed
   const inspectorKey = narrow ? "narrowInspector" : "inspector"
   if (narrow) prefs.narrowInspector = false
-  let mode = prefs[modeKey] ?? (narrow ? "write" : "split")
+  let mode = (!narrow && chosen.editor.mode !== "last" && chosen.editor.mode) || (prefs[modeKey] ?? (narrow ? "write" : "split"))
+  const saveAfter = chosen.editor.autosave * 1000
 
   /* ---- editor ---- */
 
@@ -124,7 +119,7 @@ export async function openEditor(id) {
     if (status === "conflict" || status === "locked") return
     setStatus(dirty() ? "unsaved" : "saved")
     clearTimeout(saveTimer)
-    saveTimer = setTimeout(save, SAVE_AFTER_MS)
+    saveTimer = setTimeout(save, saveAfter)
   }
 
   /** true when everything is on disk */
@@ -156,7 +151,7 @@ export async function openEditor(id) {
         }
         setStatus(dirty() ? "unsaved" : "saved")
         mirror()
-        if (dirty()) saveTimer = setTimeout(save, SAVE_AFTER_MS)
+        if (dirty()) saveTimer = setTimeout(save, saveAfter)
         return true
       })
       .catch((error) => {
@@ -300,39 +295,29 @@ export async function openEditor(id) {
   /* ---- images ---- */
 
   function takeImages(event, transfer, position) {
-    const files = [...(transfer?.files ?? [])]
-    if (!files.length) return false
+    if (!transfer?.files?.length) return false
     event.preventDefault()
-    addImages(files, position)
+    const files = pictureFiles(transfer)
+    if (files.length) addImages(files, position)
+    else banner("image", "only png, jpg, gif and webp images can go in here.", [["ok", async () => dismiss("image")]])
     return true
   }
 
+  /** look at it, name it, cover what nobody should see. only then it becomes a file, and a line in your text */
   async function addImages(files, position) {
-    for (const file of files) {
-      try {
-        if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) throw new Error(`${file.name} is not a png, jpg, gif or webp image`)
-        if (file.size > 10 * 1024 * 1024) throw new Error(`${file.name} is over 10 MB`)
-        const url = await readAsDataUrl(file)
-        const pasted = file.name === "image.png"
-        const alt = el("input", { id: "img-alt", value: pasted ? "" : file.name.replace(/\.[^.]*$/, ""), autofocus: true })
-        const caption = el("input", { id: "img-caption" })
-        const ok = await dialog("insert image", el("div", { class: "form" },
-          el("img", { class: "preview", src: url, alt: "" }),
-          el("div", { class: "field" }, el("label", { for: "img-alt" }, "alt text (what the picture shows)"), alt),
-          el("div", { class: "field" }, el("label", { for: "img-caption" }, "caption (optional)"), caption),
-        ), [{ label: "insert", value: true }])
-        if (!ok) continue
-        const stamp = new Date().toISOString().slice(0, 19).replaceAll(/[-:T]/g, "")
-        const { ref } = await send("/api/writeups/image", { id, name: pasted ? `screenshot-${stamp}.png` : file.name, data: url.slice(url.indexOf(",") + 1) })
-        const words = caption.value.trim().replaceAll("*", "\\*")
-        const snippet = `![${alt.value.trim().replaceAll(/[[\]\n]/g, "")}](${ref})${words ? `\n\n*${words}*` : ""}`
-        if (position !== null && position !== undefined) view.dispatch({ selection: { anchor: position } })
-        position = null
-        md.block(view, snippet)
-        await refreshImages()
-      } catch (error) {
-        banner("image", error.message, [["ok", async () => dismiss("image")]])
-      }
+    if (addingImages) return
+    addingImages = true
+    try {
+      const done = await importPictures(files, { doc: id, words: true, title: files.length > 1 ? "insert images" : "insert image", label: "insert",
+        before: async () => { if (dirty() && !(await save())) throw new Error("your words are not saved yet. fix that first, then insert this") } })
+      if (!done || destroyed) return
+      if (position !== null && position !== undefined) view.dispatch({ selection: { anchor: Math.min(position, view.state.doc.length) } })
+      md.block(view, markdownFor(done.items))
+      await refreshImages()
+    } catch (error) {
+      if (!destroyed) banner("image", error.message, [["ok", async () => dismiss("image")]])
+    } finally {
+      addingImages = false
     }
   }
 
@@ -341,10 +326,7 @@ export async function openEditor(id) {
     drawInspector()
   }
 
-  const picker = el("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", multiple: true, hidden: true, onchange: (e) => {
-    addImages([...e.target.files], null)
-    e.target.value = ""
-  } })
+  const picker = picturePicker((files) => addImages(files, null))
 
   /* ---- preview ---- */
 
@@ -512,11 +494,13 @@ export async function openEditor(id) {
           el("button", { class: "back", type: "button", onclick: () => md.block(view, `![${image.name.replace(/\.[^.]*$/, "")}](${image.ref})`) }, "insert"),
           !used && el("button", { class: "back", type: "button", onclick: (e) => act(e.target, "", async () => {
             if (!(await save())) throw new Error("save first, then remove")
-            await send("/api/writeups/image/remove", { id, name: image.name })
-            await refreshImages()
+            // what waits in the working copy comes first, as everywhere
+            const mine = (await api("/api/media")).files.filter((f) => f.owner?.id === id && f.ref === image.ref).sort((a, b) => a.public - b.public)
+            if (mine[0] && await reviewMedia({ type: "remove", paths: [mine[0].path] }, `delete ${image.name}?`, "delete")) await refreshImages()
           }) }, "remove"))
       })),
       el("button", { class: "btn", type: "button", onclick: () => picker.click() }, "add image"),
+      el("a", { class: "back", href: "#/media" }, "media library"),
     )
   }
 
@@ -729,10 +713,16 @@ export async function openEditor(id) {
     // after setMode has put its own scroll position back
     requestAnimationFrame(() => destroyed || view.dispatch({ effects: EditorView.scrollIntoView(anchor, { y: "center" }) }))
   }
+  if (chosen.editor.focus && jump?.id !== id) focusMode(true)
   view.focus()
   offerRecovery()
+  // chosen in the media library, for here
+  const insert = remember.get("studio-insert", null)
+  remember.drop("studio-insert")
+  if (insert?.id === id) md.block(view, insert.text)
 
   return {
+    save,
     locked,
     resume,
     check: () => check().catch(() => {}),

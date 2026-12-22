@@ -2,7 +2,7 @@
 import type { Entry } from "./activity"
 import type { Category } from "./categories"
 import type { Competition } from "./competitions"
-import type { Stats } from "./solved"
+import { labelOf, type Stats } from "./solved"
 
 export type Solve = { name: string; day?: string; href?: string }
 export type Group = { label: string; count: number; solves: Solve[] }
@@ -40,7 +40,7 @@ export const pwncollegeGroups = (records: Entry[]) =>
   })
 
 export const countedGroups = ({ categories }: Stats): Group[] =>
-  categories.map(([label, count]) => ({ label: label.toLowerCase(), count, solves: [] }))
+  categories.map(([label, count]) => ({ label: labelOf(label), count, solves: [] }))
 
 /** one competition: category counts, with names only where they are public */
 export function eventRow({ name, total, solves }: Competition) {
@@ -60,7 +60,7 @@ export function eventRow({ name, total, solves }: Competition) {
 const aggregate = (name: string, stats: Stats) => ({
   groups: countedGroups(stats),
   total: stats.total,
-  note: stats.difficulty.map(([level, count]) => `${count} ${level.toLowerCase()}`).join(" · "),
+  note: stats.difficulty.map(([level, count]) => `${count} ${labelOf(level)}`).join(" · "),
   more: `/solved/${name}/`,
 })
 

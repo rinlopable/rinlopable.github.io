@@ -120,7 +120,7 @@ describe("a sync", () => {
     sites.say.instead.set("/user/", () => new Response("no", { status: 503 }))
     sites.say.pwns.push(pwn(30, "2026-11-04T10:00:00Z"))
     await check("cryptohack", "pwncollege")
-    expect(one("cryptohack").check).toMatchObject({ state: "failed", error: "cryptohack has a problem of its own (503). try again later" })
+    expect(one("cryptohack").check).toMatchObject({ state: "failed", error: "has a problem of its own", detail: "http 503. only they can fix it, so try again later." })
     expect(one("pwncollege").check).toMatchObject({ state: "ready", added: 1 })
     apply("pwncollege")
     expect(totals()).toEqual([129, 125, 4])
@@ -149,27 +149,76 @@ describe("a sync", () => {
     const { undo } = apply("cryptohack")
     save({ type: "restore", files: undo! })
     expect(tree()).toEqual(before)
+    expect(sync.changes(history()[0].id)).toMatchObject({ known: true, added: ["New A · general · 2026-11-04"], undone: true })
+  })
+})
+
+describe("what an earlier save was about", () => {
+  const latest = () => sync.changes(history()[0].id)
+
+  test("names come from the private earlier versions, and the history file has none", async () => {
+    sites.say.hacks.push(hack("New A", "04 Nov 2026"), hack("New B", "04 Nov 2026", "RSA"))
+    await check("cryptohack")
+    apply("cryptohack")
+    const first = history()[0].id
+    expect(latest()).toEqual({ known: true, added: ["New A · general · 2026-11-04", "New B · rsa · 2026-11-04"], changed: [], removed: [], days: [{ day: "2026-11-04", before: 0, after: 2 }] })
+    // later saves do not change what an earlier one says
+    sites.say.hacks.push(hack("New C", "05 Nov 2026"))
+    now = new Date("2026-11-05T05:00:00Z")
+    await check("cryptohack")
+    apply("cryptohack")
+    expect(latest().added).toEqual(["New C · general · 2026-11-05"])
+    expect(sync.changes(first).added).toHaveLength(2)
+    expect(text(".studio/sync.json")).not.toMatch(/New A|New B|New C|dummy-player/)
+    // the page is told that there is more, not where it is kept
+    expect(sync.view().history[0]).toMatchObject({ more: true })
+    expect(JSON.stringify(sync.view().history)).not.toContain("versions")
+  })
+
+  test("a new name reads as one change", async () => {
+    sites.say.hacks.push(hack("Old Name", "04 Nov 2026"))
+    await check("cryptohack")
+    apply("cryptohack")
+    sites.say.hacks.splice(-1, 1, hack("Other Name", "04 Nov 2026"))
+    now = new Date("2026-11-05T05:00:00Z")
+    await check("cryptohack")
+    const [q] = look("cryptohack").preview.questions
+    apply("cryptohack", { same: { [q.id]: q.options[1][0] } })
+    expect(latest()).toMatchObject({ added: [], removed: [], changed: [{ before: "Old Name · general · 2026-11-04", after: "Other Name · general · 2026-11-04" }] })
+  })
+
+  test("only the numbers are left when a version is gone or nothing was saved", async () => {
+    sites.say.hacks.push(hack("New A", "04 Nov 2026"))
+    await check("cryptohack")
+    expect(latest()).toMatchObject({ known: false, added: [] })
+    apply("cryptohack")
+    rmSync(join(root, ".studio/history"), { recursive: true })
+    expect(latest()).toMatchObject({ known: false, added: [] })
+    expect(() => sync.changes("../../x")).toThrow("not there any more")
   })
 })
 
 describe("answers that are not to be trusted", () => {
   const broken: [string, () => Response | Promise<Response>, string][] = [
-    ["an empty list", () => Response.json({ username: USER, solved_challenges: [] }), "that is not a zero"],
+    ["an empty list", () => Response.json({ username: USER, solved_challenges: [] }), "sent an empty list"],
     ["half of a reply", () => new Response('{"username":"dummy-player","solved_challenges":[{"na'), "something incomplete"],
     ["a page instead of data", () => new Response("<html>sign in</html>", { headers: { "content-type": "text/html" } }), "something incomplete"],
-    ["one row without a name", () => Response.json({ username: USER, solved_challenges: [hack(1), { category: "General", date: "01 Mar 2026" }] }), "without a name"],
-    ["a date nobody can read", () => Response.json({ username: USER, solved_challenges: [{ ...hack(1), date: "yesterday" }] }), "unexpected date"],
-    ["somebody else", () => Response.json({ username: "another", solved_challenges: [hack(1)] }), "another user"],
+    ["one row without a name", () => Response.json({ username: USER, solved_challenges: [hack(1), { category: "General", date: "01 Mar 2026" }] }), "studio cannot read"],
+    ["a date nobody can read", () => Response.json({ username: USER, solved_challenges: [{ ...hack(1), date: "yesterday" }] }), "studio cannot read"],
+    ["somebody else", () => Response.json({ username: "another", solved_challenges: [hack(1)] }), "studio cannot read"],
     ["too many requests", () => new Response("", { status: 429, headers: { "retry-after": "120" } }), "slow down. try again in 2 min"],
-    ["a login that is needed now", () => new Response("", { status: 401 }), "refuses to answer (401)"],
-    ["another site", () => new Response(null, { status: 302, headers: { location: "https://example.test/" } }), "could not reach"],
+    ["a login that is needed now", () => new Response("", { status: 401 }), "refuses to answer"],
+    ["another site", () => new Response(null, { status: 302, headers: { location: "https://example.test/" } }), "could not be reached"],
   ]
   for (const [name, answer, says] of broken) {
     test(name, async () => {
       sites.say.instead.set("/user/", answer)
       const before = tree()
-      const { state, error } = await check("cryptohack")
+      const { state, error, detail } = await check("cryptohack")
       expect(state).toBe("failed")
+      // short enough to read at a glance, and the rest is there for who wants it
+      expect(error!.length).toBeLessThan(50)
+      expect(detail).toBeTruthy()
       expect(error).toContain(says)
       expect(tree()).toEqual(before)
       expect(history()[0]).toMatchObject({ result: "failed" })
@@ -182,12 +231,12 @@ describe("answers that are not to be trusted", () => {
   test("too slow", async () => {
     begin({ timeout: 60 })
     sites.say.instead.set("/user/", async () => { await Bun.sleep(400); return Response.json({}) })
-    expect(await check("cryptohack")).toMatchObject({ state: "failed", error: "cryptohack took too long to answer. try again later" })
+    expect(await check("cryptohack")).toMatchObject({ state: "failed", error: "took too long to answer" })
   })
 
   test("nobody there", async () => {
     begin({ bases: { cryptohack: "http://127.0.0.1:1/user" } })
-    expect((await check("cryptohack")).error).toBe("could not reach cryptohack. are you online?")
+    expect((await check("cryptohack")).error).toBe("could not be reached")
   })
 
   test("stopped by you: nothing changes, and it is not a failure", async () => {
@@ -432,7 +481,7 @@ describe("safety", () => {
 
   test("not set up: said, and nobody is asked", () => {
     put("data/activity/private/accounts.json", {})
-    expect(one("cryptohack").problem).toContain("activity:setup cryptohack")
+    expect(one("cryptohack").problem).toContain("settings, connections")
     expect(() => sync.start(["cryptohack"], "you")).toThrow("not set up")
     expect(() => sync.start(["tryhackme"], "you")).toThrow("cannot be synced")
     expect(sites.asked).toEqual([])
@@ -512,7 +561,7 @@ describe("a competition's own ctfd site", () => {
   })
 
   test("your solves, with the day and time in WITA, through the same table and review", async () => {
-    expect((await connect()).body).toEqual({ connected: true, host: new URL(sites.origin).host, name: "dummy-me", event })
+    expect((await connect()).body).toMatchObject({ connected: true, host: new URL(sites.origin).host, name: "dummy-me", event, eventName: expect.any(String), until: expect.any(String) })
     const { body } = await fetchMine()
     expect(body.people).toHaveLength(1)
     expect(body.people[0]).toMatchObject({ you: true, solves: [{ name: "Paper Boat", day: "2026-10-25", time: "09:00" }, { name: "New One", day: "2026-10-26", time: "00:30", points: 250, ref: 2 }] })
@@ -528,6 +577,9 @@ describe("a competition's own ctfd site", () => {
     expect(data("data/activity/private/ctfd.json")[0].solves.at(-1)).toMatchObject({ name: "New One", day: "2026-10-26", time: "00:30", ref: 2 })
     expect(publicText()).not.toMatch(/New One|00:30|dummy-me|dummy-team/)
     expect(history()[0]).toMatchObject({ platform: "ctfd", result: "applied", added: 1, before: 4, after: 5 })
+    // its names are in the private list only
+    expect((await call(`/api/sync/changes?id=${body.id}`)).body).toMatchObject({ known: true, added: ["New One · web · 2026-10-26"] })
+    expect(text(".studio/sync.json")).not.toContain("New One")
   })
 
   test("a teammate's solve is never yours: left out of your list, and chosen by name from the team's", async () => {
@@ -558,6 +610,22 @@ describe("a competition's own ctfd site", () => {
     expect(sites.asked).toHaveLength(asked)
   })
 
+  test("after a while without use the token is forgotten, and it says so. disconnecting leaves nothing", async () => {
+    start({ idle: 60 })
+    call = await caller()
+    await connect()
+    await Bun.sleep(120)
+    const status = await call("/api/sync/ctfd")
+    expect(status.body).toEqual({ connected: false, ended: { host: new URL(sites.origin).host, why: "idle" } })
+    const asked = sites.asked.length
+    expect((await fetchMine()).status).toBe(400)
+    expect(sites.asked).toHaveLength(asked)
+    start()
+    call = await caller()
+    await connect()
+    expect((await call("/api/sync/ctfd/forget", {})).body).toEqual({ connected: false })
+  })
+
   test("a redirect does not take the token along", async () => {
     let stolen = 0
     const thief = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => { stolen++; return Response.json({ success: true, data: { id: 7 } }) } })
@@ -579,13 +647,16 @@ describe("a competition's own ctfd site", () => {
     expect(wrong.body.error).not.toContain("dummy_wrong")
     await connect()
     sites.say.count = 9
-    expect((await fetchMine()).body.error).toContain("says there are 9 solves and sent 2")
+    expect((await fetchMine()).body).toMatchObject({ error: expect.stringContaining("sent an incomplete list"), detail: expect.stringContaining("there are 9 solves, and sent 2") })
     const says = async (answer: () => Response) => { sites.say.instead.set("/api/v1/users/me/solves", answer); return (await fetchMine()).body.error }
     expect(await says(() => new Response("", { status: 403 }))).toContain("does not let this account see that")
-    expect(await says(() => new Response("", { status: 401 }))).toContain("expired")
     expect(await says(() => new Response("", { status: 429 }))).toContain("slow down")
     expect(await says(() => new Response("<html>"))).toContain("incomplete")
     expect(await says(() => Response.json({ success: true, data: [{ id: 1 }], meta: { count: 1 } }))).toBeTruthy()
+    expect(await says(() => new Response("", { status: 401 }))).toContain("does not accept this token")
+    // a token the site refuses is not kept, and the page can say why
+    expect((await call("/api/sync/ctfd")).body).toEqual({ connected: false, ended: { host: new URL(sites.origin).host, why: "refused" } })
+    expect(await says(() => new Response(""))).toContain("not connected")
     expect(history().every((l) => l.result === "failed")).toBe(true)
     expect(totals()).toEqual([128, 124, 4])
   })

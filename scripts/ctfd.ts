@@ -3,7 +3,8 @@
   bun run activity:ctfd add [event]         record solves by hand, many at once
   bun run activity:ctfd edit <event>        change one solve, or link its write-up
   bun run activity:ctfd remove-solve <event>
-  bun run activity:ctfd import <file>       add the solves from a saved CTFd reply
+  bun run activity:ctfd import "./zone"
+import <file>       add the solves from a saved CTFd reply
   bun run activity:ctfd names <event>       publish or hide an event's challenge names
   bun run activity:ctfd list
   bun run activity:ctfd remove <event>

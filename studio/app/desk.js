@@ -725,6 +725,7 @@ export async function openDesk(id) {
   if (!desk.work.setup) openCover("setup")
 
   return {
+    save: () => finished || !dirty() || save(),
     locked,
     async resume() {
       dismiss("locked")

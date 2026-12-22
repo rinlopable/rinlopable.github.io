@@ -9,7 +9,9 @@
   so splitting, joining, moving and undoing need no care. Shared with the browser,
   like sections.ts: no files, no network.
 */
+import { dayIn } from "../../../src/lib/activity"
 import { categoryNamed } from "../../../src/lib/categories"
+import { TIME_ZONE, zoneLabel } from "../../../src/lib/time"
 import { applyEdit, type Document, type Edit, type Piece, rangeOf, removal, type Section, slugOf, type Warning, withoutNumber, type Work } from "./sections"
 
 /** the details of a draft that can come from somewhere else than your keyboard */
@@ -32,8 +34,7 @@ export type Defaults = {
 }
 export const DEFAULTS = ["event", "eventName", "stage", "start", "end", "solved", "solvedTime", "written", "zone"] as const
 
-/** the site's days are days in Makassar. none of these has summer time */
-export const SITE_ZONE = "Asia/Makassar"
+/** what a document's own times can be in. none of these has summer time */
 export const ZONES: Record<string, number> = { "Asia/Jakarta": 7, "Asia/Makassar": 8, "Asia/Jayapura": 9, UTC: 0 }
 const ZONE_NAMES: Record<string, string> = { wib: "Asia/Jakarta", wita: "Asia/Makassar", wit: "Asia/Jayapura", utc: "UTC", gmt: "UTC" }
 
@@ -118,11 +119,12 @@ export function readDate(text: string): { day?: string; end?: string; time?: str
   return { ...found, time: `${String(hour).padStart(2, "0")}:${clock[2]}`, ...(zone && { zone }) }
 }
 
-/** the same moment, as day and time in Makassar */
-export function toSiteZone(day: string, time: string, zone = SITE_ZONE) {
+/** the same moment, as day and time where solves are counted */
+export function toSiteZone(day: string, time: string, zone = TIME_ZONE) {
+  if (zone === TIME_ZONE || ZONES[zone] === undefined) return { day, time }
   const [h, m] = time.split(":").map(Number)
-  const moved = new Date(Date.parse(`${day}T00:00:00Z`) + ((h + ZONES[SITE_ZONE] - (ZONES[zone] ?? ZONES[SITE_ZONE])) * 60 + m) * 60_000).toISOString()
-  return { day: moved.slice(0, 10), time: moved.slice(11, 16) }
+  const moment = new Date(Date.parse(`${day}T00:00:00Z`) + ((h - ZONES[zone]) * 60 + m) * 60_000)
+  return { day: dayIn(moment), time: new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(moment) }
 }
 
 const clean = (text: string) => text.replace(/\\([!-/:-@[-`{-~])/g, "$1").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").replace(/^[\s|•·,;(\[–—-]+|[\s|•·,;(\[–—-]+$/g, "").trim()
@@ -434,7 +436,7 @@ export function dateWarnings(section: Section, work: Work, doc: Document, detail
   const odd = oddDates({ name: event.name, start: known?.start ?? shared.start, end: known?.end ?? shared.end }, solved)
   if (solved && written && written < solved) odd.push(`written on ${written}, before it was solved on ${solved}`)
   const clock = details.solvedTime.origin === "document" && !work.defaults.zone ? saidAbout(section, doc).find((f) => f.field === "solvedTime" && f.sure) : undefined
-  if (clock && !clock.zone) odd.push(`the document says “${clock.raw}” without a time zone. it is read as WITA`)
+  if (clock && !clock.zone) odd.push(`the document says “${clock.raw}” without a time zone. it is read as ${zoneLabel()}`)
   return odd.map((message) => ({ key: `date|${section.id}|${message}`, kind: "date", message, piece: details.solved.piece }))
 }
 

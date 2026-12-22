@@ -3,9 +3,10 @@ import type { Ctfd } from "./ctfd"
 import type { Sync } from "./service"
 
 export function syncRoutes(sync: Sync, ctfd: Ctfd, reply: (status: number, body: unknown) => Response) {
-  return async (request: Request, { pathname }: URL, session: string) => {
+  return async (request: Request, { pathname, searchParams }: URL, session: string) => {
     if (request.method === "GET") {
       if (pathname === "/api/sync") return reply(200, sync.view())
+      if (pathname === "/api/sync/changes") return reply(200, sync.changes(searchParams.get("id")))
       if (pathname === "/api/sync/ctfd") return reply(200, ctfd.status(session))
       return reply(404, { error: "not found" })
     }

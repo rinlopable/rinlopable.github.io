@@ -6,6 +6,7 @@ import { search, searchKeymap } from "@codemirror/search"
 import { drawSelection, EditorView, highlightActiveLine, keymap } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
 import * as md from "./commands.js"
+import { prefs } from "./prefs.js"
 import { $, dialog, el } from "./ui.js"
 
 const highlight = HighlightStyle.define([
@@ -22,9 +23,9 @@ const highlight = HighlightStyle.define([
 ])
 
 const theme = EditorView.theme({
-  "&": { height: "100%", backgroundColor: "transparent", color: "var(--text)", fontSize: "14px" },
+  "&": { height: "100%", backgroundColor: "transparent", color: "var(--text)" },
   "&.cm-focused": { outline: "none" },
-  ".cm-scroller": { fontFamily: "PlexMono, monospace", lineHeight: "1.75", overflow: "auto" },
+  ".cm-scroller": { fontFamily: "PlexMono, monospace", overflow: "auto" },
   ".cm-content": { maxWidth: "76ch", margin: "0 auto", padding: "24px 20px 45vh", caretColor: "var(--lav)" },
   ".cm-cursor": { borderLeftColor: "var(--lav)", borderLeftWidth: "2px" },
   ".cm-activeLine": { backgroundColor: "var(--line-soft)" },
@@ -40,12 +41,13 @@ export const sourceEditing = () => [
   history(),
   drawSelection(),
   highlightActiveLine(),
-  EditorView.lineWrapping,
+  prefs.editor.wrap ? EditorView.lineWrapping : EditorView.theme({ ".cm-content": { maxWidth: "none" } }),
   markdown({ base: markdownLanguage }),
   syntaxHighlighting(highlight),
+  EditorView.theme({ "&": { fontSize: `${prefs.editor.fontSize}px` }, ".cm-scroller": { lineHeight: String(prefs.editor.lineHeight) } }),
   theme,
   search({ top: true }),
-  EditorView.contentAttributes.of({ "aria-label": "markdown source", spellcheck: "false" }),
+  EditorView.contentAttributes.of({ "aria-label": "markdown source", spellcheck: String(prefs.editor.spellcheck) }),
   keymap.of([
     { key: "Mod-b", run: md.wrap("**") },
     { key: "Mod-i", run: md.wrap("*") },

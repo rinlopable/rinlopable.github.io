@@ -291,3 +291,14 @@ body.editing main { padding: 0; display: flex; min-width: 0; height: 100vh }
 .summary .path { padding: 0 }
 @media (max-width: 560px) { .summary th { white-space: normal; overflow-wrap: normal } .publish-bar .grow { display: none } }
 @media (max-width: 800px) { .history { grid-template-columns: 1fr } .versions { max-height: 220px } }
+
+/* the less common actions of a row */
+.menu { position: relative; margin: 0 }
+.menu > summary { list-style: none; cursor: pointer; font-weight: 400 }
+.menu > summary::-webkit-details-marker { display: none }
+.menu > summary::marker { content: "" }
+.menu > summary::after { content: " ▾"; color: var(--faint) }
+.menu-items { position: absolute; z-index: 5; right: 0; top: calc(100% + 4px); display: grid; min-width: 170px; max-width: 80vw; padding: 5px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 8px 24px rgb(0 0 0 / .25) }
+.menu-items.left { right: auto; left: 0 }
+.menu-items :is(a, button) { padding: 6px 10px; border-radius: 5px; text-align: left; font-size: 13px; color: var(--text); text-decoration: none; white-space: nowrap }
+.menu-items :is(a, button):is(:hover, :focus-visible) { background: var(--raise); color: var(--lav) }

@@ -1,5 +1,5 @@
 /* The site's own pixel cat and icons, drawn from the same sources. */
-import { iconShapes, SET_A, type IconName } from "../../src/lib/pixel-art"
+import { iconShapes, OUTLINE_A, SET_A, TONES, type IconName } from "../../src/lib/pixel-art"
 import type { SafeFs } from "../server/safe-fs"
 
 const icon = (name: IconName) => {
@@ -17,7 +17,32 @@ const block = (fs: SafeFs, tag: "style" | "script") =>
 export const catStyles = (fs: SafeFs) => block(fs, "style")
 export const catScript = (fs: SafeFs) => new Bun.Transpiler({ loader: "ts" }).transformSync(block(fs, "script"))
 
+/* one more in the same hand, only studio needs it: the statistics page */
+const CHART = [
+  "................",
+  ".o..............",
+  ".o.........oooo.",
+  ".o.........ohmo.",
+  ".o.........ohmo.",
+  ".o....oooo.ohmo.",
+  ".o....ohmo.ohmo.",
+  ".o....ohmo.ohmo.",
+  ".oooooohmo.ohmo.",
+  ".ohhmoohmo.ohmo.",
+  ".ohmmoohmo.ohmo.",
+  ".ohmmoommo.ommo.",
+  ".oooooooooooooo.",
+  "................",
+  "................",
+  "................",
+]
+const chart = () => {
+  const colors: Record<string, string> = { o: OUTLINE_A, h: TONES.crypto.l, m: TONES.crypto.m }
+  const cells = CHART.flatMap((row, y) => [...row].map((key, x) => (colors[key] ? `<rect x="${x}" y="${y}" width="1" height="1" fill="${colors[key]}"/>` : ""))).join("")
+  return `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${cells}</svg>`
+}
+
 export const loadArt = (fs: SafeFs) => ({
   cat: fs.read("art", "src/components/CatArt.astro").match(/<svg[\s\S]*<\/svg>/)?.[0] ?? "",
-  icons: Object.fromEntries((Object.keys(SET_A) as IconName[]).map((name) => [name, icon(name)])),
+  icons: Object.fromEntries([...(Object.keys(SET_A) as IconName[]).map((name) => [name, icon(name)]), ["chart", chart()]]),
 })

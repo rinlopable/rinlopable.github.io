@@ -1,8 +1,13 @@
 import { SITE } from "@/consts"
 import { collect, dayIn, parseEntries } from "@/lib/activity"
 import type { Category } from "@/lib/categories"
+import { useTimeZone } from "@/lib/time"
 import { dayOf } from "@/lib/utils"
 import { getCollection, type CollectionEntry } from "astro:content"
+
+// chosen in studio. without the file it is the default
+const site = import.meta.glob<{ timeZone?: string }>("../../data/site.json", { eager: true, import: "default" })
+for (const { timeZone } of Object.values(site)) useTimeZone(timeZone)
 
 export const pageTitle = (title: string) => `${title} | ${SITE.title}`
 

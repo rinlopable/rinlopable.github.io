@@ -15,7 +15,16 @@ export type Check = {
   personal?: true
 }
 
-type Reference = { target: string; image: boolean; alt: string; line: number }
+export type Reference = {
+  target: string
+  image: boolean
+  alt: string
+  line: number
+  kind: "image" | "link" | "definition" | "html"
+  /** where its address and its alt text are, for changing just those */
+  at?: [from: number, to: number]
+  altAt?: [from: number, to: number]
+}
 
 /** the text with code and maths blanked, line numbers kept, and every link and picture in it */
 export function readBody(body: string) {
@@ -53,12 +62,22 @@ export function readBody(body: string) {
           references.push({
             target: url ? unescape(body.slice(url.from, url.to).replace(/^<|>$/g, "")) : "",
             image, alt: unescape(label), line: lineAt(node.from),
+            kind: image ? "image" : node.name === "Link" ? "link" : "definition",
+            ...(url && { at: [url.from, url.to] as [number, number] }),
+            ...(marks.length > 1 && { altAt: [marks[0].to, marks[1].from] as [number, number] }),
           })
         }
       }
       if (node.name === "HTMLBlock" || node.name === "HTMLTag") {
         for (const m of text().matchAll(/<img\b[^>]*?\bsrc=["']([^"']*)["'][^>]*>/gi)) {
-          references.push({ target: m[1], image: true, alt: m[0].match(/\balt=["']([^"']*)["']/i)?.[1] ?? "", line: lineAt(node.from + m.index) })
+          const alt = m[0].match(/\balt=["']([^"']*)["']/i)
+          const start = node.from + m.index
+          const src = start + m[0].search(/\bsrc=["']/i) + 5
+          const altFrom = alt && start + alt.index! + 5
+          references.push({
+            target: m[1], image: true, alt: alt?.[1] ?? "", line: lineAt(start), kind: "html", at: [src, src + m[1].length],
+            ...(altFrom && { altAt: [altFrom, altFrom + alt[1].length] as [number, number] }),
+          })
         }
       }
     },

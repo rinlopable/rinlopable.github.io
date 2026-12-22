@@ -1,5 +1,6 @@
 // The write-up list and the "new write-up" form.
 import { act, ago, api, art, confirmation, count, drawing, el, $, go, notice, rows, section, send, when } from "./ui.js"
+import { prefs } from "./prefs.js"
 
 export const CATEGORIES = { crypto: "crypto", rev: "reverse", web: "web", forensics: "forensics", pwn: "pwn", misc: "misc", notes: "notes" }
 
@@ -109,7 +110,7 @@ export const slugOf = (title) =>
 
 export async function newWriteup() {
   const { events, solves } = await api("/api/writeups")
-  const form = { title: "", slug: "", event: events[0]?.slug ?? "", eventName: "", category: "web", solve: "" }
+  const form = { title: "", slug: "", event: events[0]?.slug ?? "", eventName: "", category: prefs.editor.category, solve: "" }
   let typedSlug = false
 
   const slug = el("input", { id: "f-slug", placeholder: "from the title", oninput: (e) => { typedSlug = e.target.value !== ""; form.slug = e.target.value } })
@@ -132,7 +133,7 @@ export async function newWriteup() {
       "div",
       { class: "page narrow" },
       el("header", {}, el("button", { class: "back", type: "button", onclick: () => go("#/writeups") }, "← writeups"), el("h1", {}, "new writeup"),
-        el("p", { class: "soft" }, "only a title, event and category. dates stay empty until you know them.")),
+        el("p", { class: "soft" }, "only a title, event and category. dates stay empty until you know them. it is a private draft until you publish it.")),
       el(
         "form",
         {

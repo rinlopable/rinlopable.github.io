@@ -12,7 +12,7 @@ import config from "../../astro.config"
 import { frontmatter } from "../../scripts/writeups"
 import { dayIn, eventSlug, parseEntries } from "../../src/lib/activity"
 import { competitions } from "../../src/lib/competitions"
-import { folderFor, lostEvent, publicFiles, type CtfEvent, type PublicEvent } from "../../src/lib/ctfd"
+import { eventId, folderFor, lostEvent, publicFiles, type CtfEvent, type PublicEvent } from "../../src/lib/ctfd"
 import { Conflict, createStore, sha256 } from "../server/store"
 import { createBackup, Invalid, requireIgnored, resolveBackupDir } from "./backup"
 import { checkArticle, localPath, references, relativeLink, type Check } from "./checks"
@@ -21,7 +21,10 @@ import { explain } from "./failure"
 import { joinDocument, patchFrontmatter, readHead, splitDocument } from "./frontmatter"
 import { places } from "./history"
 import { type Changes, createJournal, requireQuiet } from "./journal"
-import { json, liveOf, relink } from "./practice/files"
+import { HIDDEN, look, telling } from "./media/image"
+import { pathOf } from "./media/refs"
+import { json, liveOf, readFile, relink } from "./practice/files"
+import { publishingRules } from "./upcoming/service"
 import { ctfEvents, filesIn, find, listWriteups, PUBLISHED, solveList, WORKING } from "./writeups"
 
 export type Action = "publish" | "update" | "unpublish"
@@ -167,6 +170,15 @@ function eventFile(root: string, changes: Changes, event: string, renamed: [stri
   if (draft === undefined && current !== undefined && hidden.length) changes.set(draftPath, Buffer.from(current))
 }
 
+const headCover = (head: string) => {
+  try {
+    const { cover } = readHead(head)
+    return typeof cover === "string" ? cover : ""
+  } catch {
+    return ""
+  }
+}
+
 const day = (value: unknown) =>
   value instanceof Date ? value.toISOString().slice(0, 10) : typeof value === "string" && value ? value.slice(0, 10) : undefined
 
@@ -177,11 +189,8 @@ export function privateNames(root: string, event: string) {
     if (typeof team === "string") names.push(team)
   }
   for (const e of ctfEvents(root)) if (e.team && folderFor(e) === event) names.push(e.team)
-  const accounts = textOf(root, "data/activity/private/accounts.json")
-  if (accounts) {
-    for (const account of Object.values(JSON.parse(accounts) as Record<string, { username?: string }>)) {
-      if (account?.username) names.push(account.username)
-    }
+  for (const account of Object.values(readFile<Record<string, { username?: string }>>(root, "data/activity/private/accounts.json", {}))) {
+    if (account?.username) names.push(account.username)
   }
   // your own names are for finding your sections, not for readers
   return [...new Set([...names, ...readAliases(root)])]
@@ -312,12 +321,34 @@ export function plan(root: string, input: Request, now: Date) {
       // a draft's own picture moves; anything unused stays private where it is
       if (!inSrc && from !== to) changes.set(from, null)
     }
+    for (const path of wanted) {
+      const tells = telling(look(read(root, find_(path)!)!)?.hidden ?? [])
+      if (tells.length) checks.push({ level: "warning", message: `${path} carries ${tells.map((h) => HIDDEN[h]).join(", ")}. take it out in the media library first`, personal: true })
+    }
+    // a public picture this change stops using would stay in the public folder: an old name, or what you wanted gone
+    if (working && sourceFolder) {
+      const was = splitDocument(readFileSync(join(root, doc.path), "utf8"))
+      const cover = headCover(was.head)
+      const had = new Set([...references(was.body.replaceAll("\r\n", "\n")).filter((r) => relativeLink(r.target)).map((r) => localPath(r.target)), ...(cover ? [localPath(cover)] : [])])
+      const elsewhere = new Set(listWriteups(root).filter((w) => w.id !== id && w.status === "published").flatMap((w) => {
+        const text = readFileSync(join(root, w.path), "utf8")
+        return references(text.replaceAll("\r\n", "\n")).filter((r) => relativeLink(r.target)).map((r) => pathOf(w.path.slice(0, w.path.lastIndexOf("/")), r.target))
+      }))
+      for (const path of had) {
+        const at = `${sourceFolder}/${path}`
+        if (!IMAGE.test(path) || wanted.includes(path) || body.includes(path) || elsewhere.has(at) || !read(root, at)) continue
+        changes.set(at, null)
+        add("info", `${path} is not used any more, so it leaves the public folder. git history still has it`)
+      }
+    }
     if (!inSrc) changes.set(doc.path, null)
     if (renamed) {
       for (const path of sourceFolder ? filesIn(root, sourceFolder) : [doc.path]) {
         if (path === doc.path) changes.set(path, null)
         else {
-          changes.set(`${PUBLISHED}/${next}/${path.slice(sourceFolder!.length + 1)}`, read(root, path))
+          const to = `${PUBLISHED}/${next}/${path.slice(sourceFolder!.length + 1)}`
+          // never the old picture over its new version, or one that was just taken out
+          if (!changes.has(to) && changes.get(path) !== null) changes.set(to, read(root, path))
           changes.set(path, null)
         }
       }
@@ -356,6 +387,14 @@ export function plan(root: string, input: Request, now: Date) {
     if (inSrc && working && doc.path && existsSync(join(root, WORKING, id, "base.txt")) && readFileSync(join(root, WORKING, id, "base.txt"), "utf8") !== createStore(root).hash(doc.path)) {
       add("warning", "the published file changed after you started this working copy. read the changes carefully")
     }
+    // only from dates you recorded. an event is still on during its last day
+    const during = ctfEvents(root).find((e) => folderFor(e) === event)
+    const saved = publishingRules(root, event, during && eventId(during), now)
+    for (const warning of saved.warnings) add("warning", warning)
+    if (during?.start && during.start > today) add("warning", `“${during.name}” starts on ${during.start}. publishing about it before or during the event usually breaks its rules`)
+    else if (saved.endKnown) { /* the saved competition knows the hour it ends */ }
+    else if (during?.end && during.end >= today) add("warning", `“${during.name}” is still running: it ends on ${during.end}. write-ups are usually not allowed before it is over`)
+    else if (during?.start && !during.end) add("info", `studio does not know when “${during.name}” ended, so it cannot tell if it is over`)
     if (linked?.showNames) add("warning", `names are public for ${linked.event}: every recorded challenge name there, drafts included, is published`)
   }
 

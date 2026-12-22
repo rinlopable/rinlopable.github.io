@@ -9,6 +9,7 @@
   data/activity/<platform>-solved.json gets nameless dated records. Both are
   rebuilt from the private list, so edits and removals carry over. No network, no git.
 */
+import "./zone"
 import { rmSync } from "node:fs"
 import { join } from "node:path"
 import { dayIn, parseDay, parseEntries } from "../src/lib/activity"

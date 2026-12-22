@@ -472,6 +472,7 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
     }
     case "batch": {
       const items = itemsOf(op.platform)
+      if (op.day && op.platform === "picoctf") out.infos.push("the date is yours. picoctf's own number per day stays as it is, and is never matched to these names")
       const refs = new Set(op.refs)
       const doomed = items.filter((i) => refs.has(refOf(i)))
       if (!doomed.length) throw new Invalid("select some solves first")
@@ -755,12 +756,12 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
 
 /* writing */
 
-const journalOf = (root: string) => createJournal<{ what: string }>(root, "practice")
-type Where = { root: string; backupDir: string; now: Date; onWrite?: (path?: string) => void }
-type Work = { preview: { errors: string[] }; token: string; files: JournalOp[]; changes: Changes; empty: boolean }
+export const journalOf = (root: string) => createJournal<{ what: string }>(root, "practice")
+export type Where = { root: string; backupDir: string; now: Date; onWrite?: (path?: string) => void }
+export type Work = { preview: { errors: string[] }; token: string; files: JournalOp[]; changes: Changes; empty: boolean }
 
 /** works it out once more, and writes it whole or not at all. a sync is written the same way */
-export function write({ root, backupDir, now, onWrite }: Where, what: string, token: string, plan: () => Work) {
+export function write({ root, backupDir, now, onWrite }: Where, what: string, token: string, plan: () => Work, kept: readonly string[] = KEPT) {
   const journals = journalOf(root)
   if (journals.pending()) throw new Conflict("an earlier save was interrupted. finish it or undo it first")
   requireQuiet(root, "practice")
@@ -775,7 +776,7 @@ export function write({ root, backupDir, now, onWrite }: Where, what: string, to
   const store = createStore(root)
   const undo: Record<string, string> = {}
   for (const { path, before } of work.files) {
-    const mine = KEPT.includes(path)
+    const mine = kept.includes(path)
     if (!mine && !path.startsWith("drafts/")) continue
     if (before === null) {
       if (mine) undo[path] = ""

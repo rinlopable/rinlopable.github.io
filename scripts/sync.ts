@@ -4,11 +4,12 @@
   One request per platform, a preview, then a question. Saved history is never
   removed. --review asks again about duplicates you already ruled on. No git.
 */
+import "./zone"
 import { join } from "node:path"
 import { collect, dayIn, type Entry, type Overlap } from "../src/lib/activity"
 import { parseDailyCounts } from "../src/lib/picoctf"
 import { datesToCheck } from "../src/lib/solved"
-import { decide, mergeImported, overlapsOf, sameNameAs } from "../src/lib/sync"
+import { decide, isMixed, mergeImported, overlapsOf, sameNameAs } from "../src/lib/sync"
 import { askCryptoHack, askPwnCollege, CRYPTOHACK, PWNCOLLEGE, type Ask, type Reply } from "./fetch-solves"
 import { Cancel, run, say, until, yes } from "./prompt"
 import {
@@ -203,6 +204,8 @@ await run(async () => {
       say(`\n${platform}: sync is not available yet.`)
     } else if (platform !== "picoctf" && (!account.enabled || !account.username)) {
       say(`\n${platform}: not set up. run: bun run activity:setup ${platform}`)
+    } else if (platform !== "picoctf" && isMixed(account)) {
+      say(`\n${platform}: your saved solves belong to another account, so nothing is mixed in. see settings in studio.`)
     } else {
       // one platform failing does not stop the others
       try {

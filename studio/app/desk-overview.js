@@ -1,11 +1,12 @@
 // All chosen challenges side by side: compare, correct, and see what is still open.
 import { count, el } from "./ui.js"
+import { zoneLabel } from "../../src/lib/time.ts"
 import { eventPicker } from "./desk-panels.js"
 import { control, isEdited, originMark, ORIGINS, reset } from "./desk-fields.js"
 import { LABEL } from "../services/import/metadata.ts"
 
 const COLUMNS = ["category", "solved", "solvedTime", "written", "challengeAuthor", "points", "difficulty", "tags"]
-const SHORT = { ...LABEL, solved: "solved", solvedTime: "time (WITA)", written: "written", challengeAuthor: "challenge author" }
+const short = () => ({ ...LABEL, solved: "solved", solvedTime: `time (${zoneLabel()})`, written: "written", challengeAuthor: "challenge author" })
 
 /** "ready", or what is in the way */
 export function stateMark(state) {
@@ -75,7 +76,7 @@ export function overview(desk, host, { close, batch }) {
       el("p", { class: "legend" }, ["document", "solve", "default", "edited"].map((o) => originMark(o)), originMark("none", { review: "something to decide" }), originMark("none")),
       list.length ? el("div", { class: "overview-box", tabindex: "0", role: "region", "aria-label": "details of the chosen sections" },
         el("table", { class: "overview" },
-          el("thead", {}, el("tr", {}, ["challenge", "event", ...COLUMNS.map((c) => SHORT[c])].map((c) => el("th", { scope: "col" }, c)))),
+          el("thead", {}, el("tr", {}, ["challenge", "event", ...COLUMNS.map((c) => short()[c])].map((c) => el("th", { scope: "col" }, c)))),
           el("tbody", {}, list.map(row)))) : el("p", { class: "empty" }, "choose some sections first."),
       el("p", { class: "hint" }, `${ORIGINS.default[0]} means: ${ORIGINS.default[1]}. a dot tells where a value is from, ↺ goes back to it.`)))
     host.querySelector(".overview-box")?.scrollTo({ left })

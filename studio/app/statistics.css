@@ -1,0 +1,158 @@
+/* Statistics: space and thin lines, not boxes. Lilac is the data, two more
+   colours only where two sources share a chart. The three were checked against
+   both backgrounds for colour blindness and contrast. */
+.stats { --s1: light-dark(#8660b4, #9d7ad1); --s2: light-dark(#b7791f, #b98422); --s3: light-dark(#14907f, #35a190) }
+.page.stats { gap: 22px }
+.stats .view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px }
+.stats h3 { font-size: 12px; font-weight: 500; color: var(--soft); margin: 14px 0 6px; display: flex; align-items: center; gap: 8px }
+.stats .aside { font-size: 12.5px; color: var(--faint); margin-top: 8px; max-width: 68ch }
+.stats .outside { color: var(--soft) }
+.stats .block { display: flex; flex-direction: column; min-width: 0 }
+.stats .block > h2 { margin-bottom: 8px; flex-wrap: wrap }
+.stats .block > .segments { margin-bottom: 8px }
+.stats .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px; align-items: start }
+.stats .scroll { overflow-x: auto; max-width: 100% }
+
+/* filters */
+.stats .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px }
+.stats .filters .segments { align-self: center }
+.stats .filters .range { display: flex; flex-wrap: wrap; gap: 8px }
+.stats .filters .range input { width: 130px }
+.stats .more { align-self: center; margin: 0 }
+.stats .more summary { cursor: pointer; font-size: 13px; color: var(--soft); min-height: 34px; display: flex; align-items: center; gap: 6px }
+.stats .more summary::before { content: "+" }
+.stats .more[open] summary::before { content: "−" }
+.stats .more[open] { flex-basis: 100% }
+.stats .more-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 6px }
+.stats .pick { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--soft) }
+.stats .pick select { max-width: 210px }
+.stats .toggle[aria-pressed="true"] { background: var(--lav-bg); border-color: var(--lav); color: var(--lav) }
+
+/* the numbers, as a line of text rather than tiles */
+.stats .figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 16px 14px }
+.stats .figure dt { font-size: 12px; color: var(--faint) }
+.stats .figure dd { font-size: 22px; font-weight: 500; line-height: 1.3; letter-spacing: -.01em; overflow-wrap: anywhere }
+.stats .figure dd.note { font-size: 11.5px; font-weight: 400; color: var(--faint); letter-spacing: 0 }
+.stats .figure dd.delta { color: var(--soft) }
+
+/* radar */
+.radar-figure { min-width: 0 }
+.radar { display: block; width: 100%; max-width: 520px; height: auto; margin: 0 auto; overflow: visible; --mark: var(--s1) }
+.radar[data-series="competition"] { --mark: var(--s2) }
+.radar .grid { fill: none; stroke: var(--line); stroke-width: 1 }
+.radar .ring { fill: var(--faint); font-size: 9.5px }
+.radar .shape { fill: var(--mark); fill-opacity: .16; stroke: var(--mark); stroke-width: 2; stroke-linejoin: round; transform-origin: 200px 178px }
+.radar .was { fill: none; stroke: var(--soft); stroke-width: 1.5; stroke-dasharray: 6 4; stroke-linejoin: round }
+.radar .axis-name { fill: var(--soft); font-size: 12.5px; cursor: pointer }
+.radar .axis-name .n { fill: var(--text); font-weight: 600 }
+.radar .vertex { cursor: pointer; outline: none }
+.radar .hit { fill: transparent }
+.radar .dot { fill: var(--mark); stroke: var(--bg); stroke-width: 2; transition: r var(--motion-fast) var(--ease-out) }
+.radar .vertex:is(:hover, :focus-visible) .dot, .radar .vertex[aria-pressed="true"] .dot { r: 6.5px }
+.radar .vertex:focus-visible .hit { stroke: var(--lav); stroke-width: 2 }
+
+.stats .drill h3 button { margin-left: auto }
+
+/* legend and tooltip */
+.stats .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--soft); margin-bottom: 8px }
+.stats .legend li { display: flex; align-items: center; gap: 6px; min-height: 0; padding: 0; border: 0 }
+.stats .legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--s1) }
+.stats [data-series="competition"] { --series: var(--s2) }
+.stats [data-series="writeup"] { --series: var(--s3) }
+.stats .legend i[data-series="competition"], .stats .legend i[data-series="writeup"] { background: var(--series) }
+.stats .legend i[data-series="was"] { height: 0; border-top: 2px dashed var(--soft); background: none; border-radius: 0 }
+.stats .legend i[data-series="draft"] { background: var(--faint) }
+.stats .legend i[data-series="none"] { background: var(--line) }
+.tip { position: fixed; z-index: 30; display: flex; flex-direction: column; max-width: 240px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--soft); font-size: 12px; box-shadow: 0 6px 18px #0002; pointer-events: none; visibility: hidden; opacity: 0 }
+.tip b { color: var(--text); font-weight: 600 }
+.tip.open { visibility: visible; opacity: 1; transition: opacity var(--motion-fast) ease }
+
+/* columns and the line */
+.stats .chart { min-width: 0 }
+.stats .plot { position: relative; padding-top: 16px }
+.stats .plot .max { position: absolute; top: 0; left: 0; font-size: 10.5px; color: var(--faint) }
+.stats .columns-chart { display: flex; align-items: flex-end; gap: 2px; border-top: 1px solid var(--line-soft); margin-bottom: 18px }
+.stats .columns-chart li { position: relative; flex: 1; min-width: 0; display: block; min-height: 0; padding: 0; border: 0 }
+.stats .columns-chart .col { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 130px; border-bottom: 1px solid var(--line); border-radius: 0 }
+.stats .col:is(:hover, :focus-visible) { background: var(--line-soft) }
+.stats .stack-bar { display: flex; flex-direction: column-reverse; gap: 2px; width: min(100%, 22px); height: 100%; transform-origin: bottom }
+.stats .stack-bar i { display: block; flex: none; min-height: 3px; background: var(--series, var(--s1)) }
+.stats .stack-bar i:last-child { border-radius: 4px 4px 0 0 }
+.stats .tick { position: absolute; top: 100%; left: 0; font-size: 10.5px; color: var(--faint); white-space: nowrap; margin-top: 2px }
+.stats .line-box { position: relative; margin-bottom: 18px; border-bottom: 1px solid var(--line) }
+.stats .line-chart { display: block; width: 100%; height: 130px; overflow: visible }
+.stats .line-chart .stroke { fill: none; stroke: var(--s1); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+.stats .line-chart .wash { fill: var(--s1); fill-opacity: .1 }
+.stats .line-hits { position: absolute; inset: 0; display: flex }
+.stats .line-hits li { position: relative; flex: 1; min-width: 0; display: block; min-height: 0; padding: 0; border: 0 }
+.stats .line-hits .col { position: relative; width: 100%; height: 130px; border-radius: 0 }
+.stats .line-hits i { position: absolute; left: 50%; width: 9px; height: 9px; margin: 0 0 -4.5px -4.5px; border-radius: 50%; background: var(--s1); box-shadow: 0 0 0 2px var(--bg); opacity: 0 }
+.stats .line-hits .col:is(:hover, :focus-visible, .last) i { opacity: 1 }
+.stats .line-hits li:last-child .tick { left: auto; right: 0 }
+
+.stats .as-table summary, .stats .how summary { cursor: pointer; font-size: 12px; color: var(--faint); margin-top: 8px }
+.stats table { border-collapse: collapse; font-size: 12.5px; width: 100% }
+.stats caption { text-align: left; font-size: 11.5px; color: var(--faint); padding: 6px 0 }
+.stats :is(th, td) { text-align: left; padding: 6px 14px 6px 0; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: top }
+.stats thead th { color: var(--faint); font-size: 11.5px; white-space: nowrap }
+.stats table.data td { white-space: nowrap; font-variant-numeric: tabular-nums }
+.stats table.data th[scope="row"] { min-width: 130px }
+.stats table .pill { margin-left: 6px }
+
+/* bars */
+.stats .hbars li { display: block; min-height: 0; padding: 0; border: 0 }
+.stats .hbars :is(button, .row) { display: grid; grid-template-columns: minmax(84px, 34%) minmax(0, 1fr) 74px; align-items: center; gap: 10px; width: 100%; padding: 5px 4px; border-radius: 6px; text-align: left }
+.stats .hbars :is(button, .row):is(:hover, :focus-visible) { background: var(--line-soft) }
+.stats .hbars button[aria-pressed="true"] { background: var(--lav-bg) }
+.stats .hbars .name { overflow-wrap: anywhere; font-size: 13px; line-height: 1.3 }
+.stats .hbars .track { display: block; height: 10px }
+.stats .hbars .fill { display: flex; gap: 2px; height: 100%; transition: width var(--motion-slow) var(--ease-out) }
+.stats .hbars .fill i { display: block; flex-basis: 0; min-width: 2px; background: var(--series, var(--s1)) }
+.stats .hbars .fill i:last-child { border-radius: 0 4px 4px 0 }
+.stats .hbars .n { display: flex; justify-content: space-between; font-size: 12.5px; font-variant-numeric: tabular-nums }
+.stats .hbars .n small { color: var(--faint) }
+.stats .meter { display: flex; gap: 2px; height: 12px; margin-bottom: 10px }
+.stats .meter i { flex-basis: 0; min-width: 3px; background: var(--series, var(--s1)) }
+.stats .meter i[data-series="draft"] { background: var(--faint) }
+.stats .meter i[data-series="none"] { background: var(--line) }
+
+/* facts, lists */
+.stats .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 20px }
+.stats .facts dt { font-size: 12px; color: var(--faint) }
+.stats .facts dd { font-size: 16px }
+.stats .facts small { display: block; font-size: 11.5px; color: var(--faint) }
+.stats .how ul { margin-top: 4px }
+.stats .how li { display: list-item; list-style: disc; margin-left: 18px; min-height: 0; padding: 2px 0; border: 0; font-size: 12.5px; color: var(--soft) }
+.stats .solves li { flex-wrap: wrap; font-size: 13px }
+.stats .solves .grow { min-width: 140px }
+.stats .hold { flex-basis: 100%; font-size: 12px; color: var(--warn) }
+.stats .tally ul { display: flex; flex-wrap: wrap; gap: 6px }
+.stats .tally li { min-height: 0; padding: 1px 10px; border: 1px solid var(--line); border-radius: 20px; font-size: 12px; color: var(--soft); gap: 8px }
+.stats .tally b { color: var(--text) }
+.stats .platforms { display: grid; align-items: start; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 36px 48px }
+
+.stats .quality { border-top: 1px solid var(--line); padding-top: 12px }
+.stats .quality > summary { cursor: pointer; font-weight: 600; font-size: 13.5px; display: flex; gap: 8px; align-items: baseline }
+.stats .quality > summary small { font-weight: 400; color: var(--faint) }
+.stats .issues > li { display: block }
+.stats .issues summary { cursor: pointer; font-size: 13px }
+.stats .issues ul { margin-top: 6px }
+.stats .issues li li { font-size: 12.5px; min-height: 32px }
+.stats .nothing { padding: 40px 0; text-align: center }
+.stats .nothing .actions { justify-content: center }
+
+@media (max-width: 900px) {
+  .stats .pair { grid-template-columns: minmax(0, 1fr); gap: 36px }
+}
+@media (max-width: 500px) {
+  .stats .figures { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px }
+  .stats .figure dd { font-size: 19px }
+  .stats .platforms { grid-template-columns: minmax(0, 1fr) }
+  .stats .tabs { gap: 0 14px }
+  .stats .hbars :is(button, .row) { grid-template-columns: minmax(70px, 34%) minmax(0, 1fr) 62px; gap: 6px }
+  .stats .radar .axis-name { font-size: 15.5px }
+  .stats .radar .ring { font-size: 12px }
+  .stats .facts { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+@media (prefers-reduced-motion: reduce) { .stats .hbars .fill, .radar .dot, .tip.open { transition: none } }
+:root[data-motion="reduce"] :is(.stats .hbars .fill, .radar .dot, .tip.open) { transition: none }
