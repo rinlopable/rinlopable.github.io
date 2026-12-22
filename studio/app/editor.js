@@ -13,7 +13,7 @@ import { categoryPicker, slugOf } from "./writeups.js"
 
 const SAVE_AFTER_MS = 1200
 const RENDER_AFTER_MS = 350
-const META = ["title", "category", "solved", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt"]
+const META = ["title", "category", "solved", "solvedTime", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt"]
 
 const readAsDataUrl = (file) =>
   new Promise((resolve, reject) => {
@@ -477,7 +477,7 @@ export async function openEditor(id) {
     return field("competition solve", el("select", { disabled: locked, onchange: (e) => { solve = e.target.value; changed() } },
       el("option", { value: "" }, "not linked"),
       here.map((s) => el("option", { value: s.uid, selected: s.uid === solve }, `${s.name} · ${s.category}${s.eventSlug === slug ? "" : ` · ${s.event}`}`))),
-      locked ? "linked in your solve list. change it with bun run activity:ctfd" : "linked by the solve's stable id")
+      locked ? "linked in your solve list. change it on the competitions page" : "linked by the solve's stable id")
   }
 
   function addressFields() {
@@ -530,6 +530,10 @@ export async function openEditor(id) {
       ...[solveField()].filter(Boolean),
       field("challenge author", input("challengeAuthor")),
       date("solved", "solved date"),
+      checked("solvedTime", "solved time, private", (value) => {
+        const m = value.match(/^(\d{1,2})[:.](\d\d)$/)
+        return !value ? { value: "" } : m && m[1] < 24 && m[2] < 60 ? { value: `${m[1].padStart(2, "0")}:${m[2]}` } : { error: "like 14:05, or empty" }
+      }, { value: meta.solvedTime ?? "", placeholder: "14:05" }),
       date("written", "written date"),
       field("difficulty", input("difficulty", { placeholder: "easy, medium…" })),
       checked("points", "points", (value) => (value === "" || Number(value) >= 0 ? { value: value === "" ? "" : Number(value) } : { error: "a number, or empty" }), { inputmode: "numeric", value: meta.points ?? "" }),

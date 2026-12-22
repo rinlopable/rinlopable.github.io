@@ -17,9 +17,11 @@ import { dayIn, eventSlug, looksLikeFlag, parseDay } from "../src/lib/activity"
 import {
   addSolves,
   editSolve,
+  folderFor,
   linkWriteups,
   looksAlike,
   mergeSolves,
+  newEvent,
   newUid,
   parseBulk,
   parseCtfd,
@@ -90,7 +92,8 @@ async function add(name: string) {
   if (problems.length) throw new Error(`nothing added.\n  ${problems.join("\n  ")}`)
 
   const added: CtfSolve[] = []
-  const here = allWriteups().filter((w) => w.id.split("/")[0] === eventSlug(eventName))
+  const folder = old ? folderFor(old) : eventSlug(eventName)
+  const here = allWriteups().filter((w) => w.id.split("/")[0] === folder)
   for (const solve of solves) {
     const twin = [...(old?.solves ?? []), ...added].find((s) => looksAlike(s, solve))
     if (twin && !(await yes(`already listed: ${describe(twin)}. is this a different challenge?`, "n"))) continue
@@ -124,7 +127,7 @@ async function edit(name: string) {
     (a) => (/^(u|unknown)$/i.test(a) ? { day: undefined } : parseDay(a, dayIn(new Date())) ? { day: parseDay(a, dayIn(new Date())) } : undefined),
     "a past or present date, or u",
   )
-  const here = allWriteups().filter((w) => w.id.split("/")[0] === eventSlug(event.name))
+  const here = allWriteups().filter((w) => w.id.split("/")[0] === folderFor(event))
   here.forEach((w, i) => say(`  ${i + 1}. ${w.id}${w.draft ? "  (draft)" : ""}`))
   const writeup = here.length
     ? await until(
@@ -136,7 +139,9 @@ async function edit(name: string) {
     : (old.writeup ?? "")
   if (looksLikeFlag(challenge)) throw new Error("that name looks like a flag. nothing saved")
 
-  const { day: _, writeup: __, ...kept } = old
+  const { day: _, writeup: __, time, ...rest } = old
+  // the time belongs to its day
+  const kept = { ...rest, ...(time && answer.day === old.day && { time }) }
   const next = { ...kept, name: challenge, category, ...(answer.day && { day: answer.day }), ...(writeup && { writeup }) }
   say(`\nbefore: ${describe(old)}\nafter:  ${describe(next)}${writeup ? `  → ${writeup}` : ""}`)
   if (!(await yes("save?", "n"))) throw new Cancel()
@@ -201,10 +206,10 @@ async function importFile(file: string) {
   say(`new: ${added.length}, already saved: ${incoming.length - added.length}, dates filled in: ${dated}`)
   if (!added.length && !dated) return say("already up to date.")
   say(`names: ${old?.showNames ? "published for this event" : "private"}`)
-  say(`write-ups for this event go in src/content/writeups/${eventSlug(name)}/ so they count once`)
+  say(`write-ups for this event go in src/content/writeups/${old ? folderFor(old) : eventSlug(name)}/ so they count once`)
   if (!(await yes("save?", "n"))) throw new Cancel()
 
-  const event = { name: old?.name ?? name, showNames: old?.showNames ?? false, solves }
+  const event = { ...(old ?? newEvent(events, name)), name: old?.name ?? name, showNames: old?.showNames ?? false, solves }
   await save(old ? events.map((e) => (e === old ? event : e)) : [...events, event])
 }
 

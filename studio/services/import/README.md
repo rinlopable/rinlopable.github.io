@@ -41,8 +41,24 @@ studio checks what comes back: picture names, sizes and paths are never trusted.
 - `converter.ts`: finds the converter, asks it, and stops it when it takes too long
 - `sessions.ts`: one unfinished import on disk, and what gets deleted when
 - `sections.ts`: splitting, joining, moving and undoing. shared with the browser, no file access
+- `metadata.ts`: what a document says about its event and challenges, and which value wins. no file
+  access, no guessing from the text of a write-up
+- `aliases.ts`: the names you go by, only in `.studio/settings.json`
 - `drafts.ts`: the last review, duplicates, and writing the drafts all together or not at all
 - `routes.ts`: the only addresses the browser can use for this
+
+## where a detail comes from
+
+`edited by you > your recorded solve > this challenge in the document > shared details > empty`
+
+only your own edits are stored per section; the rest is worked out each time, so a changed shared
+detail reaches every field you did not touch. two different values in the document, or a document
+that disagrees with a recorded solve, wait for you. "author" alone is never taken as the
+challenge's author. people are shown for review and stay out of a draft's details. the days of an
+event are never used as solve dates, and file dates are never used at all.
+
+importing never records a solve. the exact solve time stays in the private draft, and moves to
+your private list when you publish.
 
 ## what is kept, and for how long
 
@@ -55,7 +71,7 @@ everything is in `.studio/import/<random id>/`, which git ignores.
 | the pdf, a matching pdf, and page pictures | the drafts are made, you discard it, or 14 days without use |
 | your choices, details, edits and the pictures from the document | the drafts are made, or you discard it |
 
-old files go when studio starts. the last bit of typing also waits in the browser tab
+old files go when studio starts, and so does a folder that windows could not delete earlier. the last bit of typing also waits in the browser tab
 (sessionStorage) until it is saved. backups do not include unfinished imports.
 
 while drafts are being written, `.studio/journal/import.json` lists them. if studio stops half-way,

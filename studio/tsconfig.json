@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "paths": { "@/*": ["../src/*"] }
   },
-  "include": ["**/*.ts", "../tests/studio*.test.ts"]
+  "include": ["**/*.ts", "../tests/studio*.test.ts", "../tests/browser/*.ts"]
 }

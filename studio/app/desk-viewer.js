@@ -211,6 +211,12 @@ export function createViewer(desk) {
   return {
     node,
     draw,
+    redraw() {
+      if (!parts) return
+      const top = scroller.scrollTop
+      drawParts()
+      scroller.scrollTop = top
+    },
     /** marks what belongs to the open section, without moving anything */
     mark: () => (parts ? drawPartsInPlace() : drawSpots()),
     /** shows where a piece came from */

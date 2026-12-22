@@ -302,7 +302,107 @@ describe("the review", () => {
       pick()(w)
       w.checked.push(seen.s1.personal[0].key)
     })
-    expect((await call(`/api/import/review?id=${id}`)).review.drafts[0].warnings.map((w: any) => w.kind)).toEqual(["code"])
+    expect((await call(`/api/import/review?id=${id}`)).review.drafts[0].warnings.map((w: any) => w.kind)).toEqual(["field", "code"])
+  })
+})
+
+describe("details once for a whole document", () => {
+  const drafts = async (id: string) => (await call(`/api/import/review?id=${id}`)).review.drafts
+
+  test("shared details reach every challenge, also ones chosen later, and never a field you filled in", async () => {
+    const id = await ready("facts")
+    expect((await call(`/api/import/open?id=${id}`)).work).toMatchObject({ defaults: {}, setup: false })
+    await edit(id, (w) => {
+      Object.assign(w, { defaults: { event: "demo-ctf", solved: "2026-10-24", written: "2026-11-01" }, setup: true })
+      w.sections[0].chosen = true
+    })
+    expect((await drafts(id))[0]).toMatchObject({ event: { slug: "demo-ctf" }, errors: [], meta: { category: "crypto", points: 100, challengeAuthor: "Budi Contoh", solved: "2026-10-24", written: "2026-11-01" }, origins: { category: "document", solved: "default" } })
+    await edit(id, (w) => {
+      w.sections[1].chosen = true
+      w.sections[0].meta.written = "2026-11-05"
+    })
+    // glass key says its own day, in jakarta time: half past eleven there is the next day here
+    expect((await drafts(id))[1]).toMatchObject({ event: { slug: "demo-ctf" }, meta: { category: "misc", solved: "2026-10-26", solvedTime: "00:30", written: "2026-11-01" }, origins: { solved: "document" } })
+    await edit(id, (w) => void Object.assign(w.defaults, { solved: "2026-10-23", written: "2026-11-02" }))
+    await restart()
+    expect((await drafts(id)).map((d: any) => [d.meta.solved, d.meta.written])).toEqual([["2026-10-23", "2026-11-05"], ["2026-10-26", "2026-11-02"]])
+    // back to the shared one
+    await edit(id, (w) => void delete w.sections[0].meta.written)
+    expect((await drafts(id))[0].meta.written).toBe("2026-11-02")
+    // a day that was emptied on purpose is not filled in again
+    await edit(id, (w) => void ((w.sections[0].meta as any).solved = null))
+    expect((await drafts(id))[0].meta.solved).toBeUndefined()
+  })
+
+  test("names of the people in the document stay out of the drafts' details, and are pointed at in the text", async () => {
+    const id = await ready("facts")
+    await edit(id, (w) => {
+      Object.assign(w, { defaults: { eventName: "Fox Cup", stage: "final", start: "2026-10-24" } })
+      w.sections[0].chosen = true
+    })
+    const [d] = await drafts(id)
+    expect(d.warnings.some((w: any) => w.kind === "personal" && w.message.includes("Regi Dummy"))).toBe(true)
+    await makeAll(id)
+    const text = get("drafts/fox-cup/paper-boat/index.md")
+    expect(text.split("---")[1]).toBe("\ntitle: Paper Boat\ncategory: crypto\nchallengeAuthor: Budi Contoh\npoints: 100\ndraft: true\n")
+    // a prepared event is a folder for drafts, and no competition
+    expect(get("drafts/fox-cup/event.yaml")).toBe("kind: competition\nname: Fox Cup\nstart: 2026-10-24\n")
+    expect(get("data/activity/private/ctfd.json")).not.toContain("Fox Cup")
+  })
+
+  test("your solve record goes before the document, says so when they differ, and is not changed", async () => {
+    const id = await ready("facts")
+    const before = get("data/activity/private/ctfd.json")
+    await edit(id, (w) => {
+      Object.assign(w.sections[1], { chosen: true, solve: "abcdef" })
+      w.defaults = { event: "demo-ctf" }
+    })
+    const [d] = await drafts(id)
+    expect(d).toMatchObject({ meta: { category: "crypto", solved: "2026-05-01" }, origins: { category: "solve", solved: "solve" } })
+    expect(d.meta.solvedTime).toBeUndefined()
+    expect(d.warnings.filter((w: any) => w.kind === "field").length).toBe(2)
+    await makeAll(id)
+    expect(get("data/activity/private/ctfd.json")).toBe(before)
+  })
+
+  test("your names stay in the private settings", async () => {
+    const id = await ready("facts")
+    put("project/.studio/settings.json", JSON.stringify({ importerDir: "somewhere" }))
+    expect(await call("/api/import/aliases", { aliases: [" regi  dummy ", "regi dummy", "dummyhandle", ""] })).toEqual({ aliases: ["regi dummy", "dummyhandle"] })
+    expect(JSON.parse(get(".studio/settings.json"))).toEqual({ importerDir: "somewhere", aliases: ["regi dummy", "dummyhandle"] })
+    const open = await call(`/api/import/open?id=${id}`)
+    expect(open.aliases).toEqual(["regi dummy", "dummyhandle"])
+    expect(open.work.sections.some((s: any) => s.chosen)).toBe(false)
+    await edit(id, (w) => {
+      w.sections[0].chosen = true
+      w.defaults = { event: "demo-ctf" }
+    })
+    await makeAll(id)
+    for (const file of every(root).filter((f) => f !== ".studio/settings.json")) expect(readFileSync(join(root, file), "latin1")).not.toContain("dummyhandle")
+    for (const bad of [["x"], "me", [1]]) await expect(call("/api/import/aliases", { aliases: bad })).rejects.toMatchObject({ status: 400 })
+    // a project that does not ignore the folder never gets them
+    put("project/.gitignore", "/drafts/\n")
+    await expect(call("/api/import/aliases", { aliases: ["other name"] })).rejects.toThrow()
+    expect(get(".studio/settings.json")).not.toContain("other name")
+  })
+
+  test("a competition you already have is offered, also when its folder has another name", async () => {
+    put("project/data/activity/private/ctfd.json", JSON.stringify([{ name: "Demo CTF 2026 Final", id: "demo-ctf-2026", folder: "demo-ctf", solves: [] }, { name: "Quiet Cup", solves: [] }]))
+    const { events } = await call(`/api/import/open?id=${await ready("facts", "Quiet Cup.pdf")}`)
+    expect(events).toMatchObject([{ slug: "demo-ctf", name: "Demo CTF", hasFolder: true, competition: "demo-ctf-2026" }, { slug: "quiet-cup", name: "Quiet Cup", competition: "quiet-cup" }])
+  })
+
+  test("nonsense in the shared details is not saved", async () => {
+    const id = await ready()
+    for (const defaults of [{ zone: "Mars/Olympus" }, { solved: 5 }, { written: "x".repeat(300) }]) await expect(edit(id, (w) => void ((w as any).defaults = defaults))).rejects.toMatchObject({ status: 400 })
+  })
+
+  test("an import from before all this still opens", async () => {
+    const id = await ready()
+    const path = join(importsDir(root), id, "work.json")
+    const { defaults, setup, replaced, ...old } = JSON.parse(readFileSync(path, "utf8"))
+    writeFileSync(path, JSON.stringify(old))
+    expect((await call(`/api/import/open?id=${id}`)).work).toMatchObject({ defaults: {}, replaced: {} })
   })
 })
 
@@ -348,6 +448,44 @@ describe("making the drafts", () => {
     await makeAll(id)
     expect(get("drafts/demo-ctf/glass-key/index.md")).toContain("![a covered value](./assets/picture-01.png)")
     expect(readFileSync(join(root, "drafts/demo-ctf/glass-key/assets/picture-01.png"), "latin1")).toEndWith("picture-02.png")
+  })
+
+  test("a held picture is not handed out by accident, and your own can take its place", async () => {
+    const id = await ready()
+    const url = `/api/import/picture?id=${id}&name=picture-02.png`
+    await expect(call(url)).rejects.toThrow("held back")
+    expect((await call(`${url}&look=1`)).mime).toBe("image/png")
+    const mine = new Uint8Array([...Buffer.from("89504e470d0a1a0a", "hex"), ...new TextEncoder().encode("MY-OWN-PICTURE")])
+    await expect(call(url, document("ok"))).rejects.toThrow("not a picture")
+    await expect(call(`/api/import/picture?id=${id}&name=nope.png`, mine)).rejects.toMatchObject({ status: 400 })
+    const { name } = await call(url, mine)
+    await edit(id, (w) => {
+      Object.assign(w.sections[1], { chosen: true, event: "demo-ctf", meta: { category: "web" } })
+      w.replaced["picture-02.png"] = name
+    })
+    // replacing it is not a permission to show the original
+    expect((await call(`/api/import/picture?id=${id}&name=${name}`)).mime).toBe("image/png")
+    for (const bad of ["../../x.png", "picture-02.png"]) await expect(edit(id, (w) => void (w.replaced["picture-02.png"] = bad))).rejects.toMatchObject({ status: 400 })
+    await makeAll(id)
+    expect(get("drafts/demo-ctf/glass-key/index.md")).toContain("![a covered value](./assets/picture-01.png)")
+    expect(readFileSync(join(root, "drafts/demo-ctf/glass-key/assets/picture-01.png"), "latin1")).toEndWith("MY-OWN-PICTURE")
+    for (const file of every(root)) expect(readFileSync(join(root, file), "latin1")).not.toContain("picture-02.png")
+  })
+
+  test("a page that is still being drawn does not get in the way of making drafts", async () => {
+    const id = await ready("slowpage")
+    await edit(id, pick())
+    const page = call(`/api/import/page?id=${id}&page=1&width=900`).catch((e) => e)
+    await Bun.sleep(300)
+    expect((await makeAll(id)).leftover).toBe(false)
+    expect((await page).status).toBe(409)
+    expect(every(importsDir(root))).toEqual([])
+  })
+
+  test("what is left of an import that is over goes when studio starts", async () => {
+    put("project/.studio/import/0123456789abcdef/source.pdf", "%PDF left behind")
+    await restart()
+    expect(every(importsDir(root))).toEqual([])
   })
 
   test("what you confirm is what you reviewed", async () => {

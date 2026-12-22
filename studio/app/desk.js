@@ -16,8 +16,11 @@ import { createViewer } from "./desk-viewer.js"
 import { discardImport } from "./import.js"
 import { effectiveTheme } from "./parts.js"
 import { button, formattingToolbar, group, sourceEditing } from "./source.js"
-import { act, api, confirmation, count, el, $, go, remember, send } from "./ui.js"
-import { assemble, change, HELD_NOTE, isHeld, pagesOf, pieceAt, pieceMap, replacePictures, warningsOf } from "../services/import/sections.ts"
+import { act, api, confirmation, count, el, $, go, remember, send, sendFile } from "./ui.js"
+import { overview } from "./desk-overview.js"
+import { setupStep } from "./desk-setup.js"
+import { detailsOf, eventFor, fieldWarnings, valuesOf } from "../services/import/metadata.ts"
+import { assemble, change, HELD_NOTE, isHeld, pagesOf, pieceAt, pieceMap, replacePictures, slugOf, warningsOf } from "../services/import/sections.ts"
 
 const SAVE_AFTER_MS = 700
 const RENDER_AFTER_MS = 350
@@ -36,7 +39,7 @@ const rememberMarks = invertedEffects.of((tr) => (tr.docChanged ? [setMarks.of(t
 
 /** the same choices, details and text? the server leaves out empty fields and orders the rest its own way */
 const sameWork = (a, b) => {
-  const plain = (w) => JSON.stringify([w.shown, w.checked, w.distinct, w.sections.map((s) => [s.id, s.title, s.chosen, s.slug, s.event, s.eventName, s.solve, s.text, Object.entries(s.meta).filter(([, v]) => v !== "" && v !== undefined).sort()])])
+  const plain = (w) => JSON.stringify([w.shown, w.checked, w.distinct, w.setup, Object.entries(w.replaced).sort(), Object.entries(w.defaults).filter(([, v]) => v).sort(), w.sections.map((s) => [s.id, s.title, s.chosen, s.slug, s.event, s.eventName, s.solve, s.text, Object.entries(s.meta).filter(([, v]) => v !== "" && v !== undefined).sort()])])
   return plain(a) === plain(b)
 }
 
@@ -69,6 +72,8 @@ export async function openDesk(id) {
   let renderTimer
   let finished = false
   let destroyed = false
+  /** what covers the desk: "setup", "overview", "review" or nothing */
+  let cover = ""
   let reviewing = false
   let mode = "write"
   const undoSteps = []
@@ -83,6 +88,8 @@ export async function openDesk(id) {
     work: data.work,
     events: data.events,
     solves: data.solves,
+    aliases: data.aliases,
+    suggested: data.suggested,
     reference: data.session.reference,
     canShowPages: data.canShowPages,
     current: "",
@@ -99,21 +106,65 @@ export async function openDesk(id) {
       remember.set("studio-desk", prefs)
     },
     section: () => desk.work.sections.find((s) => s.id === desk.current),
+    byId: (sectionId) => desk.work.sections.find((s) => s.id === sectionId),
+    solveOf: (s) => (s.solve ? desk.solves.find((x) => x.uid === s.solve) : undefined),
+    details: (s) => detailsOf(s, desk.work, doc, desk.solveOf(s)),
+    eventOf: (s) => eventFor(s, desk.work, doc, desk.events, desk.solveOf(s)),
+    /** what stops a draft, what is worth a look, and what is only good to know */
+    state(s) {
+      const errors = []
+      const { slug } = desk.eventOf(s)
+      if (!s.title.trim()) errors.push("needs a title")
+      if (!slug) errors.push("needs an event")
+      if (!desk.details(s).category.value) errors.push("needs a category")
+      if (!s.text.trim()) errors.push("has no text")
+      const address = `${slug}/${s.slug || slugOf(s.title)}`
+      if (slug && desk.work.sections.some((x) => x !== s && x.chosen && s.chosen && `${desk.eventOf(x).slug}/${x.slug || slugOf(x.title)}` === address)) errors.push("same address as another one")
+      if (desk.found(s.id).duplicates.length) errors.push("may be a duplicate")
+      const info = s.marks.reduce((n, m) => n + (of.get(m.piece)?.notes.filter((x) => x.level === "info").length ?? 0), 0)
+      return { errors, open: desk.warnings(s).filter((w) => !w.checked).length, info }
+    },
+    showSource(piece) {
+      closeCover()
+      if (prefs.doc === false) { desk.pref("doc", true); layout() }
+      showTab("document")
+      viewer.goTo(piece)
+    },
+    openSetup: () => openCover("setup"),
+    openOverview: () => openCover("overview"),
     found: (sectionId) => (found[sectionId] ??= { personal: [], duplicates: [] }),
     warnings(section) {
       const checked = new Set(desk.work.checked)
-      return [...warningsOf(section, doc, desk.work, of), ...desk.found(section.id).personal].map((w) => ({ ...w, checked: checked.has(w.key) }))
+      return [...fieldWarnings(desk.details(section)), ...warningsOf(section, doc, desk.work, of), ...desk.found(section.id).personal].map((w) => ({ ...w, checked: checked.has(w.key) }))
     },
     cursor: () => view.state.selection.main.head,
     currentPiece: () => pieceAt(desk.section(), view.state.selection.main.head),
 
     /** a picture of the document, loaded once */
-    picture(name, className = "", alt = "") {
+    picture(name, className = "", alt = "", { look } = {}) {
+      // held back means nowhere: not blurred, not small, not in the page at all
+      if (!look && isHeld(name, doc, desk.work)) return el("span", { class: `${className} covered`, role: "img", "aria-label": `${name}, held back` }, "held back")
       const node = el("img", { class: className, alt })
-      if (!images.has(name)) images.set(name, api(`/api/import/picture?id=${id}&name=${encodeURIComponent(name)}`).then((p) => `data:${p.mime};base64,${p.data}`))
-      images.get(name).then((src) => (node.src = src)).catch(() => images.delete(name))
+      const file = (!look && desk.work.replaced[name]) || name
+      if (!images.has(file)) images.set(file, api(`/api/import/picture?id=${id}&name=${encodeURIComponent(file)}${doc.pictures.find((p) => p.name === file)?.held ? "&look=1" : ""}`).then((p) => `data:${p.mime};base64,${p.data}`))
+      images.get(file).then((src) => (node.src = src)).catch(() => images.delete(file))
       return node
     },
+    /** another picture in its place. `blob` was drawn by this browser, so it has no metadata */
+    async replacePicture(name, blob) {
+      const { name: own } = await sendFile(`/api/import/picture?id=${id}&name=${encodeURIComponent(name)}`, new File([blob], "picture.png"))
+      desk.work.replaced = { ...desk.work.replaced, [name]: own }
+      desk.picturesChanged()
+    },
+    /** after a decision about a picture: the document beside it follows */
+    picturesChanged() {
+      desk.touched()
+      desk.refresh()
+      viewer.redraw()
+      sent = new Set()
+      scheduleRender()
+    },
+    page: (n, width) => api(`/api/import/page?id=${id}&page=${n}&width=${width}`).then((p) => `data:${p.mime};base64,${p.data}`),
 
     say(text) {
       line.textContent = text
@@ -137,6 +188,12 @@ export async function openDesk(id) {
       desk.work.sections = change(desk.work.sections, desk.current, with_)
       desk.touched()
       scheduleRender()
+    },
+
+    patchIn(sectionId, make) {
+      desk.work.sections = desk.work.sections.map((s) => (s.id === sectionId ? make(s) : s))
+      desk.touched()
+      if (sectionId === desk.current) scheduleRender()
     },
 
     choose(ids, on) {
@@ -215,7 +272,7 @@ export async function openDesk(id) {
       viewer.mark()
     },
     goToField(sectionId, fieldId) {
-      closeReview()
+      closeCover()
       desk.open(sectionId)
       openSide()
       panels.show("details")
@@ -233,7 +290,7 @@ export async function openDesk(id) {
       tabStore.drop(unsavedKey)
       tabStore.drop(placeKey)
     },
-    closeReview,
+    closeReview: () => closeCover(),
   }
 
   /* ---- text ---- */
@@ -422,14 +479,14 @@ export async function openDesk(id) {
     const mine = ++turn
     const s = desk.section()
     try {
-      const { cover, ...meta } = s.meta
+      const { cover, ...meta } = valuesOf(s, desk.details(s))
       const body = replacePictures(s.text, (all, name) => (isHeld(name, doc, desk.work) ? HELD_NOTE : all))
       const shown = cover && !isHeld(cover.slice(9), doc, desk.work) ? { cover } : {}
-      const result = await send("/api/render", { body, meta: { ...meta, ...shown, title: s.title }, group: s.eventName || desk.events.find((e) => e.slug === s.event)?.name || "", draft: true })
+      const result = await send("/api/render", { body, meta: { ...meta, ...shown, title: s.title }, group: desk.eventOf(s).name, draft: true })
       const fresh = {}
       await Promise.all(result.assets.filter((ref) => !sent.has(ref) && doc.pictures.some((p) => `./assets/${p.name}` === ref)).map(async (ref) => {
         desk.picture(ref.slice(9))
-        const src = await images.get(ref.slice(9)).catch(() => null)
+        const src = await images.get(desk.work.replaced[ref.slice(9)] ?? ref.slice(9))?.catch(() => null)
         if (src) fresh[ref] = src
       }))
       if (mine !== turn || destroyed) return
@@ -461,6 +518,8 @@ export async function openDesk(id) {
   const heading = el("span", { class: "doc-title" })
   const where = el("span", { class: "faint desk-where" })
   const reviewButton = el("button", { class: "btn solid publish", type: "button", id: "desk-review", onclick: (e) => act(e.currentTarget, "", openReview) })
+  const progress = el("button", { class: "progress-pill", type: "button", id: "desk-progress", "aria-live": "polite", onclick: () => desk.openOverview() })
+  const setupButton = button("competition details", "what is the same for every challenge in this document", () => desk.openSetup())
   const modes = [["write", "markdown"], ["preview", "rendered"]].map(([name, label]) => button(label, `${label} (ctrl+alt+p switches)`, () => setMode(name), { "data-mode": name }))
   const docToggle = button("document", "show or hide the original document", () => { desk.pref("doc", prefs.doc === false); layout() })
   const sideToggle = button("sections & details", "show or hide sections and details", () => { desk.pref("side", prefs.side === false); layout() })
@@ -502,18 +561,33 @@ export async function openDesk(id) {
   const facts = [doc.pages && count(doc.pages, "page"), "read on this computer"].filter(Boolean).join(" · ")
   const root = el("div", { class: "editor desk" },
     el("header", { class: "editor-top" },
-      button("←", "back to the import center", () => (reviewing ? closeReview() : go("#/import"))),
+      button("←", "back to the import center", () => (cover ? closeCover() : go("#/import"))),
       el("span", { class: "doc-title" }, data.session.name), chip, el("span", { class: "faint words" }, facts),
       el("span", { class: "spacer" }),
-      group(docToggle, sideToggle),
+      progress,
+      group(setupButton, docToggle, sideToggle),
       el("button", { class: "tool", type: "button", onclick: (e) => act(e.currentTarget, "", () => discardImport(id, data.session.name, () => { desk.finish(); go("#/import") })) }, "discard"),
       reviewButton),
     banners, narrowTabs, body, reviewHost)
 
   function drawTop() {
-    const chosen = desk.work.sections.filter((s) => s.chosen).length
+    const list = desk.work.sections.filter((s) => s.chosen)
+    const chosen = list.length
+    const states = list.map(desk.state)
+    const blocked = states.filter((s) => s.errors.length).length
+    const review = states.filter((s) => !s.errors.length && s.open).length
+    const sum = (key) => states.reduce((n, s) => n + (key === "errors" ? s.errors.length : s[key]), 0)
+    progress.hidden = !chosen
+    const parts = [["", `${chosen} selected`], ["ready", `${chosen - blocked - review} ready`], review && ["open", `${review} ${review === 1 ? "needs" : "need"} review`], blocked && ["blocked", `${blocked} blocked`]].filter(Boolean)
+    const words = parts.map(([, text]) => text).join(" · ")
+    // only when it says something new, so a screen reader is not told the same thing again
+    if (progress.dataset.words !== words) {
+      progress.dataset.words = words
+      progress.replaceChildren(...parts.map(([kind, text]) => el("span", { "data-kind": kind }, text)))
+    }
+    progress.title = `${count(sum("errors"), "thing")} to fix before drafts can be made, ${count(sum("open"), "thing")} worth a look, ${count(sum("info"), "note")} that only ${sum("info") === 1 ? "tells" : "tell"} you something. press for the details of all of them.`
     reviewButton.textContent = chosen ? `review ${count(chosen, "draft")}` : "choose a section"
-    reviewButton.disabled = !chosen || reviewing
+    reviewButton.disabled = !chosen || cover === "review" || cover === "setup"
     const s = desk.section()
     heading.textContent = s.title || "no title yet"
     where.textContent = pagesText(pagesOf(s, of, doc))
@@ -554,18 +628,25 @@ export async function openDesk(id) {
 
   async function openReview() {
     if (!(await save())) throw new Error("your last changes are not saved yet. try again in a moment")
-    keepPlace()
+    await openCover("review")
+    await reviewDrafts(desk, reviewHost)
+    // act() puts the button back the way it was, so it is set right after that
+    queueMicrotask(() => setTimeout(drawTop))
+  }
+  async function openCover(what) {
+    if (!cover) keepPlace()
+    cover = what
     reviewing = true
     root.classList.add("in-review")
     body.hidden = narrowTabs.hidden = true
     reviewHost.hidden = false
     drawTop()
-    await reviewDrafts(desk, reviewHost)
-    // act() puts the button back the way it was, so it is set right after that
-    queueMicrotask(() => setTimeout(drawTop))
+    if (what === "setup") setupStep(desk, reviewHost, { first: !desk.work.setup, done: closeCover })
+    if (what === "overview") overview(desk, reviewHost, { close: closeCover, batch: panels.batch })
   }
-  function closeReview() {
-    if (!reviewing) return
+  function closeCover() {
+    if (!cover) return
+    cover = ""
     reviewing = false
     root.classList.remove("in-review")
     reviewHost.hidden = true
@@ -582,7 +663,7 @@ export async function openDesk(id) {
       event.preventDefault()
       return save()
     }
-    if (reviewing || $("dialog[open]")) return
+    if (cover || $("dialog[open]")) return
     if (mod && event.altKey && event.code === "KeyP") {
       event.preventDefault()
       return setMode(mode === "write" ? "preview" : "write")
@@ -637,6 +718,7 @@ export async function openDesk(id) {
     ])
   }
   if (!dirty()) inspectSoon()
+  if (!desk.work.setup) openCover("setup")
 
   return {
     locked,

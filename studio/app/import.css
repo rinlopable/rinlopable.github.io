@@ -83,8 +83,7 @@ input.page-number { width: 40px; min-height: 26px !important; padding: 0 4px !im
 .picture-top { display: flex; gap: 10px }
 .thumb { flex: none; width: 84px; height: 62px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--bg) }
 .thumb img { width: 100%; height: 100%; object-fit: contain }
-.thumb.covered img { filter: blur(6px) }
-.part-picture.covered { filter: blur(9px) }
+.part-picture.covered { min-height: 60px }
 .decide { border: 1px solid var(--warn); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px }
 .desk-panel .checks li { align-items: flex-start }
 .check.done { opacity: .75 }
@@ -128,4 +127,81 @@ dialog.ask:has(.look-box) { width: min(1100px, calc(100vw - 32px)) }
   .desk .desk-panel li > .grow { flex-basis: 0 }
   .desk .editor-top { gap: 6px }
   .desk .editor-top .spacer { flex: 1 1 0 }
+}
+
+/* where a value came from. the word is always there, the dot only repeats it */
+.origin { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--faint); overflow-wrap: anywhere }
+.origin i { width: 7px; height: 7px; flex: none; border-radius: 50%; border: 1.5px solid currentColor }
+.origin[data-origin="document"] i, .origin[data-origin="solve"] i { background: currentColor }
+.origin[data-origin="document"], .origin[data-origin="solve"] { color: var(--ok) }
+.origin[data-origin="default"], .origin[data-origin="edited"] { color: var(--lav) }
+.origin[data-origin="edited"] i { background: currentColor; border-radius: 1px }
+.origin[data-origin="review"] { color: var(--warn) }
+.origin[data-origin="review"] i { background: currentColor; border-radius: 1px; transform: rotate(45deg) }
+.hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.origin.small { position: relative }
+.field-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px }
+.field-head .grow { flex: 1 }
+.ask-field { border-left: 2px solid var(--warn); padding: 3px 0 3px 9px; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px }
+.yours { font-size: 12px; color: var(--lav); overflow-wrap: anywhere }
+.people { display: flex; flex-direction: column; gap: 2px }
+.people li { min-height: 28px; padding: 3px 0; font-size: 12.5px }
+
+/* progress in the top bar */
+.progress-pill { display: inline-flex; gap: 10px; font-size: 12px; color: var(--soft); padding: 4px 9px; border-radius: 6px }
+.progress-pill:hover { background: var(--raise) }
+.progress-pill [data-kind="ready"], .state-mark.ready { color: var(--ok) }
+.progress-pill [data-kind="open"], .state-mark.open { color: var(--soft) }
+.progress-pill [data-kind="blocked"], .state-mark.blocked { color: var(--warn); font-weight: 500 }
+
+/* held back: there is no picture here at all */
+span.covered { display: grid; place-items: center; font-size: 11px; color: var(--warn); background: repeating-linear-gradient(45deg, var(--raise) 0 6px, var(--panel) 6px 12px); text-align: center }
+.thumb span.covered { width: 100%; height: 100% }
+.thumbs span.covered { width: 96px; height: 68px }
+.cut-sheet { position: relative; display: inline-block; cursor: crosshair; touch-action: none; user-select: none; line-height: 0 }
+.cut-sheet img { width: min(900px, 100%); height: auto; min-height: 200px }
+.cut { position: absolute; border: 2px solid var(--lav); box-shadow: 0 0 0 9999px #0007; cursor: crosshair }
+.cut-sheet { overflow: hidden }
+
+/* first step */
+.setup-step { max-width: 860px }
+.setup-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 34px }
+.setup-form section { display: flex; flex-direction: column; gap: 14px }
+.setup-form .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px }
+.setup-form .field > :is(input, select) { width: 100% }
+.desk-review .page:last-child { min-height: 100%; align-content: start }
+@media (max-width: 760px) { .setup-form { grid-template-columns: minmax(0, 1fr); gap: 24px } }
+
+/* overview */
+.desk-review .page.wide { max-width: none }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: -10px }
+.overview-box { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px }
+.overview { border-collapse: collapse; width: 100%; font-size: 13px }
+.overview th, .overview td { text-align: left; vertical-align: top; padding: 7px 8px; border-bottom: 1px solid var(--line); min-width: 92px }
+.overview tr:last-child > * { border-bottom: 0 }
+.overview thead th { font-size: 12px; font-weight: 400; color: var(--soft); white-space: nowrap; background: var(--panel) }
+.overview th:first-child { position: sticky; left: 0; background: var(--bg); min-width: 140px; max-width: 200px; z-index: 1; border-right: 1px solid var(--line) }
+.overview thead th:first-child { background: var(--panel) }
+.overview .cell { display: flex; align-items: center; gap: 5px }
+.overview .cell-side { display: inline-flex; align-items: center; gap: 3px; flex: none; min-width: 26px }
+.overview :is(input, select) { min-height: 30px; padding: 3px 7px; width: 100%; font-size: 13px }
+.overview p:not(.field-error) { display: none }
+.overview p:empty { display: none }
+.overview .c-event { min-width: 220px }
+.overview .event-pick { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0 }
+.overview .c-category { min-width: 132px }
+.overview .c-solved, .overview .c-written { min-width: 138px }
+.overview .c-solvedTime { min-width: 122px }
+.overview .c-challengeAuthor, .overview .c-tags { min-width: 150px }
+.overview .c-state { min-width: 110px; padding-top: 13px }
+.overview td[data-origin="review"] :is(input, select) { border-color: var(--warn) }
+.tiny { width: 18px; height: 22px; color: var(--faint); border-radius: 4px }
+.tiny:hover { color: var(--lav); background: var(--raise) }
+.summary .from { white-space: nowrap; text-align: right; padding-right: 0 }
+@media (max-width: 1400px) { .desk .editor-top > .words { display: none } }
+@media (max-width: 1100px) { .progress-pill [data-kind="ready"] { display: none } }
+@media (max-width: 700px) {
+  .overview th:first-child { max-width: 118px; min-width: 104px }
+  .desk .editor-top { flex-wrap: wrap }
+  .desk .editor-top .status { order: 0 }
 }

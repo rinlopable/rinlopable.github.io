@@ -55,7 +55,7 @@ export function articleFrame(id, { meta, body }, group, draft) {
     const result = await send("/api/render", { body, meta, group, draft })
     const assets = new Map()
     await loadAssets(id, result.assets, assets)
-    frame.contentWindow.postMessage({ type: "show", html: result.html, images: Object.fromEntries(assets), theme: effectiveTheme() }, "*")
+    frame.contentWindow?.postMessage({ type: "show", html: result.html, images: Object.fromEntries(assets), theme: effectiveTheme() }, "*")
   }
   addEventListener("message", ready)
   return frame

@@ -140,7 +140,7 @@ export async function newWriteup() {
           onsubmit: (e) => {
             e.preventDefault()
             act(submit, "creating…", async () => {
-              const { id } = await send("/api/writeups", { title: form.title, slug: form.slug, category: form.category, ...(form.event ? { event: form.event } : { eventName: form.eventName }) })
+              const { id } = await send("/api/writeups", { title: form.title, slug: form.slug, category: form.category, event: form.event || undefined, eventName: form.event ? events.find((e) => e.slug === form.event)?.name : form.eventName })
               if (form.solve) {
                 const doc = await api(`/api/writeups/doc?id=${encodeURIComponent(id)}`)
                 await send("/api/writeups/save", { id, hash: doc.hash, solve: form.solve })

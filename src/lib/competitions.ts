@@ -47,7 +47,7 @@ export function competitions(events: PublicEvent[], writeups: CompetitionWriteup
 
   const rows = events.map((event): Competition => {
     const slug = eventSlug(event.name)
-    const here = [...left].filter((w) => w.slug === slug || eventSlug(w.event) === slug)
+    const here = [...left].filter((w) => w.slug === (event.folder ?? slug) || w.slug === slug || eventSlug(w.event) === slug)
     for (const w of here) left.delete(w)
 
     const solves = event.solves.map((solve): CompetitionSolve => {

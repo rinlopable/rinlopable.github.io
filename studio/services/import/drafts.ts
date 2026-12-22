@@ -15,7 +15,8 @@ import { Invalid } from "../backup"
 import { checkArticle } from "../checks"
 import { patchFrontmatter } from "../frontmatter"
 import { privateNames } from "../publish"
-import { eventList, listWriteups, META, newSlug, prune, slugFrom, solveList, taken, writable } from "../writeups"
+import { eventChoices, listWriteups, META, newSlug, prune, solveList, taken, writable } from "../writeups"
+import { detailsOf, type Details, eventFor, type Field, FIELDS, fieldWarnings, type Origin, privatePeople, valuesOf } from "./metadata"
 import { fieldError, folderOf, readDocument, readSession, readWork } from "./sessions"
 import { type Document, HELD_NOTE, isHeld, pagesOf, picturesIn, pieceMap, replacePictures, type Section, slugOf, warningsOf, type Warning, withoutNumber, type Work, words } from "./sections"
 
@@ -25,8 +26,10 @@ export type Plan = {
   id: string
   path: string
   title: string
-  event: { slug: string; name: string; isNew: boolean }
+  event: { slug: string; name: string; isNew: boolean; origin: Origin; competition?: string }
   meta: Record<string, unknown>
+  /** where each detail came from */
+  origins: Partial<Record<Field, Origin>>
   solve?: { uid: string; name: string }
   pages?: [number, number]
   words: number
@@ -41,8 +44,8 @@ type File = { path: string; data: string | Uint8Array }
 
 const TAKEN = { address: "there is already a write-up at this address", batch: "two chosen sections would get this address" }
 
-export function personal(section: Section, names: string[]): Warning[] {
-  return checkArticle({ meta: section.meta, body: section.text, has: () => true, assets: [], published: new Set(), draftTitles: [], privateNames: names })
+export function personal(section: Section, names: string[], meta: Record<string, unknown>): Warning[] {
+  return checkArticle({ meta, body: section.text, has: () => true, assets: [], published: new Set(), draftTitles: [], privateNames: names })
     .filter((c) => c.personal)
     .map((c) => {
       const at = c.line ? section.text.split("\n").slice(0, c.line - 1).join("\n").length + (c.line > 1 ? 1 : 0) : undefined
@@ -53,27 +56,30 @@ export function personal(section: Section, names: string[]): Warning[] {
 /** everything the desk shows next to a section, that needs the project to know */
 export function inspect(root: string, id: string) {
   const work = readWork(root, id)
-  const context = contextOf(root)
-  return Object.fromEntries(work.sections.map((s) => [s.id, { personal: personal(s, context.namesOf(eventOf(s, context).slug)), duplicates: lookAlikes(s, work, context) }]))
+  const context = contextOf(root, work, readDocument(root, id))
+  return Object.fromEntries(work.sections.map((s) => [s.id, { personal: personal(s, context.namesOf(eventOf(s, context).slug), valuesOf(s, context.detailsFor(s))), duplicates: lookAlikes(s, work, context) }]))
 }
 
-function contextOf(root: string) {
+function contextOf(root: string, work: Work, doc: Document) {
   const names = new Map<string, string[]>()
+  const solves = solveList(root)
+  const people = privatePeople(doc)
+  const solveOf = (section: Section) => (section.solve ? solves.find((s) => s.uid === section.solve) : undefined)
   return {
-    root,
+    root, work, doc, solves, solveOf,
     writeups: listWriteups(root),
-    events: eventList(root),
-    solves: solveList(root),
-    namesOf: (event: string) => names.get(event) ?? names.set(event, privateNames(root, event)).get(event)!,
+    events: eventChoices(root),
+    // team names, account names, and whoever the document says wrote or solved something
+    namesOf: (event: string) => names.get(event) ?? names.set(event, [...new Set([...privateNames(root, event), ...people])]).get(event)!,
+    detailsFor: (section: Section): Details => detailsOf(section, work, doc, solveOf(section)),
   }
 }
 type Context = ReturnType<typeof contextOf>
 
-function eventOf(section: Section, { events }: Context) {
-  const name = section.eventName.trim()
-  const slug = name ? slugFrom(name) : section.event
+function eventOf(section: Section, { events, work, doc, solveOf }: Context) {
+  const { slug, name, origin } = eventFor(section, work, doc, events, solveOf(section))
   const known = events.find((e) => e.slug === slug)
-  return { slug, name: known?.name ?? name, isNew: !known }
+  return { slug, name: known?.name ?? name, isNew: !known?.hasFolder, origin, ...(known?.competition && { competition: known.competition }) }
 }
 
 const addressOf = (section: Section, context: Context) => `${eventOf(section, context).slug}/${section.slug.trim() || slugOf(section.title)}`
@@ -108,21 +114,28 @@ function lookAlikes(section: Section, work: Work, context: Context): LookAlike[]
   return found
 }
 
+/** the same for every new event: what it is, its name, and its first day when you gave one */
+const eventFile = (event: { slug: string; name: string }, work: Work) =>
+  `${patchFrontmatter("kind: competition", { name: event.name, ...(work.defaults.start && belongs(event, work) && { start: work.defaults.start }) })}\n`
+const belongs = (event: { slug: string; name: string }, { defaults }: Work) => (defaults.eventName ? slugOf(defaults.eventName) === event.slug || defaults.eventName === event.name : defaults.event === event.slug)
+
 function prepare(section: Section, work: Work, doc: Document, folder: string, context: Context): { plan: Plan; files: File[] } {
   const of = pieceMap(doc)
   const event = eventOf(section, context)
   const id = addressOf(section, context)
   const slug = id.slice(event.slug.length + 1)
   const errors: string[] = []
+  const details = context.detailsFor(section)
+  const values = valuesOf(section, details)
   if (!section.title.trim()) errors.push("it needs a title")
   if (!event.slug) errors.push("choose an event")
   else if (event.isNew && !newSlug.test(event.slug)) errors.push("the event name cannot become an address")
   else if (event.isNew && !event.name) errors.push("choose an event")
   if (!newSlug.test(slug)) errors.push("the address needs lowercase letters, numbers and dashes")
-  if (!section.meta.category) errors.push("choose a category")
+  if (!values.category) errors.push("choose a category")
   for (const key of META) {
-    if (key === "title" || (key === "category" && !section.meta.category)) continue
-    const error = fieldError(key, section.meta[key])
+    if (key === "title" || (key === "category" && !values.category)) continue
+    const error = fieldError(key, values[key])
     if (error) errors.push(error)
   }
   if (!section.text.trim()) errors.push("there is no text in it")
@@ -133,7 +146,8 @@ function prepare(section: Section, work: Work, doc: Document, folder: string, co
   const names = new Map<string, string>()
   const take = (name: string) => {
     if (names.has(name)) return
-    const as = `picture-${String(names.size + 1).padStart(2, "0")}${name.slice(name.lastIndexOf("."))}`
+    const file = work.replaced[name] ?? name
+    const as = `picture-${String(names.size + 1).padStart(2, "0")}${file.slice(file.lastIndexOf("."))}`
     names.set(name, as)
     pictures.push({ name, as })
   }
@@ -141,11 +155,12 @@ function prepare(section: Section, work: Work, doc: Document, folder: string, co
     const picture = doc.pictures.find((x) => x.name === p.name)
     if (!picture) errors.push(`there is no picture called ${p.name}`)
     else if (isHeld(p.name, doc, work)) held.push(p.name)
+    else if (work.replaced[p.name] && !existsSync(join(folder, "pictures", work.replaced[p.name]))) errors.push(`your picture in place of ${p.name} is gone. choose it again`)
     else take(p.name)
   }
   const body = replacePictures(section.text, (all, name) => (held.includes(name) ? HELD_NOTE : names.has(name) ? all.replace(`./assets/${name}`, `./assets/${names.get(name)}`) : all))
 
-  const meta: Record<string, unknown> = { ...section.meta }
+  const meta: Record<string, unknown> = { ...values }
   if (typeof meta.cover === "string") {
     const name = meta.cover.replace("./assets/", "")
     const picture = doc.pictures.find((x) => x.name === name)
@@ -163,13 +178,14 @@ function prepare(section: Section, work: Work, doc: Document, folder: string, co
   const plan: Plan = {
     section: section.id, id, path: `drafts/${id}/index.md`, title: section.title.trim(), event, meta,
     ...(solve && { solve: { uid: solve.uid, name: solve.name } }),
+    origins: Object.fromEntries(FIELDS.flatMap((f) => (details[f].value === undefined ? [] : [[f, details[f].origin]]))),
     pages: pagesOf(section, of, doc), words: words(body), pictures, held,
-    warnings: [...warningsOf(section, doc, work, of), ...personal(section, context.namesOf(event.slug))].filter((w) => !checked.has(w.key)),
+    warnings: [...fieldWarnings(details), ...warningsOf(section, doc, work, of), ...personal(section, context.namesOf(event.slug), values)].filter((w) => !checked.has(w.key)),
     duplicates: lookAlikes(section, work, context), errors,
   }
   if (errors.length) return { plan, files: [] }
 
-  const order = ["category", "solved", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt"]
+  const order = ["category", "solved", "solvedTime", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt"]
   let head = "draft: true"
   const fields: Record<string, unknown> = { title: plan.title }
   for (const key of order) if (meta[key] !== undefined) fields[key] = meta[key]
@@ -179,7 +195,7 @@ function prepare(section: Section, work: Work, doc: Document, folder: string, co
   return {
     plan,
     files: [
-      ...pictures.map(({ name, as }) => ({ path: `drafts/${id}/assets/${as}`, data: new Uint8Array(readFileSync(join(folder, "pictures", name))) })),
+      ...pictures.map(({ name, as }) => ({ path: `drafts/${id}/assets/${as}`, data: new Uint8Array(readFileSync(join(folder, "pictures", work.replaced[name] ?? name))) })),
       // the text goes last: until it is there, nothing shows up as a draft
       { path: `drafts/${id}/index.md`, data: `---\n${[...rest, draft].join("\n")}\n---\n\n${body.trim()}\n` },
     ],
@@ -191,7 +207,7 @@ export function review(root: string, id: string) {
   if (session.phase !== "ready") throw new Invalid("this document has not been read yet")
   const doc = readDocument(root, id)
   const work = readWork(root, id)
-  const context = contextOf(root)
+  const context = contextOf(root, work, doc)
   const of = pieceMap(doc)
   const made = work.sections.filter((s) => s.chosen).map((s) => prepare(s, work, doc, folderOf(root, id), context))
   for (const { plan } of made) {
@@ -202,7 +218,7 @@ export function review(root: string, id: string) {
     const path = `drafts/${plan.event.slug}/event.yaml`
     // one event file for all of them, and only when there is none anywhere
     if (plan.event.isNew && !plan.errors.length && !files.some((f) => f.path === path)) {
-      files.push({ path, data: `${patchFrontmatter("kind: competition", { name: plan.event.name })}\n` })
+      files.push({ path, data: eventFile(plan.event, work) })
     }
   }
   files.push(...made.flatMap((m) => m.files))
@@ -276,8 +292,17 @@ export function createDrafts(root: string, id: string, { token, keep = false, no
 
 function finish(root: string, journal: Journal) {
   const folder = folderOf(root, journal.session)
-  if (!journal.keep) rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
-  else {
+  let leftover = false
+  if (!journal.keep) {
+    // the drafts are there, so a folder that is still in use is no reason to say it failed.
+    // without its session.json the import is over, and the rest goes when studio starts again
+    rmSync(join(folder, "session.json"), { force: true, maxRetries: 10, retryDelay: 50 })
+    try {
+      rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    } catch {
+      leftover = true
+    }
+  } else {
     const work = readWork(root, journal.session)
     const made = new Map(journal.drafts.map((d) => [d.section, d.id]))
     const sections = work.sections.map((s) => (made.has(s.id) ? { ...s, chosen: false, made: made.get(s.id) } : s))
@@ -287,7 +312,7 @@ function finish(root: string, journal: Journal) {
   }
   // last: while the journal is there, the batch is not over
   rmSync(journalFile(root), { force: true })
-  return { drafts: journal.drafts.map(({ id, title }) => ({ id, title })), kept: journal.keep }
+  return { drafts: journal.drafts.map(({ id, title }) => ({ id, title })), kept: journal.keep, leftover }
 }
 
 /** after studio was stopped in the middle of a batch */
@@ -314,14 +339,14 @@ export function recoverImport(root: string, direction: "finish" | "undo") {
 function rebuild(root: string, journal: Journal): File[] | undefined {
   const work = readWork(root, journal.session)
   const doc = readDocument(root, journal.session)
-  const context = contextOf(root)
+  const context = contextOf(root, work, doc)
   const events = new Set(journal.files.filter((f) => f.path.endsWith("/event.yaml")).map((f) => f.path.split("/")[1]))
   const files: File[] = []
   for (const s of work.sections.filter((x) => x.chosen)) {
     const { plan, files: own } = prepare(s, work, doc, folderOf(root, journal.session), context)
     const path = `drafts/${plan.event.slug}/event.yaml`
     if (events.has(plan.event.slug) && !files.some((f) => f.path === path)) {
-      files.push({ path, data: `${patchFrontmatter("kind: competition", { name: plan.event.name })}\n` })
+      files.push({ path, data: eventFile(plan.event, work) })
     }
     files.push(...own)
   }

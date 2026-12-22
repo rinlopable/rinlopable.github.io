@@ -2,9 +2,10 @@
 import { act, api, art, count, drawing, el, $, go, send } from "./ui.js"
 import { duplicateList, pagesText } from "./desk-panels.js"
 import { prettyDay } from "./parts.js"
+import { originMark } from "./desk-fields.js"
 import { KINDS } from "../services/import/sections.ts"
 
-const LABELS = { category: "category", solved: "solved", written: "written", challengeAuthor: "challenge author", difficulty: "difficulty", points: "points", tags: "tags", description: "description", cover: "cover", coverAlt: "cover alt text" }
+const LABELS = { category: "category", solved: "solved", solvedTime: "solved time", written: "written", challengeAuthor: "challenge author", difficulty: "difficulty", points: "points", tags: "tags", description: "description", cover: "cover", coverAlt: "cover alt text" }
 const shown = (key, value) => (key === "solved" || key === "written" ? prettyDay(value) : Array.isArray(value) ? value.join(", ") : String(value))
 
 export async function reviewDrafts(desk, host, message) {
@@ -28,8 +29,8 @@ export async function reviewDrafts(desk, host, message) {
       d.duplicates.length > 0 && el("div", { class: "field" }, el("p", { class: "field-error" }, "this may already be a write-up. nothing is ever overwritten, so choose what to do:"),
         duplicateList(desk, desk.work.sections.find((s) => s.id === d.section), d.duplicates, again)),
       el("table", { class: "summary" }, el("tbody", {}, Object.entries(LABELS).filter(([key]) => d.meta[key] !== undefined && d.meta[key] !== "").map(([key, label]) =>
-        el("tr", {}, el("th", { scope: "row" }, label), el("td", {}, shown(key, d.meta[key])))),
-        d.solve && el("tr", {}, el("th", { scope: "row" }, "linked solve"), el("td", {}, d.solve.name)))),
+        el("tr", {}, el("th", { scope: "row" }, label), el("td", {}, shown(key, d.meta[key]), key === "solvedTime" && el("span", { class: "faint" }, " · stays private")), el("td", { class: "from" }, d.origins[key] && originMark(d.origins[key])))),
+        d.solve && el("tr", {}, el("th", { scope: "row" }, "linked solve"), el("td", {}, d.solve.name), el("td")))),
       d.pictures.length > 0 && el("ul", { class: "thumbs" }, d.pictures.map((p) => el("li", {}, desk.picture(p.name, "", p.as), el("span", { class: "faint" }, p.as)))),
       d.warnings.length > 0 && el("details", { open: d.warnings.length < 5 }, el("summary", {}, `${d.warnings.length} still to check`),
         el("ul", { class: "checks" }, d.warnings.map((w) => el("li", {}, el("div", { class: "grow" },
@@ -49,8 +50,10 @@ export async function reviewDrafts(desk, host, message) {
   const make = el("button", { class: "btn solid", type: "button", id: "make-drafts", disabled: true, onclick: (e) => act(e.currentTarget, "writing…", async () => {
     try {
       const result = await send("/api/import/create", { id: desk.id, token, confirm: true, keep: keep.checked })
+      const { defaults } = desk.work
+      const fresh = drafts.find((d) => d.event.slug && !d.event.competition)?.event
       desk.finish()
-      done(result)
+      done(result, fresh && { name: fresh.name, folder: fresh.slug, ...(defaults.stage && { stage: defaults.stage }), ...(defaults.start && { start: defaults.start }), ...(defaults.end && { end: defaults.end }) })
     } catch (error) {
       if (error.status !== 409 && error.status !== 400) throw error
       // something moved since this was drawn: show it as it is now, with the reason
@@ -76,15 +79,16 @@ export async function reviewDrafts(desk, host, message) {
   host.querySelector("h1").focus({ preventScroll: true })
 }
 
-function done({ drafts, kept }) {
+function done({ drafts, kept, leftover }, event) {
   document.body.classList.remove("editing")
   $("#main").replaceChildren(el("div", { class: "page narrow" },
     el("header", {}, el("h1", { tabindex: "-1" }, drafts.length === 1 ? "one more writeup came home ^^" : `${drafts.length} writeups came home ^^`),
-      el("p", { class: "soft" }, `private drafts, ready to be polished. ${kept ? "the import is still open in the import center." : "studio's copies of the document are gone."}`)),
+      el("p", { class: "soft" }, `private drafts, ready to be polished. ${kept ? "the import is still open in the import center." : leftover ? "studio's copies of the document are still in use, and go when you start studio again." : "studio's copies of the document are gone."}`)),
     el("ul", {}, drafts.map((d) => el("li", {}, el("span", { class: "grow" }, d.title, el("br"), el("span", { class: "path small" }, `drafts/${d.id}/`)),
       el("button", { class: "btn lav", type: "button", onclick: () => go(`#/edit/${d.id}`) }, "open editor")))),
     el("div", { class: "actions" },
       el("button", { class: "btn solid", type: "button", onclick: () => go("#/writeups") }, "view all writeups"),
-      el("button", { class: "btn", type: "button", onclick: () => go("#/import") }, kept ? "back to the import center" : "import another"))))
+      el("button", { class: "btn", type: "button", onclick: () => go("#/import") }, kept ? "back to the import center" : "import another")),
+    event && el("p", { class: "hint" }, `“${event.name}” is not in your competitions yet. `, el("button", { class: "back", type: "button", onclick: () => { sessionStorage.setItem("studio-new-competition", JSON.stringify(event)); go("#/competitions/new") } }, "add it there, without any solves"))))
   $("#main h1").focus({ preventScroll: true })
 }

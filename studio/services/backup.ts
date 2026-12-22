@@ -16,7 +16,7 @@ import { Conflict, createStore, rename, sha256, writeAtomic } from "../server/st
 
 export class Invalid extends Error {}
 
-export type Kind = "manual" | "auto" | "before-restore" | "before-delete" | "before-publish"
+export type Kind = "manual" | "auto" | "before-restore" | "before-delete" | "before-publish" | "before-competitions"
 export type Manifest = {
   version: 1
   id: string
@@ -219,9 +219,9 @@ export const pendingRecovery = (root: string): Journal | null =>
 export function requireIgnored(root: string, paths: string[]) {
   const file = join(root, ".gitignore")
   const lines = existsSync(file) ? readFileSync(file, "utf8").split(/\r?\n/) : []
-  for (const [prefix, rule] of [[PRIVATE_DIR, PRIVATE_DIR], ["drafts/", "/drafts/"]]) {
+  for (const [prefix, rule] of [[PRIVATE_DIR, PRIVATE_DIR], ["drafts/", "/drafts/"], [".studio/", "/.studio/"]]) {
     if (paths.some((p) => p.startsWith(prefix)) && !lines.includes(rule)) {
-      throw new Invalid(`add "${rule}" to .gitignore first; nothing was restored`)
+      throw new Invalid(`add "${rule}" to .gitignore first; nothing was written`)
     }
   }
 }

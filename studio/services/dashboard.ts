@@ -8,6 +8,7 @@ import { competitions } from "../../src/lib/competitions"
 import type { PublicEvent } from "../../src/lib/ctfd"
 import type { Stats } from "../../src/lib/solved"
 import { practicePlatforms } from "../../src/lib/solved-page"
+import { createJournal } from "./journal"
 import { createSafeFs, type SafeFs } from "../server/safe-fs"
 import { backupStatus, pendingRecovery } from "./backup"
 
@@ -65,8 +66,8 @@ function readWriteups(fs: SafeFs) {
     .sort((a, b) => b.edited.localeCompare(a.edited) || a.title.localeCompare(b.title))
 }
 
-export function loadDashboard({ root, backupDir, now }: { root: string; backupDir: string; now: Date }) {
-  const fs = createSafeFs(root)
+/** every number the site shows, from these files. `fs` can also be the files as they would be */
+export function statistics(fs: SafeFs, now: Date) {
   const warnings: string[] = []
 
   /** one broken file is reported and skipped, never fatal */
@@ -113,26 +114,35 @@ export function loadDashboard({ root, backupDir, now }: { root: string; backupDi
   const practice = platforms.map(({ label, icon, total }) => ({ label, icon, total }))
   const practiceTotal = practice.reduce((sum, p) => sum + p.total, 0)
   const competitionTotal = counted.rows.reduce((sum, c) => sum + c.total, 0)
-  const view = ({ id, title, group, category, draft, edited }: (typeof all)[number]): StudioWriteup => ({
-    id, title, category, draft, edited, group: group.name,
-  })
-  const drafts = all.filter((w) => w.draft).map(view)
-
+  const today = dayIn(now)
   return {
-    today: dayIn(now),
+    today,
+    all,
     totals: { all: practiceTotal + competitionTotal, practice: practiceTotal, competitions: competitionTotal },
     practice,
     competitions: counted.rows.map(({ name, total }) => ({ name, total })),
-    drafts,
-    published: published.map(view),
     activity,
-    backup: backupStatus(root, backupDir),
-    /** a restore that was cut off and needs a decision */
-    interrupted: pendingRecovery(root) !== null,
     /** files that could not be read */
     warnings,
     /** things the counting wants you to know */
     notes: [...counted.warnings, ...calendar.warnings],
+  }
+}
+
+export function loadDashboard({ root, backupDir, now }: { root: string; backupDir: string; now: Date }) {
+  const { all, ...numbers } = statistics(createSafeFs(root), now)
+  const view = ({ id, title, group, category, draft, edited }: (typeof all)[number]): StudioWriteup => ({
+    id, title, category, draft, edited, group: group.name,
+  })
+  return {
+    ...numbers,
+    drafts: all.filter((w) => w.draft).map(view),
+    published: all.filter((w) => !w.draft).map(view),
+    backup: backupStatus(root, backupDir),
+    /** a restore that was cut off and needs a decision */
+    interrupted: pendingRecovery(root) !== null,
+    /** the same for a save of the competitions */
+    unsaved: createJournal(root, "competitions").pending() !== null,
   }
 }
 

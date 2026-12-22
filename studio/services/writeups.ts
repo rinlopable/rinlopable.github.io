@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, st
 import { dirname, join } from "node:path"
 import { CATEGORY_KEYS } from "../../src/lib/categories"
 import { eventSlug } from "../../src/lib/activity"
+import { type CtfEvent, eventId, folderFor, isTime } from "../../src/lib/ctfd"
 import { NotAllowed, safePath } from "../server/paths"
 import { createSafeFs, type SafeFs } from "../server/safe-fs"
 import { Conflict, createStore, sha256, writeAtomic } from "../server/store"
@@ -98,11 +99,19 @@ export function find(root: string, id: string) {
 
 /* competition solves, from the private list */
 
-type Solve = { uid?: string; name: string; category: string; day?: string; writeup?: string }
-
-export function ctfEvents(root: string): { name: string; solves: Solve[] }[] {
+export function ctfEvents(root: string): CtfEvent[] {
   const file = join(root, "data/activity/private/ctfd.json")
-  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as { name: string; solves: Solve[] }[]) : []
+  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as CtfEvent[]) : []
+}
+
+/** every event a write-up can go in: the folders there are, and competitions that have none yet */
+export function eventChoices(root: string) {
+  const folders = eventList(root)
+  const competitions = ctfEvents(root).map((e) => ({ slug: folderFor(e), name: e.name, competition: eventId(e), stage: e.stage, start: e.start, end: e.end }))
+  return [
+    ...folders.map((f) => ({ ...competitions.find((c) => c.slug === f.slug), ...f, hasFolder: true })),
+    ...competitions.filter((c) => !folders.some((f) => f.slug === c.slug)).map((c) => ({ ...c, kind: "competition", hasFolder: false })),
+  ].sort((a, b) => a.name.localeCompare(b.name))
 }
 
 /**
@@ -117,14 +126,15 @@ export function solveList(root: string) {
       if (!solve.uid) return []
       const byPath = writeups.find((w) => w.id === solve.writeup)
       const linked = writeups.find((w) => w.uid === `solve:${solve.uid}`)?.id ?? (byPath?.uid?.startsWith("solve:") ? undefined : solve.writeup)
-      return [{ uid: solve.uid, event: event.name, eventSlug: eventSlug(event.name), name: solve.name, category: solve.category, day: solve.day, writeup: linked }]
+      return [{ uid: solve.uid, event: event.name, eventSlug: folderFor(event), name: solve.name, category: solve.category, day: solve.day, writeup: linked,
+        time: solve.time, points: solve.points, difficulty: solve.difficulty, author: solve.author, tags: solve.tags }]
     }),
   )
 }
 
 /* reading */
 
-export const META = ["title", "category", "solved", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt"] as const
+export const META = ["title", "category", "solved", "solvedTime", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt"] as const
 
 function images(root: string, folders: string[], texts: string) {
   const seen = new Map<string, { name: string; ref: string; size: number; used: boolean }>()
@@ -216,6 +226,7 @@ export function check(key: string, value: unknown): unknown {
   }
   if (typeof value !== "string") throw new Invalid(`${key} must be text`)
   if ((key === "solved" || key === "written") && !realDay(value)) throw new Invalid(`${key} must be a real date, YYYY-MM-DD`)
+  if (key === "solvedTime" && !isTime(value)) throw new Invalid("the time is written like 14:05")
   if (key === "cover" && !(value.startsWith("./assets/") && safePath(value.slice(2)))) throw new Invalid("the cover must be one of this article's images")
   return value
 }
@@ -286,13 +297,14 @@ export const slugFrom = (title: string) => eventSlug(title).replace(/[^a-z0-9-]+
 export const taken = (root: string, id: string) =>
   listWriteups(root).some((w) => w.id === id) || [PUBLISHED, "drafts"].some((top) => existsSync(join(root, top, id)) || existsSync(join(root, top, `${id}.md`)))
 
-type New = { title: string; category: string; event?: string; eventName?: string; slug?: string }
+type New = { title: string; category: string; event?: string; eventName?: string; slug?: string; start?: string }
 
 export function createWriteup(root: string, input: New) {
   const title = check("title", input.title) as string
   const category = check("category", input.category) as string
   const eventName = input.eventName?.trim()
-  const event = eventName ? slugFrom(eventName) : (input.event ?? "")
+  // a competition's folder can be called something else than its name
+  const event = input.event || (eventName ? slugFrom(eventName) : "")
   const slug = input.slug?.trim() || slugFrom(title)
   if (!newSlug.test(event) && !events(createSafeFs(root)).has(event)) throw new Invalid("choose an event, or name a new one")
   if (!newSlug.test(slug)) throw new Invalid("the slug needs lowercase letters, numbers and dashes")
@@ -301,7 +313,7 @@ export function createWriteup(root: string, input: New) {
 
   const store = createStore(root)
   if (eventName && !events(createSafeFs(root)).has(event)) {
-    store.write(writable(root, `drafts/${event}/event.yaml`), `${patchFrontmatter("kind: competition", { name: eventName })}\n`, { expect: null })
+    store.write(writable(root, `drafts/${event}/event.yaml`), `${patchFrontmatter("kind: competition", { name: eventName, start: input.start })}\n`, { expect: null })
   }
   const head = patchFrontmatter("draft: true", { title, category }).split("\n")
   store.write(writable(root, `drafts/${id}/index.md`), `---\n${[...head.slice(1), head[0]].join("\n")}\n---\n\n`, { expect: null })

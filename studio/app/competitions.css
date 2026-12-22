@@ -1,0 +1,88 @@
+/* competitions: lists you can read, and one table you can type in */
+.page > .bar { flex-wrap: wrap; align-items: flex-start }
+.bar .mini-actions { padding-top: 4px }
+.stack.tight { gap: 12px }
+.stack.tight .filters { margin-top: 0 }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 12px 16px }
+.form.inner { padding-top: 10px }
+.page > div:empty { display: none }
+.with-icon, .breakdown { vertical-align: middle }
+.with-icon { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap }
+.tally { margin-top: 8px; gap: 6px 14px }
+.breakdown { display: inline-flex; flex-wrap: wrap; gap: 2px 10px; color: var(--soft); font-variant-numeric: tabular-nums }
+.breakdown > span { display: inline-flex; align-items: center; gap: 3px }
+
+.records { width: 100%; border-collapse: collapse }
+.records th, .records td { text-align: left; padding: 8px 14px 8px 0; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: middle; overflow-wrap: anywhere }
+.records thead th { font-size: 12px; color: var(--faint); padding-block: 4px; white-space: nowrap }
+.records tbody th { font-weight: 500 }
+.records tbody th a, .records .section-name { color: var(--text); text-decoration: none; font-weight: 500; text-align: left }
+.records tbody th a:hover, .records .section-name:hover:not(:disabled) { color: var(--lav) }
+.records .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
+.records .num + * { padding-left: 10px }
+.records .end { text-align: right; padding-right: 0; white-space: nowrap }
+.records .pick { width: 30px; padding-right: 8px }
+.records td .pill { margin-left: 6px }
+.records input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--lav); display: block }
+.batch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; background: var(--panel) }
+.batch input.small { width: 116px; min-height: 28px !important; padding: 2px 9px !important; font-size: 12.5px }
+.private-notes { white-space: pre-wrap; overflow-wrap: anywhere; padding: 6px 0; display: grid; gap: 6px }
+
+/* the table you type in */
+.entry th, .entry td { padding: 4px 6px 4px 0; vertical-align: top }
+.entry :is(input, select) { width: 100%; min-height: 32px }
+.entry .c-name { min-width: 170px }
+.entry .c-category { width: 128px }
+.entry .c-day { width: 122px }
+.entry .c-time, .entry .c-points { width: 78px }
+.entry .c-difficulty { width: 104px }
+.entry [aria-invalid="true"] { border-color: var(--warn) !important }
+.entry .row-state { min-width: 170px; max-width: 270px; font-size: 12.5px; padding-top: 11px }
+.entry .row-state:has(select) { padding-top: 6px }
+.entry .row-state .hint { margin-top: 3px }
+.entry .row-state .ok { color: var(--ok) }
+.entry .end { width: 24px; padding-top: 9px }
+.entry .tiny { font-size: 15px }
+.solve-pick > p + p { margin: 2px 0 6px }
+
+/* before saving */
+dialog.ask.wide { width: min(680px, calc(100vw - 32px)) }
+dialog.ask h2:focus-visible { outline: none }
+.save-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px }
+.save-preview details { margin: 0 }
+.totals { border-collapse: collapse; width: 100%; max-width: 380px }
+.totals :is(th, td) { padding: 4px 0; text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--line) }
+.totals tbody th { text-align: left }
+.totals thead th { font-size: 12px; color: var(--faint) }
+.totals .moved { color: var(--lav); font-weight: 600 }
+.changes li { min-height: 0; padding: 4px 0; font-size: 13px; overflow-wrap: anywhere }
+.changes li:last-child { border-bottom: 0 }
+.says li { min-height: 0; padding: 7px 11px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; overflow-wrap: anywhere }
+.says li + li { margin-top: 6px }
+.says.error li { border-color: var(--warn); color: var(--warn) }
+.says.warning li { border-color: var(--warn) }
+.where { font-size: 12.5px; color: var(--soft); overflow-wrap: anywhere }
+.where b { color: var(--text); font-weight: 500 }
+.choice { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap }
+
+/* narrow: every row becomes its own little block, with the names of the columns */
+@media (max-width: 760px) {
+  .records, .records :is(tbody, tr, th, td) { display: block; width: auto }
+  .records thead { display: none }
+  .records tr { position: relative; padding: 10px 0; border-bottom: 1px solid var(--line) }
+  .records tbody :is(th, td) { border: 0; padding: 2px 0 }
+  .records .num, .records .end { text-align: left }
+  .records .num + * { padding-left: 0 }
+  .records td[data-label] { display: flex; align-items: center; flex-wrap: wrap; column-gap: 5px }
+  .records td[data-label]::before { content: attr(data-label); width: 84px; flex: none; color: var(--faint); font-size: 12px }
+  .records .pick { position: absolute; right: 0; top: 12px; width: auto; padding: 0 }
+  .records.solves tbody th { padding-right: 30px }
+  .records.entry td[data-label] { display: flex; align-items: center; padding: 3px 30px 3px 0 }
+  .records.entry td :is(input, select) { flex: 1; min-width: 0 }
+  .records.entry td[class^="c-"] { width: auto; min-width: 0 }
+  .records.entry td[data-label] { flex-wrap: nowrap }
+  .records.entry .row-state { max-width: none; min-width: 0 }
+  .filters input[type="search"] { min-width: min(200px, 100%) }
+  .records.entry .end { position: absolute; right: 0; top: 8px; padding: 0 }
+  .publish-bar .grow[role="status"] { display: block; flex-basis: 100% }
+}

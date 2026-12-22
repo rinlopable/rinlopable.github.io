@@ -8,6 +8,8 @@
   change returns a new list; undo is keeping the old one.
 */
 
+import type { Defaults } from "./metadata"
+
 export type Note = { kind: string; level: "check" | "info"; message: string }
 export type Piece = {
   id: string
@@ -46,9 +48,11 @@ export type Section = {
   text: string
   marks: Mark[]
   slug: string
+  /** only when it is not the event of the whole document. see eventFor */
   event: string
   eventName: string
   solve: string
+  /** only what you filled in yourself; null is a field you emptied. see detailsOf */
   meta: Record<string, unknown>
   /** the draft that was made from it */
   made?: string
@@ -61,6 +65,12 @@ export type Work = {
   checked: string[]
   /** look-alikes you said are something else */
   distinct: string[]
+  /** pictures you put in place of the document's own */
+  replaced: Record<string, string>
+  /** what is the same for every challenge in it */
+  defaults: Defaults
+  /** you went past the question about those */
+  setup: boolean
 }
 
 const need = (list: Section[], id: string) => {
@@ -145,7 +155,7 @@ export function begin(doc: Document): Work {
       slug: "", event: "", eventName: "", solve: "", meta: {},
     }
   })
-  return { sections, shown: [], checked: [], distinct: [] }
+  return { sections, shown: [], checked: [], distinct: [], replaced: {}, defaults: {}, setup: false }
 }
 
 /** the start of the block of Markdown a position is in; never inside code or a formula */
@@ -272,7 +282,7 @@ export function picturesIn(text: string) {
 
 /** what a draft gets in place of a picture you did not decide on */
 export const HELD_NOTE = "**[TODO picture held back, see the original document]**"
-export const isHeld = (name: string, doc: Document, work: Work) => Boolean(doc.pictures.find((p) => p.name === name)?.held) && !work.shown.includes(name)
+export const isHeld = (name: string, doc: Document, work: Work) => Boolean(doc.pictures.find((p) => p.name === name)?.held) && !work.shown.includes(name) && !work.replaced[name]
 export const replacePictures = (text: string, replace: (all: string, name: string) => string) => text.replace(IMAGE(), (all, _, name) => replace(all, name))
 
 /** pictures of this section's part of the document that no section shows any more */
@@ -354,6 +364,7 @@ export const KINDS: Record<string, string> = {
   text: "check this text",
   personal: "potential personal information",
   decision: "picture waiting for your decision",
+  field: "detail to check",
 }
 
 /** the pages a section came from */
@@ -372,8 +383,9 @@ export function warningsOf(section: Section, doc: Document, work: Work, of = pie
     if (!range || range.to <= range.from) continue
     // a held picture has a warning of its own, and more to say
     const waiting = piece.pictures.some((name) => isHeld(name, doc, work))
+    const own = piece.pictures.length > 0 && piece.pictures.every((name) => work.replaced[name])
     for (const note of piece.notes) {
-      if (note.level === "check" && !(waiting && note.kind === "image")) found.push({ key: `${id}|${note.message}`, kind: note.kind, message: note.message, page: doc.pages === null ? undefined : piece.page, piece: id, at: range.from })
+      if (note.level === "check" && !((waiting || own) && note.kind === "image")) found.push({ key: `${id}|${note.message}`, kind: note.kind, message: note.message, page: doc.pages === null ? undefined : piece.page, piece: id, at: range.from })
     }
   }
   const pages = pagesOf(section, of, doc)

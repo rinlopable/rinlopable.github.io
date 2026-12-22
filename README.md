@@ -329,7 +329,8 @@ bun run studio
 it prints a link that works once, within two minutes (press enter for a new one). `ctrl+c`
 stops it. it listens on `127.0.0.1` only. `STUDIO_PORT` changes the port (default 4310).
 
-it has a dashboard, a write-up editor, an import center, version history, a publish review, and backups.
+it has a dashboard, a write-up editor, an import center, a competition manager, version history,
+a publish review, and backups.
 
 ### writing
 
@@ -366,9 +367,29 @@ sections that are yours, fix the text, fill in the details and look at the pictu
 each chosen section becomes a private draft. nothing is chosen, guessed, rewritten or published for you,
 and recorded solves do not change.
 
+first it asks where the document is from: the event, its dates, the day most were solved. what
+the document says is filled in for you to check. every challenge gets these, one challenge can
+always differ, and changing them later never touches what you edited yourself. "compare details"
+shows all chosen challenges in one table. pictures with something drawn over them stay out until
+you decide.
+
 it needs a separate converter, which is private and not in this repository. import center says
 what to do when it is missing. the website and the rest of studio work without it. how it
 connects, and how long unfinished imports are kept: [studio/services/import](studio/services/import/README.md).
+
+### competitions
+
+"competitions" keeps your ctf solves, with or without a write-up. add a competition (a name is
+enough), then "add solves": type rows, paste from a spreadsheet, or open a csv or a ctfd export.
+with a team export you tick which solves are yours. every save first shows what changes: totals,
+calendar days, duplicates and files. "undo" and "earlier versions" bring a list back.
+
+the list lives in `data/activity/private/ctfd.json`, the same file `bun run activity:ctfd` uses.
+only the event name, category and day of a solve become public. challenge names, exact times, team
+details, ranks and notes stay on this computer. removing a solve never removes its write-up.
+
+connecting to a ctfd site directly, and showing challenge names, is still done with
+`bun run activity:ctfd`.
 
 ### publishing
 
@@ -394,13 +415,14 @@ git and never deploys.
 ### backups
 
 one is made the first time you open studio each day, if something changed, and before a
-delete, a restore or a publish. a backup is a folder of copies with
+delete, a restore, a publish or a change to your competitions. a backup is a folder of copies with
 checksums, in `Documents/rinverse-backups` (change it with `STUDIO_BACKUP_DIR` or `"backupDir"`
 in `.studio/settings.json`; it must be outside the project). a restore shows what it would
 change first, asks, saves a safety copy, and never deletes anything. backups include private
 data, so treat that folder as private.
 
-`bun run typecheck:studio` checks studio's types.
+`bun run typecheck:studio` checks studio's types. `bun run check:studio` clicks through the most
+important parts in the edge or chrome you already have, on a made-up project. ci does not run it.
 
 ## roadmap
 

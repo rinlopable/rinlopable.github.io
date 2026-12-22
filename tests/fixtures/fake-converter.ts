@@ -2,6 +2,7 @@
   Stands in for the private converter in Studio's own tests: it speaks the same
   protocol and reads nothing. What a "document" does is written in the file itself,
   after its first line: ok, slow, broken, garbage or refuse.
+  "facts" is a document that says who, when and how much.
 */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -49,6 +50,7 @@ if (import.meta.main) {
   if (request.action === "check") answer({ protocol: 1, versions: { fake: "1" }, missing: [] })
   else if (request.action === "info") answer({ pages: 5 })
   else if (request.action === "page") {
+    if (mode === "slowpage") await Bun.sleep(20_000)
     writeFileSync(join(request.workspace, `page-${request.page}-${request.width}.png`), PNG)
     answer({ file: "page" })
   } else if (mode === "refuse") console.log(JSON.stringify({ ok: false, error: "this pdf is locked with a password. save an unlocked copy first" }))
@@ -61,6 +63,11 @@ if (import.meta.main) {
     mkdirSync(join(request.workspace, "pictures"), { recursive: true })
     for (const p of demo("pdf").pictures) writeFileSync(join(request.workspace, "pictures", p.name), Buffer.concat([PNG, Buffer.from(p.name)]))
     const doc = demo(readFileSync(request.source, "latin1").startsWith("%PDF") ? "pdf" : "docx")
+    if (mode === "facts") {
+      const say = (i: number, text: string) => Object.assign(doc.pieces[i], { text, markdown: text })
+      say(1, "Challenge author: Budi Contoh\nSolver: Regi Dummy, Andi Contoh\nPoints: 100\nCategory: Cryptography")
+      say(8, "Category: Miscellaneous\nSolved: 25/10/2026 23:30 WIB")
+    }
     if (mode === "sly") doc.pictures[0].name = "../../../evil.png"
     answer(doc)
   }

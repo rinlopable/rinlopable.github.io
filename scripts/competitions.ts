@@ -5,7 +5,7 @@
 import { rmSync } from "node:fs"
 import { join } from "node:path"
 import { parseEntries } from "../src/lib/activity"
-import { ctfEntries, lostEvent, publicEvent, withUids, type CtfEvent, type PublicEvent } from "../src/lib/ctfd"
+import { lostEvent, publicFiles, withUids, type CtfEvent, type PublicEvent } from "../src/lib/ctfd"
 import { DATA, PRIVATE, readJson, requireIgnored, ROOT, writeJson } from "./store"
 import { publishedWriteups } from "./writeups"
 
@@ -22,9 +22,9 @@ export function loadEvents(): CtfEvent[] {
 
 /** rebuilds the public files; drafts and private names never reach them */
 export function publishEvents(events: CtfEvent[]) {
-  const writeups = publishedWriteups()
-  const dated = parseEntries(ctfEntries(events, writeups))
-  if (events.length) writeJson(PUBLIC, events.map((e) => publicEvent(e, writeups)))
+  const { competitions, calendar } = publicFiles(events, publishedWriteups())
+  const dated = parseEntries(calendar)
+  if (competitions.length) writeJson(PUBLIC, competitions)
   else rmSync(PUBLIC, { force: true })
   writeJson(join(DATA, "ctf-solved.json"), dated)
   const total = events.reduce((sum, e) => sum + e.solves.length, 0)

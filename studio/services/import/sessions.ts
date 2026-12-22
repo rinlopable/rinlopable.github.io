@@ -18,11 +18,12 @@
 import { randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
-import { Conflict, rename, writeAtomic } from "../../server/store"
+import { Conflict, rename, sha256, writeAtomic } from "../../server/store"
 import { Invalid } from "../backup"
 import { check, META } from "../writeups"
 import { ask, Stopped } from "./converter"
-import { begin, type Document, type Section, type Work } from "./sections"
+import { type Defaults, DEFAULTS, withoutTags, ZONES } from "./metadata"
+import { begin, type Document, isHeld, type Section, type Work } from "./sections"
 
 export const MAX_FILE = 100 * 1024 * 1024
 const DAY = 86_400_000
@@ -48,6 +49,8 @@ export type Session = {
 export const importsDir = (root: string) => join(root, ".studio", "import")
 const ID = /^[0-9a-f]{16}$/
 const PICTURE = /^[\w-]{1,60}\.(png|jpg)$/
+const OWN = /^own-[0-9a-f]{12}\.png$/
+const MAX_PICTURE = 20 * 1024 * 1024
 
 export const folderOf = (root: string, id: string) => {
   if (!ID.test(id)) throw new Invalid("no such import")
@@ -63,7 +66,8 @@ const store = (root: string, id: string, file: string, data: unknown) => writeAt
 
 export const readSession = (root: string, id: string) => load<Session>(root, id, "session.json")
 export const readDocument = (root: string, id: string) => load<Document>(root, id, "document.json")
-export const readWork = (root: string, id: string) => load<Work>(root, id, "work.json")
+/** an import that was started before there were defaults has none */
+export const readWork = (root: string, id: string): Work => ({ defaults: {}, replaced: {}, setup: false, ...load<Omit<Work, "defaults" | "replaced" | "setup"> & Partial<Work>>(root, id, "work.json") })
 
 const remove = (path: string) => rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 
@@ -117,8 +121,8 @@ export function checkWork(input: unknown): Work {
     const meta: Record<string, unknown> = {}
     for (const [key, value] of Object.entries(s.meta ?? {})) {
       if (key === "title" || !(META as readonly string[]).includes(key)) throw bad(`it does not set "${key}"`)
-      // an empty field is not saved at all
-      if (value !== "" && value !== null && value !== undefined) meta[key] = value
+      // an empty field is not saved at all. null is one you emptied on purpose
+      if (value !== "" && value !== undefined) meta[key] = value
     }
     const h = s.heading
     if (h !== null && (typeof h?.markdown !== "string" || !Number.isInteger(h.level))) throw bad(`the heading of section ${s.id} is wrong`)
@@ -128,7 +132,19 @@ export function checkWork(input: unknown): Work {
       ...(typeof s.made === "string" && { made: s.made }),
     }
   })
-  return { sections, shown: w.shown, checked: w.checked, distinct: w.distinct }
+  const replaced: Work["replaced"] = {}
+  for (const [name, own] of Object.entries(w.replaced ?? {})) {
+    if (!PICTURE.test(name) || !OWN.test(own)) throw bad("a replaced picture is not usable")
+    replaced[name] = own
+  }
+  const defaults: Defaults = {}
+  for (const key of DEFAULTS) {
+    const value = w.defaults?.[key]
+    if (value === undefined || value === "") continue
+    if (typeof value !== "string" || value.length > 200 || (key === "zone" && !Object.hasOwn(ZONES, value))) throw bad(`the ${key} for the whole document is not usable`)
+    defaults[key] = value
+  }
+  return { sections, shown: w.shown, checked: w.checked, distinct: w.distinct, replaced, defaults, setup: w.setup === true }
 }
 
 /** a field as it would be saved, or why not */
@@ -142,7 +158,7 @@ export const fieldError = (key: string, value: unknown) => {
 
 export function createImports(root: string, now: () => Date) {
   const running = new Map<string, { stop: AbortController; step: string; done: number; total: number }>()
-  const drawing = new Map<string, Promise<unknown>>()
+  const drawing = new Map<string, { job: Promise<unknown>; stop: AbortController }>()
 
   const update = (id: string, change: Partial<Session>) => {
     const next = { ...readSession(root, id), ...change }
@@ -165,7 +181,7 @@ export function createImports(root: string, now: () => Date) {
         folder,
       )
       store(root, id, "document.json", doc)
-      store(root, id, "work.json", begin(doc))
+      store(root, id, "work.json", withoutTags(begin(doc), doc))
       // a word file cannot be shown, so there is no reason to keep it
       if (doc.kind === "pdf") rename(source, join(folder, "source.pdf"))
       else remove(source)
@@ -243,11 +259,24 @@ export function createImports(root: string, now: () => Date) {
       return { rev: update(id, { rev: session.rev + 1, touched: now().toISOString() }).rev }
     },
 
-    picture(id: string, name: string) {
+    /** one that is held back is only given to someone who says out loud they want to look at it */
+    picture(id: string, name: string, look = false) {
       if (!PICTURE.test(name)) throw new Invalid("no such picture")
+      if (!look && isHeld(name, readDocument(root, id), readWork(root, id))) throw new Invalid("this picture is held back")
       const path = join(folderOf(root, id), "pictures", name)
       if (!existsSync(path)) throw new Invalid("no such picture")
       return { mime: name.endsWith("png") ? "image/png" : "image/jpeg", data: readFileSync(path).toString("base64") }
+    },
+
+    /** your own picture in place of one from the document. the browser drew it again, so only pixels are left */
+    replace(id: string, name: string, bytes: Uint8Array) {
+      const doc = readDocument(root, id)
+      if (!doc.pictures.some((p) => p.name === name)) throw new Invalid("no such picture")
+      if (bytes.length > MAX_PICTURE) throw new Invalid("this picture is larger than 20 MB")
+      if (Buffer.from(bytes.subarray(0, 8)).toString("latin1") !== "\x89PNG\r\n\x1a\n") throw new Invalid("that is not a picture studio can use")
+      const own = `own-${sha256(bytes).slice(0, 12)}.png`
+      writeAtomic(join(folderOf(root, id), "pictures", own), bytes)
+      return { name: own }
     },
 
     async page(id: string, number: number, width: number) {
@@ -262,9 +291,15 @@ export function createImports(root: string, now: () => Date) {
       if (!existsSync(path)) {
         mkdirSync(folder, { recursive: true })
         // the same page asked for twice is drawn once
-        const job = drawing.get(path) ?? ask(root, { action: "page", source, workspace: folder, page: number, width }).finally(() => drawing.delete(path))
-        drawing.set(path, job)
-        await job
+        let one = drawing.get(path)
+        if (!one) {
+          const stop = new AbortController()
+          one = { stop, job: ask(root, { action: "page", source, workspace: folder, page: number, width }, { signal: stop.signal }).finally(() => drawing.delete(path)) }
+          drawing.set(path, one)
+        }
+        await one.job.catch((error) => {
+          throw error instanceof Stopped ? new Conflict("this import was closed") : error
+        })
       }
       return { mime: "image/png", data: readFileSync(path).toString("base64") }
     },
@@ -294,13 +329,25 @@ export function createImports(root: string, now: () => Date) {
       return update(id, { reference: undefined })
     },
 
-    discard(id: string) {
+    /** a page still being drawn keeps its folder open, and windows then refuses to delete it */
+    async quiet(id: string) {
+      const mine = [...drawing].filter(([path]) => path.startsWith(join(folderOf(root, id), "pages"))).map(([, one]) => one)
+      for (const { stop } of mine) stop.abort()
+      await Promise.allSettled(mine.map(({ job }) => job))
+    },
+
+    async discard(id: string) {
       this.cancel(id)
+      await this.quiet(id)
       remove(folderOf(root, id))
     },
 
     /** the periods described at the top of this file */
     tidy() {
+      // an import that is over, but whose folder could not be deleted at the time
+      if (existsSync(importsDir(root))) {
+        for (const id of readdirSync(importsDir(root))) if (ID.test(id) && !existsSync(join(importsDir(root), id, "session.json"))) remove(join(importsDir(root), id))
+      }
       for (const session of this.list()) {
         const days = (now().getTime() - new Date(session.touched).getTime()) / DAY
         const folder = folderOf(root, session.id)

@@ -17,8 +17,48 @@ export type CtfSolve = {
   day?: string
   /** content id of the write-up you confirmed is about this solve */
   writeup?: string
+  /* everything below is private, and optional */
+  /** HH:MM on that day, in the site's time zone */
+  time?: string
+  points?: number
+  difficulty?: string
+  author?: string
+  tags?: string[]
+  notes?: string
+  /** how it got here, when that is known */
+  from?: "hand" | "table" | "ctfd"
 }
-export type CtfEvent = { name: string; showNames: boolean; solves: CtfSolve[] }
+export type CtfEvent = {
+  name: string
+  showNames: boolean
+  solves: CtfSolve[]
+  /** given once and kept, so the name can change. see eventId */
+  id?: string
+  /* everything below is private, and optional */
+  /** the folder its write-ups are in, when that does not follow from the name */
+  folder?: string
+  stage?: string
+  start?: string
+  end?: string
+  url?: string
+  format?: string
+  team?: string
+  rank?: number
+  teams?: number
+  score?: number
+  notes?: string
+}
+
+/** a competition keeps its first address for good; one that never got an id has it from its name */
+export const eventId = (event: { id?: string; name: string }) => event.id ?? eventSlug(event.name)
+
+/** the folder its write-ups are in: the one you said, or the one its first name gives */
+export const folderFor = (event: { id?: string; name: string; folder?: string }) => event.folder ?? eventId(event)
+
+export const isTime = (text: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(text)
+
+/** more than a name and its solves, so it is worth keeping without any */
+export const isTracked = ({ name: _, showNames: __, solves, ...rest }: CtfEvent) => solves.length > 0 || Object.keys(rest).length > 0
 
 export type PublicSolve = {
   uid: string
@@ -31,6 +71,8 @@ export type PublicSolve = {
 }
 export type PublicEvent = {
   name: string
+  /** where its published write-ups are, when the name does not say so */
+  folder?: string
   total: number
   categories: [string, number][]
   solves: PublicSolve[]
@@ -78,15 +120,38 @@ export const looksAlike = (a: CtfSolve, b: CtfSolve) =>
   a.name.toLowerCase() === b.name.toLowerCase() &&
   a.category === b.category
 
-export function parseCtfd(input: unknown, today: string): CtfSolve[] {
+type Row = Record<string, any>
+
+function rowsOf(input: unknown) {
   const reply = input as { success?: unknown; data?: unknown }
   if (reply?.success !== true || !Array.isArray(reply.data)) {
     throw new Error('not a CTFd solve list: expected { "success": true, "data": [...] }')
   }
-  const rows = reply.data as Record<string, any>[]
-  if (new Set(rows.map((r) => r?.user?.id ?? r?.user).filter((u) => u != null)).size > 1) {
+  return reply.data as Row[]
+}
+const ownerOf = (row: Row) => row?.user?.id ?? (typeof row?.user === "object" ? undefined : row?.user) ?? undefined
+
+export function parseCtfd(input: unknown, today: string): CtfSolve[] {
+  const rows = rowsOf(input)
+  if (new Set(rows.map(ownerOf).filter((u) => u != null)).size > 1) {
     throw new Error("this is a team list with several members. save /api/v1/users/me/solves instead")
   }
+  return solvesOf(rows, today)
+}
+
+/**
+ * The same file for a screen where you choose: who solved what, when it says so.
+ * Whose solves they are is never decided here. A name is only there to choose by.
+ */
+export function readCtfd(input: unknown, today: string) {
+  const people = [...Map.groupBy(rowsOf(input), ownerOf)].map(([owner, rows]) => ({
+    name: owner === undefined ? undefined : String(rows.find((r) => typeof r.user?.name === "string")?.user.name ?? `account ${owner}`),
+    solves: solvesOf(rows, today),
+  })).filter((p) => p.solves.length)
+  return { people, team: people.length > 1 }
+}
+
+function solvesOf(rows: Row[], today: string) {
   const solves: CtfSolve[] = []
   for (const row of rows) {
     if (row?.type !== undefined && row.type !== "correct") continue
@@ -154,13 +219,22 @@ export function mergeSolves(
   return { solves, added, dated, ambiguous }
 }
 
-export function publicEvent({ name, showNames, solves }: CtfEvent, writeups: Writeup[] = []): PublicEvent {
+/** where its published write-ups are, when the name does not say so: an address that is public already */
+const publicFolder = (event: CtfEvent, writeups: Writeup[]) => {
+  const folder = folderFor(event)
+  return folder !== eventSlug(event.name) && writeups.some((w) => w.id.startsWith(`${folder}/`)) ? folder : undefined
+}
+
+export function publicEvent(event: CtfEvent, writeups: Writeup[] = []): PublicEvent {
+  const { name, showNames, solves } = event
+  const folder = publicFolder(event, writeups)
   const categories = [...Map.groupBy(solves, (s) => s.category)]
     .map(([category, list]): [string, number] => [category, list.length])
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  const { links } = linkWriteups({ name, showNames, solves }, writeups)
+  const { links } = linkWriteups(event, writeups)
   return {
     name,
+    ...(folder && { folder }),
     total: solves.length,
     categories,
     solves: solves.map((s) => {
@@ -174,6 +248,15 @@ export function publicEvent({ name, showNames, solves }: CtfEvent, writeups: Wri
       }
     }),
   }
+}
+
+/**
+ * Both public files. A competition without solves is nobody's business yet, so
+ * it is in neither of them.
+ */
+export function publicFiles(events: CtfEvent[], writeups: Writeup[] = []) {
+  const shown = events.filter((e) => e.solves.length)
+  return { competitions: shown.map((e) => publicEvent(e, writeups)), calendar: ctfEntries(shown, writeups) }
 }
 
 export type Writeup = { id: string; title: string; uid?: string; category?: string }
@@ -198,9 +281,10 @@ export const lostEvent = (local: CtfEvent[], published: PublicEvent[]) => {
  * travels with the file, while a path can be reused by another write-up.
  * A matching title is only a suggestion to ask about.
  */
-export function linkWriteups({ name, solves }: CtfEvent, writeups: Writeup[]) {
-  const slug = eventSlug(name)
-  const here = writeups.filter((w) => w.id.split("/")[0] === slug)
+export function linkWriteups(event: CtfEvent, writeups: Writeup[]) {
+  const { solves } = event
+  const slug = eventId(event)
+  const here = writeups.filter((w) => w.id.split("/")[0] === folderFor(event))
   const links = new Map<CtfSolve, string>()
   const claim = (matches: (w: Writeup, s: CtfSolve) => boolean) => {
     for (const w of writeups) {
@@ -225,6 +309,7 @@ export function linkWriteups({ name, solves }: CtfEvent, writeups: Writeup[]) {
 export function ctfEntries(events: CtfEvent[], writeups: Writeup[] = []): Entry[] {
   return events.flatMap((event) => {
     const { links } = linkWriteups(event, writeups)
+    const slug = publicFolder(event, writeups) ?? eventSlug(event.name)
     const seen = new Map<string, number>()
     return event.solves
       .filter((s) => s.day)
@@ -234,7 +319,7 @@ export function ctfEntries(events: CtfEvent[], writeups: Writeup[] = []): Entry[
         seen.set(s.day!, nth)
         const writeup = links.get(s)
         return {
-          id: `ctf-${eventSlug(event.name)}-${s.day}-${nth}`,
+          id: `ctf-${slug}-${s.day}-${nth}`,
           ...(s.uid && { uid: `solve:${s.uid}` }),
           day: s.day!,
           source: "ctf",
@@ -278,11 +363,21 @@ export function parseBulk(lines: string[], today: string, parse: (text: string, 
   return { solves, problems }
 }
 
+/** a new competition. where an older one, renamed since, already has this address it gets its own */
+export function newEvent(events: CtfEvent[], name: string): CtfEvent {
+  const slug = eventSlug(name)
+  const used = new Set(events.flatMap((e) => [eventId(e), folderFor(e)]))
+  let id = slug
+  for (let n = 2; used.has(id); n++) id = `${slug}-${n}`
+  return { name, showNames: false, solves: [], ...(id !== slug && { id }) }
+}
+
 const sameEvent = (name: string) => (e: CtfEvent) => eventSlug(e.name) === eventSlug(name)
 
 export function addSolves(events: CtfEvent[], name: string, solves: CtfSolve[]) {
   const old = events.find(sameEvent(name))
   const event: CtfEvent = {
+    ...(old ?? newEvent(events, name)),
     name: old?.name ?? name,
     showNames: old?.showNames ?? false,
     solves: [...(old?.solves ?? []), ...solves.map((s) => ({ ...s, uid: s.uid ?? newUid() }))],
@@ -290,7 +385,7 @@ export function addSolves(events: CtfEvent[], name: string, solves: CtfSolve[]) 
   return old ? events.map((e) => (e === old ? event : e)) : [...events, event]
 }
 
-/** replaces one solve, or removes it; an event with nothing left goes too */
+/** replaces one solve, or removes it; an event with nothing left, not even details, goes too */
 export function editSolve(events: CtfEvent[], name: string, uid: string, next?: CtfSolve) {
   return events
     .map((e) =>
@@ -298,5 +393,5 @@ export function editSolve(events: CtfEvent[], name: string, uid: string, next?: 
         ? { ...e, solves: e.solves.flatMap((s) => (s.uid !== uid ? [s] : next ? [{ ...next, uid }] : [])) }
         : e,
     )
-    .filter((e) => e.solves.length)
+    .filter(isTracked)
 }

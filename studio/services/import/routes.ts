@@ -1,8 +1,10 @@
 // What the import center can ask for. The import itself is in the files beside this one.
 import { Conflict } from "../../server/store"
 import { Invalid } from "../backup"
-import { eventList, solveList } from "../writeups"
+import { eventChoices, solveList } from "../writeups"
 import { converterStatus } from "./converter"
+import { readAliases, saveAliases } from "./aliases"
+import { suggest } from "./metadata"
 import { createDrafts, inspect, pendingImport, recoverImport, review } from "./drafts"
 import { createImports, KEEP_SOURCE_DAYS, MAX_FILE } from "./sessions"
 
@@ -33,6 +35,12 @@ export function importRoutes(root: string, now: () => Date, reply: Reply) {
     return id
   }
 
+  const open = (id: string) => {
+    const found = imports.open(id)
+    const events = eventChoices(root)
+    return { ...found, events, solves: solveList(root), aliases: readAliases(root), ...(found.document && { suggested: suggest(found.document, events, found.session.name) }) }
+  }
+
   return async function handle(request: Request, url: URL): Promise<Response> {
     const { pathname } = url
     const id = url.searchParams.get("id") ?? ""
@@ -45,11 +53,11 @@ export function importRoutes(root: string, now: () => Date, reply: Reply) {
         case "/api/import/progress":
           return reply(200, imports.progress(id))
         case "/api/import/open":
-          return reply(200, { ...imports.open(id), events: eventList(root), solves: solveList(root) })
+          return reply(200, open(id))
         case "/api/import/inspect":
           return reply(200, inspect(root, id))
         case "/api/import/picture":
-          return reply(200, imports.picture(id, url.searchParams.get("name") ?? ""))
+          return reply(200, imports.picture(id, url.searchParams.get("name") ?? "", url.searchParams.get("look") === "1"))
         case "/api/import/page":
           return reply(200, await imports.page(id, Number(url.searchParams.get("page")), Number(url.searchParams.get("width"))))
         case "/api/import/review": {
@@ -67,6 +75,10 @@ export function importRoutes(root: string, now: () => Date, reply: Reply) {
       done.catch(() => {})
       return reply(200, { id: started })
     }
+    if (pathname === "/api/import/picture") {
+      const { bytes } = await file(request)
+      return reply(200, imports.replace(settled(id), url.searchParams.get("name") ?? "", bytes))
+    }
     if (pathname === "/api/import/reference") {
       const { name, bytes } = await file(request)
       return reply(200, await imports.attach(settled(id), name, bytes))
@@ -74,6 +86,8 @@ export function importRoutes(root: string, now: () => Date, reply: Reply) {
 
     const input = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
     switch (pathname) {
+      case "/api/import/aliases":
+        return reply(200, { aliases: saveAliases(root, input.aliases) })
       case "/api/import/cancel":
         imports.cancel(text(input.id))
         return reply(200, {})
@@ -86,10 +100,11 @@ export function importRoutes(root: string, now: () => Date, reply: Reply) {
         return reply(200, imports.detach(text(input.id)))
       case "/api/import/discard":
         if (input.confirm !== true) return reply(400, { error: "discarding needs your confirmation" })
-        imports.discard(settled(text(input.id)))
+        await imports.discard(settled(text(input.id)))
         return reply(200, {})
       case "/api/import/create":
         if (input.confirm !== true) return reply(400, { error: "making drafts needs your confirmation" })
+        if (input.keep !== true) await imports.quiet(text(input.id))
         return reply(200, createDrafts(root, text(input.id), { token: text(input.token), keep: input.keep === true, now: now() }))
       case "/api/import/recover":
         if (input.direction !== "finish" && input.direction !== "undo") return reply(400, { error: "choose finish or undo" })

@@ -7,17 +7,20 @@ import { newWriteup, writeupsPage } from "./writeups.js"
 import { historyPage } from "./history.js"
 import { interruptedPublish, reviewPage } from "./review.js"
 import { importPage, openImport } from "./import.js"
+import { competitionPage, competitionsPage, newCompetition } from "./competitions.js"
+import { addSolvesPage } from "./add-solves.js"
 
 const root = document.documentElement
 /** the open editor: it survives a lock, and is asked before you leave it */
 let editor = null
+let desk = false
 let route = location.hash.startsWith("#/") ? location.hash : "#/"
 
 const SECTIONS = [
   ["dashboard", "trophy", "#/"],
   ["writeups", "notes", "#/writeups"],
   ["import center", "misc", "#/import"],
-  ["competitions", "pwn"],
+  ["competitions", "pwn", "#/competitions"],
   ["practice", "crypto"],
   ["calendar", "rev"],
   ["media", "forensics"],
@@ -25,7 +28,7 @@ const SECTIONS = [
 ]
 
 function sidebar() {
-  const here = /^#\/(writeups|new|edit|history|review|unpublish)/.test(route) ? "writeups" : route.startsWith("#/import") ? "import center" : "dashboard"
+  const here = /^#\/(writeups|new|edit|history|review|unpublish)/.test(route) ? "writeups" : route.startsWith("#/import") ? "import center" : route.startsWith("#/competition") ? "competitions" : "dashboard"
   $("#nav").replaceChildren(
     ...SECTIONS.map(([name, icon, to]) =>
       el(
@@ -129,7 +132,7 @@ const fix = (button, action) =>
 const fileList = (title, files, open) =>
   files.length > 0 && el("details", { open }, el("summary", {}, `${title} · ${files.length}`), el("ul", { class: "files" }, files.map((f) => el("li", {}, f))))
 
-const BACKUP_KINDS = { auto: "automatic", "before-restore": "safety copy", "before-delete": "safety copy", "before-publish": "safety copy" }
+const BACKUP_KINDS = { auto: "automatic", "before-restore": "safety copy", "before-delete": "safety copy", "before-publish": "safety copy", "before-competitions": "safety copy" }
 
 async function showBackups() {
   const { dir, backups, interrupted: broken } = await api("/api/backups")
@@ -232,15 +235,16 @@ function dashboard(data) {
           el("button", { class: "btn solid", type: "button", disabled: !latest, onclick: () => go(`#/edit/${latest.id}`) }, "keep writing"),
           el("button", { class: "btn lav", type: "button", onclick: () => go("#/new") }, "new writeup"),
           el("button", { class: "btn lav", type: "button", onclick: () => go("#/import") }, "import a file"),
-          soon("add ctf solves"),
+          el("button", { class: "btn lav", type: "button", onclick: () => go("#/competitions/add") }, "add ctf solves"),
           soon("sync practice"),
           el("a", { class: "btn", href: "https://rinlopable.github.io/", target: "_blank", rel: "noreferrer" }, "live site ↗"),
         ),
-        el("p", { class: "sub" }, "syncing and adding solves come in a later checkpoint."),
+        el("p", { class: "sub" }, "syncing practice comes in a later checkpoint."),
       ),
       pixelCat(),
     ),
     data.interrupted && interrupted(),
+    data.unsaved && el("div", { class: "banner", role: "alert" }, el("span", { class: "grow" }, "saving your competitions was interrupted."), el("button", { class: "btn", type: "button", onclick: () => go("#/competitions") }, "have a look")),
     el(
       "div",
       { class: "columns" },
@@ -298,6 +302,9 @@ onLocked(() => {
 
 async function show() {
   closeEditor()
+  // the import desk and a phone-width window need the room. your own choice comes back afterwards
+  desk = /^#\/import\/./.test(route) || matchMedia("(max-width: 700px)").matches
+  collapse(desk || localStorage.getItem("studio-sidebar") === "collapsed")
   sidebar()
   try {
     if (route.startsWith("#/edit/")) editor = await openEditor(decodeURIComponent(route.slice(7)))
@@ -308,6 +315,11 @@ async function show() {
     else if (route === "#/new") await newWriteup()
     else if (route === "#/import") await importPage(pixelCat)
     else if (route.startsWith("#/import/")) editor = await openImport(route.slice(9), (opened) => (editor = opened))
+    else if (route === "#/competitions") await competitionsPage()
+    else if (route === "#/competitions/new") await newCompetition()
+    else if (route === "#/competitions/add") await addSolvesPage()
+    else if (/^#\/competition\/[^/]+\/add$/.test(route)) await addSolvesPage(decodeURIComponent(route.split("/")[2]))
+    else if (route.startsWith("#/competition/")) await competitionPage(decodeURIComponent(route.slice(14)))
     else if (route === "#/backups") await showBackups()
     else await showDashboard()
     wakeCat()
@@ -365,7 +377,7 @@ function collapse(on) {
 $("#collapse").addEventListener("click", () => {
   const on = !root.classList.contains("collapsed")
   collapse(on)
-  localStorage.setItem("studio-sidebar", on ? "collapsed" : "expanded")
+  if (!desk) localStorage.setItem("studio-sidebar", on ? "collapsed" : "expanded")
 })
 $("#theme").addEventListener("click", () => {
   const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches
