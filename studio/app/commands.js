@@ -95,17 +95,32 @@ export const link = (view) => {
 
 export const history = { undo, redo }
 
-/** line numbers (1-based) of the headings, skipping ones inside code fences */
-export function headingLines(doc) {
+/** the same few words for a block of markdown and for what it looks like once rendered */
+export const fingerprint = (text) =>
+  text
+    .replace(/\]\([^)]*\)/g, "]")
+    .replace(/:{1,3}(spoiler)\b/g, "")
+    .replace(/\[\^[^\]]*\]/g, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "")
+    .slice(0, 24)
+
+/** top-level blocks: their first line, and the words to find them by */
+export function blocks(doc) {
   const found = []
   let fence = null
+  let open = null
   for (let n = 1; n <= doc.lines; n++) {
     const text = doc.line(n).text
     const mark = text.match(/^\s{0,3}(`{3,}|~{3,})/)?.[1]
-    if (mark) {
-      if (!fence) fence = mark
-      else if (mark[0] === fence[0] && mark.length >= fence.length) fence = null
-    } else if (!fence && /^\s{0,3}#{1,6}\s/.test(text)) found.push(n)
+    if (!fence && !text.trim()) {
+      open = null
+      continue
+    }
+    if (!open) found.push((open = { line: n, words: "" }))
+    if (mark && !fence) fence = mark
+    else if (mark && mark[0] === fence[0] && mark.length >= fence.length) fence = null
+    else if (open.words.length < 80 && !text.startsWith("$$")) open.words += ` ${text}`
   }
-  return found
+  return found.map(({ line, words }) => ({ line, key: fingerprint(words) }))
 }

@@ -23,6 +23,9 @@ import {
 import { NotAllowed } from "./paths"
 import { createSafeFs } from "./safe-fs"
 import { Conflict } from "./store"
+import { listVersions, readVersion, restoreVersion, saveVersion } from "../services/history"
+import { previewOg } from "../services/og"
+import { pendingPublish, plan, publish, recoverPublish, siteBuild, type Build } from "../services/publish"
 
 const HERE = join(import.meta.dirname, "..")
 const FONT = join(HERE, "..", "node_modules", "@fontsource")
@@ -75,9 +78,11 @@ const MAX_MS = 12 * 3_600_000
 const token = () => randomBytes(32).toString("base64url")
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
-export type Options = { root: string; backupDir: string; port: number; now?: () => Date }
+export type Options = { root: string; backupDir: string; port: number; now?: () => Date; build?: Build }
 
-export function createApp({ root, backupDir, port, now = () => new Date() }: Options) {
+export function createApp({ root, backupDir, port, now = () => new Date(), build = siteBuild }: Options) {
+  /** while the site is being built with new files in place, nothing else changes them */
+  let publishing = false
   const codes = new Map<string, number>()
   const sessions = new Map<string, { csrf: string; created: number; seen: number }>()
 
@@ -171,6 +176,62 @@ export function createApp({ root, backupDir, port, now = () => new Date() }: Opt
     }
   }
 
+  /** earlier versions, the social card, and publishing */
+  async function workflow(request: Request, url: URL) {
+    const { pathname } = url
+    const id = url.searchParams.get("id") ?? ""
+    if (request.method === "GET") {
+      if (pathname === "/api/history") return reply(200, { versions: listVersions(root, id) })
+      if (pathname === "/api/history/version") return reply(200, readVersion(root, id, url.searchParams.get("v") ?? ""))
+      if (pathname === "/api/publish/pending") return reply(200, { pending: pendingPublish(root), running: publishing })
+      return reply(404, { error: "not found" })
+    }
+    const input = await body(request)
+    const action = () => {
+      if (input.action !== "publish" && input.action !== "update" && input.action !== "unpublish") throw new Invalid("unknown action")
+      return {
+        id: text(input.id),
+        action: input.action,
+        date: typeof input.date === "string" ? input.date : undefined,
+        slug: typeof input.slug === "string" ? input.slug : undefined,
+        markUpdated: input.markUpdated === true,
+        solve: typeof input.solve === "string" ? input.solve : undefined,
+      } as const
+    }
+    switch (pathname) {
+      case "/api/og":
+        return reply(200, await previewOg(input))
+      case "/api/history/save":
+        saveVersion(root, text(input.id), now())
+        return reply(200, {})
+      case "/api/history/restore":
+        if (input.confirm !== true) return reply(400, { error: "a restore needs your confirmation" })
+        return reply(200, restoreVersion(root, text(input.id), { version: text(input.version), hash: text(input.hash) }, now()))
+      case "/api/publish/plan": {
+        const { review, token } = plan(root, action(), now())
+        return reply(200, { review, token })
+      }
+      case "/api/publish/run":
+      case "/api/publish/recover": {
+        if (publishing) throw new Conflict("publishing is already running")
+        const run = pathname.endsWith("run")
+        if (run && input.confirm !== true) return reply(400, { error: "publishing needs your confirmation" })
+        if (!run && input.direction !== "finish" && input.direction !== "undo") return reply(400, { error: "choose finish or undo" })
+        const request_ = run ? action() : undefined
+        publishing = true
+        try {
+          return reply(200, request_
+            ? await publish({ ...request_, root, backupDir, token: text(input.token), now: now(), build })
+            : await recoverPublish(root, input.direction as "finish" | "undo", build))
+        } finally {
+          publishing = false
+        }
+      }
+      default:
+        return reply(404, { error: "not found" })
+    }
+  }
+
   function sessionOf(request: Request) {
     const id = request.headers.get("authorization")?.match(/^Bearer ([\w-]+)$/)?.[1]
     const session = id ? sessions.get(id) : undefined
@@ -258,6 +319,8 @@ export function createApp({ root, backupDir, port, now = () => new Date() }: Opt
         sessions.delete(session.id)
         return reply(200, {})
       }
+      if (publishing && pathname !== "/api/render") return reply(409, { error: "publishing is running. try again in a moment" })
+      if (/^\/api\/(history|publish|og)/.test(pathname)) return workflow(request, url)
       return /^\/api\/(writeups|render)/.test(pathname) ? writeups(request, url) : backups(request, pathname)
     }
 
@@ -265,6 +328,7 @@ export function createApp({ root, backupDir, port, now = () => new Date() }: Opt
     if (pathname === "/api/dashboard") return reply(200, loadDashboard({ root, backupDir, now: now() }))
     if (pathname === "/api/art") return reply(200, loadArt(createSafeFs(root)))
     if (pathname.startsWith("/api/writeups")) return writeups(request, url)
+    if (/^\/api\/(history|publish)/.test(pathname)) return workflow(request, url)
     return backups(request, pathname)
   }
 
@@ -286,7 +350,7 @@ export function createApp({ root, backupDir, port, now = () => new Date() }: Opt
 
 export function startStudio(options: Options) {
   const app = createApp(options)
-  const server = Bun.serve({ hostname: "127.0.0.1", port: options.port, fetch: app.fetch })
+  const server = Bun.serve({ hostname: "127.0.0.1", port: options.port, fetch: app.fetch, idleTimeout: 240 })
   // port 0 means "any free one"
   app.port = server.port!
   const url = `http://127.0.0.1:${server.port}/`

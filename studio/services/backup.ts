@@ -8,15 +8,15 @@
   failed one can never be mistaken for, or damage, a good one. Nothing here
   deletes a finished backup.
 */
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { CONTENT_ROOTS, isContent, linked, NotAllowed, PRIVATE_DIR } from "../server/paths"
-import { Conflict, createStore, sha256, writeAtomic } from "../server/store"
+import { Conflict, createStore, rename, sha256, writeAtomic } from "../server/store"
 
 export class Invalid extends Error {}
 
-export type Kind = "manual" | "auto" | "before-restore" | "before-delete"
+export type Kind = "manual" | "auto" | "before-restore" | "before-delete" | "before-publish"
 export type Manifest = {
   version: 1
   id: string
@@ -115,7 +115,7 @@ export function createBackup({ root, dir, kind, now, onFile }: Create): Manifest
       excluded,
     }
     writeAtomic(join(partial, "manifest.json"), JSON.stringify(manifest, null, 2))
-    renameSync(partial, join(target, id))
+    rename(partial, join(target, id))
     return manifest
   } catch (error) {
     // only ever this run's own unfinished folder

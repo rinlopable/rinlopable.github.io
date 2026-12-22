@@ -179,8 +179,23 @@ export function publicEvent({ name, showNames, solves }: CtfEvent, writeups: Wri
 export type Writeup = { id: string; title: string; uid?: string; category?: string }
 
 /**
- * Which write-up is about which solve. A link you confirmed, or a uid in the
- * write-up ("solve:<uid>" or "ctfd:<event>/<challenge id>"), says so outright.
+ * What the public file has and the private list lacks, by uid, so renaming a
+ * competition is not mistaken for losing it. Building on such a list would erase solves.
+ */
+export const lostEvent = (local: CtfEvent[], published: PublicEvent[]) => {
+  const known = new Set(local.flatMap((e) => e.solves.map((s) => s.uid)))
+  return published.find((p) => {
+    if (p.solves?.length && p.solves.every((s) => s.uid)) return p.solves.some((s) => !known.has(s.uid))
+    const same = local.find((e) => eventSlug(e.name) === eventSlug(p.name))
+    return !same || same.solves.length < p.total
+  })
+}
+
+/**
+ * Which write-up is about which solve. A uid in the write-up ("solve:<uid>" or
+ * "ctfd:<event>/<challenge id>"), or a link you confirmed, says so outright and
+ * holds whatever the folder or the competition is called. The uid comes first: it
+ * travels with the file, while a path can be reused by another write-up.
  * A matching title is only a suggestion to ask about.
  */
 export function linkWriteups({ name, solves }: CtfEvent, writeups: Writeup[]) {
@@ -188,17 +203,17 @@ export function linkWriteups({ name, solves }: CtfEvent, writeups: Writeup[]) {
   const here = writeups.filter((w) => w.id.split("/")[0] === slug)
   const links = new Map<CtfSolve, string>()
   const claim = (matches: (w: Writeup, s: CtfSolve) => boolean) => {
-    for (const w of here) {
+    for (const w of writeups) {
       if ([...links.values()].includes(w.id)) continue
       const found = solves.find((s) => !links.has(s) && matches(w, s))
       if (found) links.set(found, w.id)
     }
   }
-  claim((w, s) => s.writeup === w.id)
   claim((w, s) => !!s.uid && w.uid === `solve:${s.uid}`)
+  claim((w, s) => s.writeup === w.id && !w.uid?.startsWith("solve:"))
   claim((w, s) => w.uid === `ctfd:${slug}/${s.ref}`)
 
-  const unmatched = here.filter((w) => ![...links.values()].includes(w.id))
+  const unmatched = here.filter((w) => ![...links.values()].includes(w.id) && !w.uid?.startsWith("solve:"))
   const suggestions = unmatched.flatMap((writeup) =>
     solves
       .filter((s) => !links.has(s) && !s.writeup && s.name.toLowerCase() === writeup.title.toLowerCase())

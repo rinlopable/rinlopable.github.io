@@ -4,8 +4,8 @@
 */
 import { rmSync } from "node:fs"
 import { join } from "node:path"
-import { eventSlug, parseEntries } from "../src/lib/activity"
-import { ctfEntries, publicEvent, withUids, type CtfEvent, type PublicEvent } from "../src/lib/ctfd"
+import { parseEntries } from "../src/lib/activity"
+import { ctfEntries, lostEvent, publicEvent, withUids, type CtfEvent, type PublicEvent } from "../src/lib/ctfd"
 import { DATA, PRIVATE, readJson, requireIgnored, ROOT, writeJson } from "./store"
 import { publishedWriteups } from "./writeups"
 
@@ -15,12 +15,8 @@ const PUBLIC = process.env.COMPETITIONS_FILE ?? join(ROOT, "data/competitions.js
 /** a list that lacks something already published was lost or is old: build nothing on it */
 export function loadEvents(): CtfEvent[] {
   const events = withUids(readJson<CtfEvent[]>(LIST, []))
-  for (const published of readJson<PublicEvent[]>(PUBLIC, [])) {
-    const local = events.find((e) => eventSlug(e.name) === eventSlug(published.name))
-    if (!local || local.solves.length < published.total) {
-      throw new Error(`${LIST} is missing solves of "${published.name}". restore it from your backup first`)
-    }
-  }
+  const lost = lostEvent(events, readJson<PublicEvent[]>(PUBLIC, []))
+  if (lost) throw new Error(`${LIST} is missing solves of "${lost.name}". restore it from your backup first`)
   return events
 }
 

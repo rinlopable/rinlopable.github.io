@@ -14,6 +14,21 @@ export class Conflict extends Error {}
 
 export const sha256 = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex")
 
+/**
+ * On Windows a virus scanner or indexer can hold a file it just saw for a moment,
+ * and renaming it fails until it lets go. Worth a second of patience, no more.
+ */
+export function rename(from: string, to: string) {
+  for (let wait = 10; ; wait *= 2) {
+    try {
+      return renameSync(from, to)
+    } catch (error) {
+      if (wait > 640 || !["EPERM", "EBUSY", "EACCES"].includes((error as { code?: string }).code ?? "")) throw error
+      Bun.sleepSync(wait)
+    }
+  }
+}
+
 /** written beside the target and renamed over it: whole, or not at all */
 export function writeAtomic(target: string, data: string | Uint8Array) {
   mkdirSync(dirname(target), { recursive: true })
@@ -23,7 +38,7 @@ export function writeAtomic(target: string, data: string | Uint8Array) {
     const handle = openSync(temp, "r+")
     fsyncSync(handle)
     closeSync(handle)
-    renameSync(temp, target)
+    rename(temp, target)
   } finally {
     rmSync(temp, { force: true })
   }
@@ -68,7 +83,7 @@ export function createStore(root: string) {
       const id = `${Date.now()}-${randomBytes(4).toString("hex")}`
       mkdirSync(inStudio("trash", id), { recursive: true })
       writeFileSync(inStudio("trash", id, "path.txt"), path)
-      renameSync(locate(path), inStudio("trash", id, "file"))
+      rename(locate(path), inStudio("trash", id, "file"))
       return id
     },
 
@@ -77,7 +92,7 @@ export function createStore(root: string) {
       const path = readFileSync(inStudio("trash", id, "path.txt"), "utf8")
       expectVersion(path, null)
       mkdirSync(dirname(locate(path)), { recursive: true })
-      renameSync(inStudio("trash", id, "file"), locate(path))
+      rename(inStudio("trash", id, "file"), locate(path))
       rmSync(inStudio("trash", id), { recursive: true })
     },
 
@@ -85,7 +100,7 @@ export function createStore(root: string) {
     move(from: string, to: string) {
       if (hash(to) !== null) throw new Conflict(`${to} already exists`)
       mkdirSync(dirname(locate(to)), { recursive: true })
-      renameSync(locate(from), locate(to))
+      rename(locate(from), locate(to))
     },
 
     /** where a trashed file came from */
@@ -95,18 +110,35 @@ export function createStore(root: string) {
     },
 
     /** keeps the current version, once per distinct content */
-    snapshot(path: string, now: Date) {
+    snapshot(path: string, now: Date, kind?: string) {
       const data = readFileSync(locate(path))
       const short = sha256(data).slice(0, 12)
       const folder = inStudio("history", path)
-      if (existsSync(folder) && readdirSync(folder).some((name) => name.endsWith(`-${short}`))) return
-      writeAtomic(join(folder, `${now.toISOString().replaceAll(/[:.]/g, "")}-${short}`), data)
+      if (existsSync(folder) && readdirSync(folder).some((name) => name.split(".")[0].endsWith(`-${short}`))) return
+      writeAtomic(join(folder, `${now.toISOString().replaceAll(/[:.]/g, "")}-${short}${kind ? `.${kind}` : ""}`), data)
     },
 
     snapshots(path: string) {
       locate(path)
       const folder = inStudio("history", path)
-      return existsSync(folder) ? readdirSync(folder).sort().reverse() : []
+      return existsSync(folder) ? readdirSync(folder).filter((n) => !n.endsWith(".studio-tmp")).sort().reverse() : []
+    },
+
+    readSnapshot(path: string, name: string) {
+      locate(path)
+      if (!/^\d{4}-\d\d-\d\dT\d{9}Z-[0-9a-f]{12}(\.\w+)?$/.test(name)) throw new NotAllowed(name)
+      return readFileSync(inStudio("history", path, name))
+    },
+
+    /** history follows a file to its new address */
+    moveHistory(from: string, to: string) {
+      locate(from)
+      locate(to)
+      const source = inStudio("history", from)
+      const target = inStudio("history", to)
+      if (!existsSync(source) || existsSync(target)) return
+      mkdirSync(dirname(target), { recursive: true })
+      rename(source, target)
     },
   }
 }

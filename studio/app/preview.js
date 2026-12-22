@@ -36,7 +36,9 @@ const opened = () => ({
   details: [...main.querySelectorAll("details")].map((n) => n.open),
 })
 
-function show({ html, images, theme }) {
+function show({ html, images, theme, blocks: keys }) {
+  blocks = keys ?? []
+  anchors = null
   for (const [ref, data] of Object.entries(images)) assets.set(ref, data)
   if (theme) document.documentElement.dataset.theme = theme
   const before = opened()
@@ -54,14 +56,36 @@ function show({ html, images, theme }) {
   scrollTo({ top: y, behavior: "instant" })
 }
 
-/** follow the editor: the same heading, and the same way towards the next one */
-function follow({ headings, index, fraction, ratio }) {
-  const tops = [...main.querySelectorAll("prose-content :is(h1,h2,h3,h4,h5,h6):not(.footnotes *)")].map(
-    (h) => h.getBoundingClientRect().top + scrollY - 16,
-  )
+const fingerprint = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "")
+let blocks = []
+let anchors = null
+
+/** where each of the editor's blocks ended up on the page; unmatched ones are skipped */
+function findAnchors() {
+  const nodes = [...main.querySelectorAll("prose-content > *")]
+  const texts = nodes.map((n) => fingerprint(n.textContent).slice(0, 200))
+  const found = []
+  let from = 0
+  blocks.forEach((key, i) => {
+    if (key.length < 4) return
+    for (let n = from; n < Math.min(nodes.length, from + 10); n++) {
+      if (!texts[n].includes(key)) continue
+      found.push([i, nodes[n].getBoundingClientRect().top + scrollY - 16])
+      from = n
+      return
+    }
+  })
+  return found
+}
+
+/** follow the editor: between the nearest two blocks both sides know about */
+function follow({ at, ratio }) {
+  anchors ??= findAnchors()
   const max = document.documentElement.scrollHeight - innerHeight
-  const stops = [0, ...tops, max]
-  const top = tops.length === headings ? stops[index] + (stops[index + 1] - stops[index]) * fraction : max * ratio
+  const stops = [[0, 0], ...anchors, [blocks.length, max]]
+  const next = stops.findIndex(([i]) => i > at)
+  const [a, b] = next > 0 ? [stops[next - 1], stops[next]] : [stops.at(-1), stops.at(-1)]
+  const top = anchors.length ? a[1] + (b[1] - a[1]) * ((at - a[0]) / Math.max(1e-6, b[0] - a[0])) : max * ratio
   scrollTo({ top: Math.max(0, Math.min(top, max)), behavior: "instant" })
 }
 
@@ -89,4 +113,5 @@ addEventListener("keydown", (event) => {
   }
 })
 
+new ResizeObserver(() => (anchors = null)).observe(main)
 tell({ type: "ready" })

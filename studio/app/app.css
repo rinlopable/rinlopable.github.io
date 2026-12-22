@@ -100,7 +100,7 @@ li b { font-weight: 500; font-variant-numeric: tabular-nums }
 .heat i.l4 { background: var(--lav) }
 
 /* backups and restore */
-.narrow { max-width: 720px; margin: 0 }
+.narrow > * { max-width: 720px }
 .back { color: var(--faint); font-size: 12px }
 .back:hover { color: var(--lav) }
 .btn.lav:not(:disabled) { border-color: var(--lav); color: var(--lav) }
@@ -236,7 +236,58 @@ body.editing main { padding: 0; display: flex; min-width: 0; height: 100vh }
 
 /* a phone-width window has room for the words or the sidebar, not both */
 @media (max-width: 700px) {
-  body.editing #side { display: none }
+  body:is(.editing, .reviewing) #side { display: none }
   .toolbar { flex-wrap: nowrap; overflow-x: auto }
   .tool-group { flex-shrink: 0 }
 }
+
+/* history, review and the social card */
+.editor-top .publish { padding: 2px 12px; min-height: 28px; font-size: 12.5px }
+.article-frame { width: 100%; height: 460px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg) }
+.og { display: flex; flex-direction: column; gap: 8px }
+.og-full { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line) }
+.og-small { display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 8px; max-width: 420px; font-size: 12px }
+.og-small > span { min-width: 0; overflow-wrap: anywhere }
+.og-small img { width: min(150px, 45%); flex-shrink: 0; height: auto; border-radius: 4px }
+.card-box summary { cursor: pointer; font-size: 12px; color: var(--soft) }
+.summary, .compare table { width: 100%; border-collapse: collapse; font-size: 13px }
+.summary th, .summary td, .compare th, .compare td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere }
+.summary th, .compare th { font-weight: 400; color: var(--soft); white-space: nowrap }
+.checks.error h2, .checks.error li { color: var(--warn) }
+.checks.error { border: 1px solid var(--warn); border-radius: 8px; padding: 4px 12px }
+.checks li:last-child { border-bottom: 0 }
+.checks li { align-items: baseline; min-height: 0; padding: 6px 0; font-size: 13px }
+.line { flex: none; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; font: 11.5px/1.7 PlexMono, monospace; color: var(--lav) }
+.line:hover { background: var(--lav-bg); border-color: var(--lav) }
+.solve-pick { border: 1px solid var(--warn); border-radius: 8px; padding: 6px 12px 10px }
+.solve-pick:has(:checked) { border-color: var(--line) }
+.solve-pick legend { padding: 0 6px; margin-left: -6px; font-weight: 500 }
+.solve-pick label { display: flex; gap: 10px; align-items: baseline; padding: 5px 0; cursor: pointer }
+.solve-pick input { accent-color: var(--lav) }
+.solve-pick small { display: block; color: var(--faint); font-size: 12px }
+.outcome { border: 1px solid var(--ok); border-radius: 8px; padding: 12px 16px }
+.outcome.ok h2 { color: var(--ok) }
+.outcome.check { border-color: var(--warn) }
+.outcome.check h2 { color: var(--warn) }
+.cause { overflow-wrap: anywhere }
+.log pre { margin-top: 10px; max-height: 45vh; overflow: auto; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font: 12px/1.65 PlexMono, monospace; white-space: pre-wrap; overflow-wrap: anywhere }
+#main h1:focus-visible { outline: none }
+.files li { overflow-wrap: anywhere }
+.publish-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--line) }
+.publish-bar .grow { flex: 1 }
+.history { display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); gap: 24px; align-items: start }
+.versions { list-style: none; padding: 0; margin: 0; max-height: 70vh; overflow: auto }
+.versions li { display: block; border: 0; padding: 0 }
+.versions button { display: flex; flex-direction: column; width: 100%; text-align: left; padding: 7px 10px; border-radius: 7px; font-size: 13px }
+.versions button[aria-pressed="true"] { background: var(--lav-bg); color: var(--lav) }
+.version-view { display: flex; flex-direction: column; gap: 10px; min-width: 0 }
+.compare { display: flex; flex-direction: column; gap: 8px; min-width: 0 }
+.compare h3 { font-size: 12px; color: var(--soft); margin: 4px 0 0 }
+.diff { font: 12.5px/1.7 PlexMono, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px }
+.diff .add, td.add { background: light-dark(#dcefdc, #1f3a26) }
+.diff .del, td.del { background: light-dark(#f6dede, #44262b) }
+.diff .skip { color: var(--faint) }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.summary .path { padding: 0 }
+@media (max-width: 560px) { .summary th { white-space: normal; overflow-wrap: normal } .publish-bar .grow { display: none } }
+@media (max-width: 800px) { .history { grid-template-columns: 1fr } .versions { max-height: 220px } }

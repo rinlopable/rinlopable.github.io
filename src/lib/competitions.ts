@@ -32,15 +32,26 @@ export function competitions(events: PublicEvent[], writeups: CompetitionWriteup
   const warnings: string[] = []
   const left = new Set(writeups.filter((w) => w.category !== "notes"))
 
+  // explicit links first, whatever the folder or the competition is called
+  const about = new Map<string, CompetitionWriteup>()
+  const link = (matches: (w: CompetitionWriteup, solve: PublicEvent["solves"][number]) => boolean) => {
+    for (const solve of events.flatMap((e) => e.solves)) {
+      const w = !about.has(solve.uid) && [...left].find((w) => matches(w, solve))
+      if (!w) continue
+      about.set(solve.uid, w)
+      left.delete(w)
+    }
+  }
+  link((w, solve) => w.uid === `solve:${solve.uid}`)
+  link((w, solve) => w.id === solve.writeup && !w.uid?.startsWith("solve:"))
+
   const rows = events.map((event): Competition => {
     const slug = eventSlug(event.name)
     const here = [...left].filter((w) => w.slug === slug || eventSlug(w.event) === slug)
     for (const w of here) left.delete(w)
 
-    const taken = new Set<CompetitionWriteup>()
     const solves = event.solves.map((solve): CompetitionSolve => {
-      const w = here.find((w) => !taken.has(w) && (solve.writeup === w.id || w.uid === `solve:${solve.uid}`))
-      if (w) taken.add(w)
+      const w = about.get(solve.uid)
       return {
         key: `solve:${solve.uid}`,
         category: solve.category,
@@ -52,7 +63,7 @@ export function competitions(events: PublicEvent[], writeups: CompetitionWriteup
 
     // an unlinked write-up may be one of the recorded solves: never count both
     const open = solves.filter((s) => !s.href)
-    for (const w of here.filter((w) => !taken.has(w))) {
+    for (const w of here) {
       const at = open.findIndex((s) => s.category === w.category)
       if (at < 0) {
         solves.push({ key: w.uid ?? w.id, category: w.category, day: w.day, name: w.title, href: w.href })

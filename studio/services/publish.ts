@@ -1,0 +1,519 @@
+/*
+  Publishing on this machine only: it prepares the files you then commit.
+
+  Each action is first worked out as a list of file changes, which is what the
+  review screen shows. Running it saves the old contents to a journal, writes,
+  builds the site, and puts everything back if anything fails. A journal left
+  behind by a crash can be finished or undone. No git, no deployment.
+*/
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs"
+import { join } from "node:path"
+import config from "../../astro.config"
+import { frontmatter } from "../../scripts/writeups"
+import { dayIn, eventSlug, parseEntries } from "../../src/lib/activity"
+import { competitions } from "../../src/lib/competitions"
+import { ctfEntries, lostEvent, publicEvent, type CtfEvent, type PublicEvent } from "../../src/lib/ctfd"
+import { Conflict, createStore, sha256, writeAtomic } from "../server/store"
+import { createBackup, Invalid, requireIgnored, resolveBackupDir } from "./backup"
+import { checkArticle, localPath, references, relativeLink, type Check } from "./checks"
+import { explain } from "./failure"
+import { joinDocument, patchFrontmatter, readHead, splitDocument } from "./frontmatter"
+import { places } from "./history"
+import { ctfEvents, filesIn, find, listWriteups, PUBLISHED, prune, solveList, WORKING } from "./writeups"
+
+export type Action = "publish" | "update" | "unpublish"
+export type Request = { id: string; action: Action; date?: string; slug?: string; markUpdated?: boolean; solve?: string }
+
+const SOLVES = "data/competitions.json"
+const CALENDAR = "data/activity/ctf-solved.json"
+const PRIVATE_LIST = "data/activity/private/ctfd.json"
+/** "none of these", said out loud */
+export const NO_SOLVE = "none"
+const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif)$/i
+
+/** path → new content, or null for a file that goes away */
+type Changes = Map<string, Buffer | null>
+
+const read = (root: string, path: string) => (existsSync(join(root, path)) ? readFileSync(join(root, path)) : null)
+const textOf = (root: string, path: string) => read(root, path)?.toString("utf8")
+const isDraftText = (text: string) => {
+  const data = frontmatter(text)
+  return !data || (data.draft !== undefined && data.draft !== false)
+}
+const idOf = (path: string, top: string) =>
+  path.slice(top.length + 1).replace(/\.md$/, "").replace(/\/index$/, "").toLowerCase()
+
+/** the published write-ups as they will be once `changes` are on disk */
+function publishedAfter(root: string, changes: Changes) {
+  const paths = new Set([...filesIn(root, PUBLISHED), ...[...changes.keys()].filter((p) => p.startsWith(`${PUBLISHED}/`))])
+  return [...paths].flatMap((path) => {
+    const inside = path.slice(PUBLISHED.length + 1)
+    if (!path.endsWith(".md") || inside.split("/").some((p) => p.startsWith("_"))) return []
+    const content = changes.has(path) ? changes.get(path) : read(root, path)
+    if (!content) return []
+    const text = content.toString("utf8")
+    if (isDraftText(text)) return []
+    const data = frontmatter(text)!
+    return [{ id: idOf(path, PUBLISHED), data }]
+  })
+}
+
+const json = (value: unknown) => Buffer.from(`${JSON.stringify(value, null, 2)}\n`)
+
+/** writes only what differs, ignoring line endings */
+function changeText(root: string, changes: Changes, path: string, next: Buffer) {
+  if (textOf(root, path)?.replaceAll("\r\n", "\n") !== next.toString("utf8").replaceAll("\r\n", "\n")) changes.set(path, next)
+}
+
+/** the public competition files, made the same way as `bun run activity:ctfd` makes them */
+function competitionFiles(root: string, changes: Changes, renamed: [string, string] | undefined, checks: Check[]) {
+  const events = structuredClone(ctfEvents(root)) as CtfEvent[]
+  if (!events.length) return
+  if (renamed) {
+    let touched = false
+    for (const solve of events.flatMap((e) => e.solves)) {
+      if (solve.writeup === renamed[0]) {
+        solve.writeup = renamed[1]
+        touched = true
+      }
+    }
+    if (touched) changes.set(PRIVATE_LIST, json(events))
+  }
+  if (events.some((e) => e.solves.some((s) => !s.uid))) {
+    checks.push({ level: "error", message: "some recorded solves have no id yet. run `bun run activity:ctfd` once, then try again" })
+    return
+  }
+  const lost = lostEvent(events, JSON.parse(textOf(root, SOLVES) ?? "[]") as PublicEvent[])
+  if (lost) {
+    checks.push({ level: "error", message: `your private solve list is missing solves of "${lost.name}". restore it from a backup first` })
+    return
+  }
+
+  const writeups = publishedAfter(root, changes).map(({ id, data }) => ({
+    id,
+    title: String(data.title ?? ""),
+    uid: typeof data.uid === "string" ? data.uid : undefined,
+    category: typeof data.category === "string" ? data.category : undefined,
+  }))
+  const publicList = events.map((e) => publicEvent(e, writeups))
+  changeText(root, changes, SOLVES, json(publicList))
+  changeText(root, changes, CALENDAR, json(parseEntries(ctfEntries(events, writeups))))
+
+  // the folder's own event name, so a write-up is matched to its competition
+  const names = new Map(writeups.map((w) => {
+    const slug = w.id.split("/")[0]
+    const name = [`${PUBLISHED}/${slug}/event.yaml`, `drafts/${slug}/event.yaml`].map((p) => yamlOf(textOf(root, p))?.name).find(Boolean)
+    return [slug, typeof name === "string" ? name : slug]
+  }))
+  const rows = writeups.map((w) => ({
+    id: w.id,
+    uid: w.uid,
+    title: w.title,
+    href: `/writeups/${w.id}`,
+    category: w.category ?? "misc",
+    slug: w.id.split("/")[0],
+    event: names.get(w.id.split("/")[0]) ?? w.id.split("/")[0],
+  }))
+  for (const warning of competitions(publicList, rows).warnings) checks.push({ level: "warning", message: `possible double count: ${warning}` })
+}
+
+const yamlOf = (text: string | undefined) => (text === undefined ? undefined : (Bun.YAML.parse(text) as Record<string, unknown> | null) ?? {})
+const orderOf = (data: Record<string, unknown> | undefined) =>
+  Array.isArray(data?.order) ? (data.order as unknown[]).map(String) : []
+
+/** the public event.yaml: its order names published write-ups only, and never the team */
+function eventFile(root: string, changes: Changes, event: string, renamed: [string, string] | undefined, checks: Check[]) {
+  const path = `${PUBLISHED}/${event}/event.yaml`
+  const draftPath = `drafts/${event}/event.yaml`
+  const current = textOf(root, path)
+  const draft = textOf(root, draftPath)
+  const published = publishedAfter(root, changes).flatMap(({ id }) => (id.startsWith(`${event}/`) ? [id.slice(event.length + 1)] : []))
+  const rename = (slug: string) => (renamed && slug === renamed[0].split("/")[1] ? renamed[1].split("/")[1] : slug)
+  const wanted = [...new Set([...orderOf(yamlOf(draft)), ...orderOf(yamlOf(current))].map(rename))]
+
+  if (!published.length) {
+    // nothing public is left in this group: keep its details with the drafts
+    if (current !== undefined) {
+      if (draft === undefined) changes.set(draftPath, Buffer.from(current))
+      changes.set(path, null)
+    }
+    return
+  }
+  const source = current ?? draft
+  if (source === undefined) return
+  const order = wanted.length ? [...wanted.filter((s) => published.includes(s)), ...published.filter((s) => !wanted.includes(s)).sort()] : []
+  const hidden = wanted.filter((s) => !published.includes(s))
+  if (hidden.length) checks.push({ level: "info", message: `left out of the public event file because they are not published: ${hidden.join(", ")}` })
+  if (yamlOf(source)!.team !== undefined) checks.push({ level: "info", message: "the team name is not copied to the public event file" })
+
+  const patched = patchFrontmatter(source.replaceAll("\r\n", "\n").replace(/\n+$/, ""), {
+    team: undefined,
+    order: order.length ? order : undefined,
+  })
+  changeText(root, changes, path, Buffer.from(`${patched}\n`))
+  // unpublishing needs the full order to stay somewhere private
+  if (draft === undefined && current !== undefined && hidden.length) changes.set(draftPath, Buffer.from(current))
+}
+
+const day = (value: unknown) =>
+  value instanceof Date ? value.toISOString().slice(0, 10) : typeof value === "string" && value ? value.slice(0, 10) : undefined
+
+function privateNames(root: string, event: string) {
+  const names: string[] = []
+  for (const path of [`drafts/${event}/event.yaml`, `${PUBLISHED}/${event}/event.yaml`]) {
+    const team = yamlOf(textOf(root, path))?.team
+    if (typeof team === "string") names.push(team)
+  }
+  const accounts = textOf(root, "data/activity/private/accounts.json")
+  if (accounts) {
+    for (const account of Object.values(JSON.parse(accounts) as Record<string, { username?: string }>)) {
+      if (account?.username) names.push(account.username)
+    }
+  }
+  return [...new Set(names)]
+}
+
+export function plan(root: string, input: Request, now: Date) {
+  const { id, action } = input
+  const doc = find(root, id)
+  const changes: Changes = new Map()
+  const checks: Check[] = []
+  const add = (level: Check["level"], message: string) => checks.push({ level, message })
+
+  const inSrc = doc.path.startsWith(`${PUBLISHED}/`)
+  const live = doc.status === "published"
+  if (action === "publish" && live) throw new Invalid("this is already published. apply its changes instead")
+  if (action !== "publish" && !live) throw new Invalid("this is not published")
+  const copy = `${WORKING}/${id}/index.md`
+  const working = inSrc && existsSync(join(root, copy))
+
+  const slug = input.slug?.trim() || id.split("/")[1]
+  const event = id.split("/")[0]
+  const next = action === "update" ? `${event}/${slug}` : id
+  const renamed: [string, string] | undefined = next !== id ? [id, next] : undefined
+  if (action === "update" && !working && !renamed) throw new Invalid("there are no changes to apply")
+  if (action === "unpublish" && working) throw new Invalid("apply or discard the working copy first, then unpublish")
+  if (renamed) {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new Invalid("the slug needs lowercase letters, numbers and dashes")
+    add("warning", `the address changes: links to /writeups/${id}/ will stop working. there is no redirect`)
+  }
+
+  const source = working ? copy : doc.path
+  const sourceFolder = doc.path.endsWith("/index.md") ? doc.path.slice(0, -"/index.md".length) : null
+  const raw = readFileSync(join(root, source), "utf8")
+  const parts = splitDocument(raw)
+  let data: Record<string, unknown> = {}
+  try {
+    data = readHead(parts.head)
+    if (!parts.head.trim()) add("error", "there is no frontmatter")
+  } catch {
+    throw new Invalid("the frontmatter cannot be read. fix it in your editor first; nothing was changed")
+  }
+  const body = parts.body.replaceAll("\r\n", "\n")
+
+  const uid = typeof data.uid === "string" ? data.uid : undefined
+  const solves = ctfEvents(root).flatMap((e) => e.solves.map((s) => ({ ...s, event: e.name, showNames: (e as CtfEvent).showNames })))
+  const known = solveList(root)
+  const free = known.filter((s) => !s.writeup)
+  const linkedId = uid?.startsWith("solve:") ? uid.slice(6) : uid ? undefined : known.find((s) => s.writeup === id)?.uid
+  let linked = solves.find((s) => linkedId && s.uid === linkedId)
+
+  // nobody said which solve this is: offer the free ones, never pick one
+  const inEvent = listWriteups(root).find((w) => w.id === id)!.group
+  const eventIs = (s: { eventSlug: string }) => s.eventSlug === event || s.eventSlug === eventSlug(inEvent.name)
+  const candidates = action !== "publish" || linked || uid || inEvent.kind !== "competition" || data.category === "notes"
+    ? []
+    : known.some(eventIs) ? free.filter(eventIs) : free
+  if (candidates.length && input.solve !== NO_SOLVE) {
+    if (input.solve) {
+      if (!candidates.some((s) => s.uid === input.solve)) throw new Invalid("that solve is not free to link")
+      linked = solves.find((s) => s.uid === input.solve)
+    } else add("error", "choose which recorded solve this is about, so it is never counted twice")
+  }
+  if (uid?.startsWith("solve:") && solves.length && !linked) add("error", `the linked solve does not exist: ${uid}`)
+  if (uid && listWriteups(root).some((w) => w.id !== id && w.uid === uid && w.status === "published")) {
+    add("error", `another published write-up already uses the id ${uid}`)
+  }
+
+  const today = dayIn(now)
+  const originalDate = day(data.date) ?? (inSrc ? day(frontmatter(textOf(root, doc.path)!)?.date) : undefined)
+  const date = input.date || originalDate || today
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date) {
+    throw new Invalid("the publication date must be a real date")
+  }
+  if (action !== "unpublish" && date > today) add("warning", "the publication date is in the future; the site shows the article right away anyway")
+  if (action === "publish" && originalDate) add("info", `it keeps its earlier publication date, ${originalDate}`)
+
+  // where images are looked for, nearest first
+  const folders = [...(working ? [`${WORKING}/${id}`] : []), ...(sourceFolder ? [sourceFolder] : [])]
+  const find_ = (path: string) => folders.map((f) => `${f}/${path}`).find((p) => !path.includes("..") && existsSync(join(root, p)))
+  const assets = [...new Set(folders.flatMap((f) => filesIn(root, f).filter((p) => p.startsWith(`${f}/assets/`)).map((p) => p.slice(f.length + 1))))]
+  const wanted = [...new Set([
+    ...references(body).filter((r) => r.image && relativeLink(r.target)).map((r) => localPath(r.target)),
+    ...(typeof data.cover === "string" && data.cover ? [localPath(data.cover)] : []),
+  ])].filter((path) => IMAGE.test(path) && find_(path))
+
+  const folderForm = sourceFolder !== null || wanted.length > 0
+  let destination = ""
+
+  if (action === "unpublish") {
+    destination = sourceFolder ? `drafts/${id}/index.md` : `drafts/${id}.md`
+    for (const other of [`drafts/${id}/index.md`, `drafts/${id}.md`]) {
+      if (existsSync(join(root, other))) add("error", `there is already a draft at ${other}`)
+    }
+    changes.set(destination, Buffer.from(joinDocument({ ...parts, head: patchFrontmatter(parts.head, { draft: true }) })))
+    changes.set(doc.path, null)
+    for (const path of sourceFolder ? filesIn(root, sourceFolder) : []) {
+      if (path === doc.path) continue
+      const to = `drafts/${id}/${path.slice(sourceFolder!.length + 1)}`
+      const there = read(root, to)
+      if (there && sha256(there) !== sha256(read(root, path)!)) add("error", `a different file is already at ${to}`)
+      else if (!there) changes.set(to, read(root, path))
+      changes.set(path, null)
+    }
+    add("info", "unpublishing here does not remove it from git history, or from copies others have made")
+  } else {
+    destination = inSrc && !renamed ? doc.path : `${PUBLISHED}/${next}${folderForm ? "/index.md" : ".md"}`
+    if (destination !== doc.path || !inSrc) {
+      const clash = [`${PUBLISHED}/${next}`, `${PUBLISHED}/${next}.md`].some((p) => p !== doc.path && existsSync(join(root, p)))
+      if (clash || listWriteups(root).some((w) => w.id === next && w.id !== id)) add("error", `there is already a write-up at ${next}`)
+    }
+    const head = patchFrontmatter(parts.head, {
+      draft: undefined,
+      date,
+      ...(input.markUpdated && action === "update" && { updated: today }),
+      // the link to the solve travels with the file
+      ...(!uid && linked?.uid && { uid: `solve:${linked.uid}` }),
+    })
+    changes.set(destination, Buffer.from(joinDocument({ ...parts, head })))
+
+    const target = destination.endsWith("/index.md") ? destination.slice(0, -"/index.md".length) : `${PUBLISHED}/${event}`
+    for (const path of wanted) {
+      const from = find_(path)!
+      const to = `${target}/${path}`
+      const content = read(root, from)!
+      if (!read(root, to) || sha256(read(root, to)!) !== sha256(content)) changes.set(to, content)
+      // a draft's own picture moves; anything unused stays private where it is
+      if (!inSrc && from !== to) changes.set(from, null)
+    }
+    if (!inSrc) changes.set(doc.path, null)
+    if (renamed) {
+      for (const path of sourceFolder ? filesIn(root, sourceFolder) : [doc.path]) {
+        if (path === doc.path) changes.set(path, null)
+        else {
+          changes.set(`${PUBLISHED}/${next}/${path.slice(sourceFolder!.length + 1)}`, read(root, path))
+          changes.set(path, null)
+        }
+      }
+    }
+    if (working) {
+      for (const path of filesIn(root, `${WORKING}/${id}`)) changes.set(path, null)
+    }
+  }
+
+  eventFile(root, changes, event, renamed, checks)
+  // while the solve still has to be chosen, that one question is enough
+  const undecided = candidates.length > 0 && !input.solve
+  const counted: Check[] = []
+  competitionFiles(root, changes, renamed, counted)
+  checks.push(...counted.filter((c) => !undecided || c.level === "error"))
+
+  const published = new Set(publishedAfter(root, changes).map((w) => w.id))
+  if (action !== "unpublish") {
+    const others = listWriteups(root).filter((w) => w.status === "draft" && w.id !== id)
+    checks.push(...checkArticle({
+      meta: { ...data, title: data.title ?? "", category: data.category ?? "" },
+      body,
+      has: (path) => find_(path) !== undefined,
+      assets,
+      published,
+      draftTitles: others.map((w) => w.title),
+      privateNames: privateNames(root, event),
+    }))
+    if (inSrc && working && doc.path && existsSync(join(root, WORKING, id, "base.txt")) && readFileSync(join(root, WORKING, id, "base.txt"), "utf8") !== createStore(root).hash(doc.path)) {
+      add("warning", "the published file changed after you started this working copy. read the changes carefully")
+    }
+    if (linked?.showNames) add("warning", `names are public for ${linked.event}: every recorded challenge name there, drafts included, is published`)
+  }
+
+  const store = createStore(root)
+  const files = [...changes]
+    .map(([path, content]) => ({
+      path,
+      change: content === null ? "remove" : existsSync(join(root, path)) ? "change" : "add",
+      public: (path.startsWith("src/") || path.startsWith("data/")) && !path.startsWith("data/activity/private/"),
+      before: store.hash(path),
+      after: content === null ? null : sha256(content),
+    }))
+    .sort((a, b) => Number(b.public) - Number(a.public) || a.path.localeCompare(b.path))
+
+  const groupName = listWriteups(root).find((w) => w.id === id)!.group.name
+  const parsed = (text: string) => {
+    const p = splitDocument(text)
+    let meta: Record<string, unknown> = {}
+    try {
+      meta = Object.fromEntries(Object.entries(readHead(p.head)).map(([k, v]) => [k, v instanceof Date ? v.toISOString().slice(0, 10) : v]))
+    } catch {}
+    return { meta, body: p.body.replaceAll("\r\n", "\n") }
+  }
+  const after = changes.get(destination)!.toString("utf8")
+
+  return {
+    changes,
+    destination,
+    token: sha256(JSON.stringify([action, id, next, date, files.map((f) => [f.path, f.before, f.after])])),
+    review: {
+      id,
+      next,
+      action,
+      date,
+      title: String(data.title ?? ""),
+      category: String(data.category ?? ""),
+      group: groupName,
+      url: new URL(`/writeups/${next}/`, config.site!).href,
+      oldUrl: renamed && new URL(`/writeups/${id}/`, config.site!).href,
+      solved: day(data.solved),
+      written: day(data.written),
+      tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
+      difficulty: data.difficulty ? String(data.difficulty) : undefined,
+      points: typeof data.points === "number" ? data.points : undefined,
+      challengeAuthor: data.challengeAuthor ? String(data.challengeAuthor) : undefined,
+      minutes: Math.max(1, Math.ceil(body.split(/\s+/).filter(Boolean).length / 200)),
+      choices: candidates.map((s) => ({ uid: s.uid, name: s.name, category: s.category, day: s.day, event: s.event })),
+      chosen: candidates.length ? input.solve : undefined,
+      solve: linked && { name: linked.name, category: linked.category, day: linked.day, event: linked.event },
+      article: parsed(after),
+      before: action === "update" ? parsed(readFileSync(join(root, doc.path), "utf8")) : undefined,
+      files: files.map(({ path, change, public: open }) => ({ path, change, public: open })),
+      checks,
+    },
+    files,
+  }
+}
+
+/* the transaction */
+
+export type Build = (root: string) => Promise<{ ok: boolean; log: string }>
+
+const BUILD_MINUTES = 5
+
+/** one fixed command, nothing from a request reaches it */
+export const siteBuild: Build = async (root) => {
+  const child = Bun.spawn([process.execPath, "run", "build"], { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" } })
+  let late = ""
+  const timer = setTimeout(() => {
+    late = `\nstudio stopped the build after ${BUILD_MINUTES} minutes`
+    child.kill()
+  }, BUILD_MINUTES * 60_000)
+  const [out, errors, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+  clearTimeout(timer)
+  return { ok: code === 0, log: `${out}\n${errors}${late}`.trim().slice(-20_000) }
+}
+
+type Op = { path: string; before: string | null; after: string | null }
+type Journal = { action: Action; id: string; next: string; started: string; ops: Op[] }
+
+const journalDir = (root: string) => join(root, ".studio/journal/publish")
+const journalFile = (root: string) => join(root, ".studio/journal/publish.json")
+
+export const pendingPublish = (root: string): Journal | null =>
+  existsSync(journalFile(root)) ? (JSON.parse(readFileSync(journalFile(root), "utf8")) as Journal) : null
+
+/** puts each file in its before or after state, leaving alone anything edited since */
+function apply(root: string, journal: Journal, direction: "after" | "before") {
+  const store = createStore(root)
+  const skipped: string[] = []
+  journal.ops.forEach((op, i) => {
+    const goal = op[direction]
+    const other = op[direction === "after" ? "before" : "after"]
+    const current = store.hash(op.path)
+    if (current === goal) return
+    if (current !== other) return void skipped.push(op.path)
+    if (goal === null) store.trash(op.path, current!)
+    else store.write(op.path, readFileSync(join(journalDir(root), `${i}.${direction}`)), { expect: current })
+  })
+  // folders a removal left empty
+  for (const op of journal.ops) {
+    const folder = op.path.slice(0, op.path.lastIndexOf("/")).replace(/\/assets$/, "")
+    if (store.hash(op.path) === null && (folder.startsWith("drafts/") || folder.startsWith(`${PUBLISHED}/`))) prune(root, folder)
+  }
+  return skipped
+}
+
+const clearJournal = (root: string) => {
+  rmSync(journalFile(root), { force: true })
+  rmSync(journalDir(root), { recursive: true, force: true })
+}
+
+type Run = Request & { root: string; backupDir: string; token: string; now: Date; build: Build; onWrite?: () => void }
+
+export async function publish({ root, backupDir, token, now, build, onWrite, ...input }: Run) {
+  if (pendingPublish(root)) throw new Conflict("an earlier publish was interrupted. finish it or undo it first")
+  const work = plan(root, input, now)
+  if (work.token !== token) throw new Conflict("files changed since the review. look at it again")
+  const errors = work.review.checks.filter((c) => c.level === "error")
+  if (errors.length) throw new Invalid(`fix these first: ${errors.map((e) => e.message).join("; ")}`)
+  requireIgnored(root, work.files.map((f) => f.path))
+
+  createBackup({ root, dir: resolveBackupDir(root, backupDir), kind: "before-publish", now })
+  const store = createStore(root)
+  for (const path of places(work.review.id)) if (store.hash(path) !== null) store.snapshot(path, now, "publish")
+
+  clearJournal(root)
+  mkdirSync(journalDir(root), { recursive: true })
+  const ops: Op[] = work.files.map(({ path, before, after }, i) => {
+    if (before !== null) writeAtomic(join(journalDir(root), `${i}.before`), store.read(path))
+    if (after !== null) writeAtomic(join(journalDir(root), `${i}.after`), work.changes.get(path)!)
+    return { path, before, after }
+  })
+  const journal: Journal = { action: input.action, id: work.review.id, next: work.review.next, started: now.toISOString(), ops }
+  writeAtomic(journalFile(root), JSON.stringify(journal, null, 2))
+
+  try {
+    apply(root, journal, "after")
+    onWrite?.()
+  } catch (error) {
+    apply(root, journal, "before")
+    clearJournal(root)
+    throw error
+  }
+  return settle(root, journal, build)
+}
+
+/** builds the site with the changes in place; a failure undoes them */
+async function settle(root: string, journal: Journal, build: Build) {
+  let result: Awaited<ReturnType<Build>>
+  try {
+    result = await build(root)
+  } catch (error) {
+    result = { ok: false, log: (error as Error).message }
+  }
+  if (!result.ok) {
+    const skipped = apply(root, journal, "before")
+    clearJournal(root)
+    return { ok: false as const, ...explain(result.log, root), skipped, files: [] as string[] }
+  }
+  if (journal.next !== journal.id) {
+    const store = createStore(root)
+    places(journal.id).forEach((path, i) => store.moveHistory(path, places(journal.next)[i]))
+  }
+  clearJournal(root)
+  return { ok: true as const, log: result.log, skipped: [] as string[], files: journal.ops.map((o) => o.path) }
+}
+
+export async function recoverPublish(root: string, direction: "finish" | "undo", build: Build) {
+  const journal = pendingPublish(root)
+  if (!journal) throw new Invalid("there is nothing to recover")
+  if (direction === "undo") {
+    const skipped = apply(root, journal, "before")
+    clearJournal(root)
+    return { ok: true, skipped, log: "", files: [] as string[] }
+  }
+  const skipped = apply(root, journal, "after")
+  if (skipped.length) {
+    apply(root, journal, "before")
+    clearJournal(root)
+    return { ok: false, skipped, log: "files were edited since, so it was undone instead", files: [] as string[] }
+  }
+  return settle(root, journal, build)
+}

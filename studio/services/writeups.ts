@@ -13,14 +13,14 @@ import { Conflict, createStore, sha256, writeAtomic } from "../server/store"
 import { createBackup, Invalid, requireIgnored, resolveBackupDir } from "./backup"
 import { joinDocument, patchFrontmatter, readHead, splitDocument } from "./frontmatter"
 
-const PUBLISHED = "src/content/writeups"
-const WORKING = "drafts/_working"
+export const PUBLISHED = "src/content/writeups"
+export const WORKING = "drafts/_working"
 
 const day = (value: unknown) =>
   value instanceof Date ? value.toISOString().slice(0, 10) : typeof value === "string" ? value.slice(0, 10) : undefined
 
 /** the frontmatter of a file, or nothing if it cannot be read */
-function headOf(text: string) {
+export function headOf(text: string) {
   try {
     return readHead(splitDocument(text).head)
   } catch {
@@ -81,7 +81,7 @@ export function listWriteups(root: string) {
     .sort((a, b) => b.edited.localeCompare(a.edited) || a.title.localeCompare(b.title))
 }
 
-function find(root: string, id: string) {
+export function find(root: string, id: string) {
   const found = listWriteups(root).find((w) => w.id === id)
   if (!found) throw new Invalid(`no write-up "${id}"`)
   const inPlace = found.path.startsWith("drafts/")
@@ -100,17 +100,23 @@ function find(root: string, id: string) {
 
 type Solve = { uid?: string; name: string; category: string; day?: string; writeup?: string }
 
-function ctfEvents(root: string): { name: string; solves: Solve[] }[] {
+export function ctfEvents(root: string): { name: string; solves: Solve[] }[] {
   const file = join(root, "data/activity/private/ctfd.json")
   return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as { name: string; solves: Solve[] }[]) : []
 }
 
+/**
+ * Each solve with the write-up it belongs to. The uid inside a file decides; the
+ * path in the private list only counts for a file that names no solve itself, so
+ * an address used again by another write-up never inherits someone else's solve.
+ */
 export function solveList(root: string) {
   const writeups = listWriteups(root)
   return ctfEvents(root).flatMap((event) =>
     event.solves.flatMap((solve) => {
       if (!solve.uid) return []
-      const linked = writeups.find((w) => w.uid === `solve:${solve.uid}`)?.id ?? solve.writeup
+      const byPath = writeups.find((w) => w.id === solve.writeup)
+      const linked = writeups.find((w) => w.uid === `solve:${solve.uid}`)?.id ?? (byPath?.uid?.startsWith("solve:") ? undefined : solve.writeup)
       return [{ uid: solve.uid, event: event.name, eventSlug: eventSlug(event.name), name: solve.name, category: solve.category, day: solve.day, writeup: linked }]
     }),
   )
@@ -118,7 +124,7 @@ export function solveList(root: string) {
 
 /* reading */
 
-const META = ["title", "category", "solved", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt"] as const
+export const META = ["title", "category", "solved", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt"] as const
 
 function images(root: string, folders: string[], texts: string) {
   const seen = new Map<string, { name: string; ref: string; size: number; used: boolean }>()
@@ -155,7 +161,7 @@ export function openWriteup(root: string, id: string) {
     }),
   )
   const uid = typeof data.uid === "string" ? data.uid : undefined
-  const recorded = ctfEvents(root).flatMap((e) => e.solves).find((s) => s.writeup === id)?.uid
+  const recorded = solveList(root).find((s) => s.writeup === id && uid === undefined)?.uid
   const base = join(root, WORKING, id, "base.txt")
   const texts = [raw.toString("utf8"), ...(doc.inPlace ? [] : [readFileSync(join(root, doc.path), "utf8")])].join("\n")
   return {
@@ -190,7 +196,7 @@ const newSlug = /^[a-z0-9][a-z0-9-]*$/
 const realDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value)
 
 /** the website's schema, for the fields studio can set. empty means "remove" */
-function check(key: string, value: unknown): unknown {
+export function check(key: string, value: unknown): unknown {
   const empty = value === "" || value === null || value === undefined || (Array.isArray(value) && value.length === 0)
   if (key === "title" || key === "category") {
     if (typeof value !== "string" || !value.trim()) throw new Invalid(`${key} is required`)
@@ -327,7 +333,7 @@ export function duplicateWriteup(root: string, id: string) {
   return copy
 }
 
-function filesIn(root: string, folder: string): string[] {
+export function filesIn(root: string, folder: string): string[] {
   if (!existsSync(join(root, folder))) return []
   return readdirSync(join(root, folder), { withFileTypes: true }).flatMap((item) => {
     const path = `${folder}/${item.name}`
@@ -336,7 +342,7 @@ function filesIn(root: string, folder: string): string[] {
 }
 
 /** removes folders a move or delete left empty; rmdir refuses anything with content */
-function prune(root: string, folder: string) {
+export function prune(root: string, folder: string) {
   for (const path of [`${folder}/assets`, folder, dirname(folder).replaceAll("\\", "/")]) {
     if (path === "drafts" || path === ".") continue
     try {
@@ -362,7 +368,7 @@ export function moveWriteup(root: string, id: string, to: { slug?: string; event
   if (store.hash(doc.path) !== to.hash) throw new Conflict("this write-up changed somewhere else. nothing was moved")
 
   // a link recorded by id would be lost: keep it with the file instead
-  const recorded = ctfEvents(root).flatMap((e) => e.solves).find((s) => s.writeup === id)?.uid
+  const recorded = solveList(root).find((s) => s.writeup === id)?.uid
   const data = headOf(store.read(doc.path).toString("utf8"))
   if (recorded && data && data.uid === undefined) {
     const parts = splitDocument(store.read(doc.path).toString("utf8"))
@@ -373,9 +379,11 @@ export function moveWriteup(root: string, id: string, to: { slug?: string; event
     for (const path of filesIn(root, doc.folder)) {
       store.move(path, writable(root, `drafts/${next}/${path.slice(doc.folder.length + 1)}`))
     }
+    store.moveHistory(doc.path, `drafts/${next}/index.md`)
     prune(root, doc.folder)
   } else {
     store.move(doc.path, writable(root, `drafts/${next}.md`))
+    store.moveHistory(doc.path, `drafts/${next}.md`)
   }
   return next
 }

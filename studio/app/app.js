@@ -4,6 +4,8 @@ import {
 } from "./ui.js"
 import { openEditor } from "./editor.js"
 import { newWriteup, writeupsPage } from "./writeups.js"
+import { historyPage } from "./history.js"
+import { interruptedPublish, reviewPage } from "./review.js"
 
 const root = document.documentElement
 /** the open editor: it survives a lock, and is asked before you leave it */
@@ -22,7 +24,7 @@ const SECTIONS = [
 ]
 
 function sidebar() {
-  const here = /^#\/(writeups|new|edit)/.test(route) ? "writeups" : "dashboard"
+  const here = /^#\/(writeups|new|edit|history|review|unpublish)/.test(route) ? "writeups" : "dashboard"
   $("#nav").replaceChildren(
     ...SECTIONS.map(([name, icon, to]) =>
       el(
@@ -126,7 +128,7 @@ const fix = (button, action) =>
 const fileList = (title, files, open) =>
   files.length > 0 && el("details", { open }, el("summary", {}, `${title} · ${files.length}`), el("ul", { class: "files" }, files.map((f) => el("li", {}, f))))
 
-const BACKUP_KINDS = { auto: "automatic", "before-restore": "safety copy", "before-delete": "safety copy" }
+const BACKUP_KINDS = { auto: "automatic", "before-restore": "safety copy", "before-delete": "safety copy", "before-publish": "safety copy" }
 
 async function showBackups() {
   const { dir, backups, interrupted: broken } = await api("/api/backups")
@@ -271,6 +273,8 @@ async function showDashboard() {
   if (route !== "#/") return
   $("#main").replaceChildren(dashboard(data))
   wakeCat()
+  const broken = await interruptedPublish(showDashboard)
+  if (broken && route === "#/") $("#main .page").prepend(broken)
 }
 
 const message = (text) => $("#main").replaceChildren(el("p", { class: "soft state" }, text))
@@ -280,6 +284,7 @@ function closeEditor() {
   editor?.destroy()
   editor = null
   document.body.classList.remove("editing")
+  document.body.classList.toggle("reviewing", /^#\/(history|review|unpublish)\//.test(location.hash))
   root.classList.remove("focus")
 }
 
@@ -295,6 +300,9 @@ async function show() {
   sidebar()
   try {
     if (route.startsWith("#/edit/")) editor = await openEditor(decodeURIComponent(route.slice(7)))
+    else if (route.startsWith("#/history/")) await historyPage(decodeURIComponent(route.slice(10)))
+    else if (route.startsWith("#/review/")) await reviewPage(decodeURIComponent(route.slice(9)))
+    else if (route.startsWith("#/unpublish/")) await reviewPage(decodeURIComponent(route.slice(12)), true)
     else if (route === "#/writeups") await writeupsPage()
     else if (route === "#/new") await newWriteup()
     else if (route === "#/backups") await showBackups()

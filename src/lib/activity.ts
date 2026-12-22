@@ -244,9 +244,9 @@ export function collect(entries: Entry[], writeups: WriteupSource[], today: stri
   const recorded = records.filter((r) => r.source === "ctf" && r.origin === "import" && !r.writeup)
   for (const r of [...records]) {
     if (r.origin !== "writeup" || r.kind !== "solve" || !r.writeup) continue
-    const slug = r.writeup.split("/")[0]
+    const slugs = [r.writeup.split("/")[0], eventSlug(r.event ?? "")]
     const at = recorded.findIndex(
-      (c) => eventSlug(c.event ?? "") === slug && c.category === r.category,
+      (c) => slugs.includes(eventSlug(c.event ?? "")) && c.category === r.category,
     )
     if (at < 0) continue
     recorded.splice(at, 1)

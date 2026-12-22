@@ -329,7 +329,7 @@ bun run studio
 it prints a link that works once, within two minutes (press enter for a new one). `ctrl+c`
 stops it. it listens on `127.0.0.1` only. `STUDIO_PORT` changes the port (default 4310).
 
-it has a dashboard, a write-up editor, and backups.
+it has a dashboard, a write-up editor, version history, a publish review, and backups.
 
 ### writing
 
@@ -348,15 +348,42 @@ article's `assets/` folder.
 | `ctrl+b`, `ctrl+i`, `ctrl+shift+x` | bold, italic, strikethrough |
 | ``ctrl+` ``, `ctrl+k` | inline code, link |
 | `ctrl+alt+1` to `4` | heading 1 to 4 |
-| `ctrl+alt+m`, `ctrl+alt+h` | inline math, inline spoiler |
+| `ctrl+alt+m`, `ctrl+alt+shift+m`, `ctrl+alt+h` | inline math, display math, inline spoiler |
 | `ctrl+alt+w`, `s`, `p` | write, split, preview |
 | `ctrl+shift+f`, `esc` | focus mode, leave it |
 | `ctrl+f`, `ctrl+z`, `ctrl+y` | find, undo, redo |
 
+### history
+
+"history" in the editor lists earlier versions, compares one with now (details and text), and
+restores it. what you had stays in the list, and nothing is deleted automatically. restoring
+a published article only changes its working copy.
+
+### publishing
+
+"review & publish" shows everything first: the address, dates, social card, article, the
+files that become public, and checks. errors block; warnings are your call. nothing in the
+article is ever changed for you. spoilers only hide text on screen, so the source still has it.
+click a line number to jump there in the editor. pictures are not checked, so look at them.
+
+a write-up is tied to its recorded solve by an id, not by its title or folder name. if studio
+cannot tell which solve it is about, it asks instead of guessing, so nothing is counted twice.
+
+publishing makes a backup, moves the article and the images it uses into
+`src/content/writeups/`, updates `event.yaml` and the competition data, and runs the site
+build. if the build fails, every file is put back and you see the likely cause. if studio or the computer stops half-way,
+the dashboard offers to finish or undo it. then commit and push yourself: studio never runs
+git and never deploys.
+
+- **update**: edit a published article, then "review changes". the first publication date stays.
+  changing the slug changes the address, and the old one stops working (there is no redirect).
+- **unpublish**: in the details panel. the article and its images go back to `drafts/`; the
+  recorded solve stays. it does not erase git history or copies elsewhere.
+
 ### backups
 
 one is made the first time you open studio each day, if something changed, and before a
-delete or a restore. a backup is a folder of copies with
+delete, a restore or a publish. a backup is a folder of copies with
 checksums, in `Documents/rinverse-backups` (change it with `STUDIO_BACKUP_DIR` or `"backupDir"`
 in `.studio/settings.json`; it must be outside the project). a restore shows what it would
 change first, asks, saves a safety copy, and never deletes anything. backups include private

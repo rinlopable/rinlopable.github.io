@@ -12,6 +12,7 @@ import { drawSelection, EditorView, highlightActiveLine, keymap } from "@codemir
 import { tags } from "@lezer/highlight"
 import * as md from "./commands.js"
 import { act, ago, api, art, confirmation, count, dialog, drawing, el, $, go, notice, remember, send, size } from "./ui.js"
+import { dateInput, effectiveTheme, ogCard } from "./parts.js"
 import { categoryPicker, slugOf } from "./writeups.js"
 
 const SAVE_AFTER_MS = 1200
@@ -57,8 +58,6 @@ const sameValue = (a, b) => (empty(a) && empty(b)) || JSON.stringify(a) === JSON
 const metaChanges = (now, saved) =>
   Object.fromEntries(META.filter((key) => !sameValue(now[key], saved[key])).map((key) => [key, empty(now[key]) ? "" : now[key]]))
 
-const effectiveTheme = () => document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
-
 export async function openEditor(id) {
   const query = `id=${encodeURIComponent(id)}`
   const [doc, list] = await Promise.all([api(`/api/writeups/doc?${query}`), api("/api/writeups")])
@@ -84,7 +83,13 @@ export async function openEditor(id) {
     prefs[key] = value
     remember.set("studio-editor", prefs)
   }
-  let mode = prefs.mode ?? (innerWidth < 900 ? "write" : "split")
+  // a phone-width window starts with just the words, and remembers its own choice
+  const narrow = matchMedia("(max-width: 700px)").matches
+  const modeKey = narrow ? "narrowMode" : "mode"
+  // there the details cover the words, so they always start closed
+  const inspectorKey = narrow ? "narrowInspector" : "inspector"
+  if (narrow) prefs.narrowInspector = false
+  let mode = prefs[modeKey] ?? (narrow ? "write" : "split")
 
   /* ---- editor ---- */
 
@@ -111,6 +116,7 @@ export async function openEditor(id) {
           { key: "Mod-`", run: md.wrap("`", "`", "code") },
           { key: "Mod-k", run: md.link },
           { key: "Mod-Alt-m", run: md.wrap("$", "$", "x^2") },
+          { key: "Mod-Alt-Shift-m", run: md.mathBlock },
           { key: "Mod-Alt-h", run: md.wrap(":spoiler[", "]") },
           ...[1, 2, 3, 4].map((n) => ({ key: `Mod-Alt-${n}`, run: md.prefix(() => `${"#".repeat(n)} `) })),
           ...searchKeymap,
@@ -418,7 +424,8 @@ export async function openEditor(id) {
       if (turn !== renderCount || destroyed) return
       const fresh = Object.fromEntries(result.assets.filter((ref) => assets.has(ref) && !sent.has(ref)).map((ref) => [ref, assets.get(ref)]))
       Object.keys(fresh).forEach((ref) => sent.add(ref))
-      frame.contentWindow.postMessage({ type: "show", html: result.html, images: fresh, theme: effectiveTheme() }, "*")
+      const keys = md.blocks(view.state.doc).map((b) => b.key)
+      frame.contentWindow.postMessage({ type: "show", html: result.html, images: fresh, theme: effectiveTheme(), blocks: keys }, "*")
       dismiss("preview")
     } catch (error) {
       if (error.status !== 401) banner("preview", `the preview could not be made: ${error.message}`)
@@ -432,14 +439,21 @@ export async function openEditor(id) {
       followFrame = 0
       const scroller = view.scrollDOM
       const top = scroller.scrollTop
-      const lines = md.headingLines(view.state.doc)
       const at = (line) => view.lineBlockAt(view.state.doc.line(line).from).top
       const max = Math.max(1, scroller.scrollHeight - scroller.clientHeight)
-      const stops = [0, ...lines.map(at), max]
-      let index = 0
-      while (index < lines.length && stops[index + 1] <= top) index++
-      const fraction = Math.min(1, Math.max(0, (top - stops[index]) / Math.max(1, stops[index + 1] - stops[index])))
-      frame.contentWindow?.postMessage({ type: "follow", headings: lines.length, index, fraction, ratio: top / max }, "*")
+      const found = md.blocks(view.state.doc)
+      // the block at the top of the editor, and how far through it we are
+      let low = 0
+      let high = found.length - 1
+      while (low < high) {
+        const middle = (low + high + 1) >> 1
+        if (at(found[middle].line) <= top) low = middle
+        else high = middle - 1
+      }
+      const start = found.length ? at(found[low].line) : 0
+      const end = low + 1 < found.length ? at(found[low + 1].line) : scroller.scrollHeight
+      const fraction = Math.min(1, Math.max(0, (top - start) / Math.max(1, end - start)))
+      frame.contentWindow?.postMessage({ type: "follow", at: low + fraction, ratio: top / max }, "*")
     })
   }
 
@@ -463,6 +477,7 @@ export async function openEditor(id) {
   function setMeta(key, value) {
     meta = { ...meta, [key]: value }
     changed()
+    if (key === "title" || key === "category") drawCard()
   }
 
   const field = (label, control, hint) => {
@@ -486,24 +501,41 @@ export async function openEditor(id) {
     return node
   }
 
-  const date = (key, label) =>
-    checked(key, label, (value, node) => (node.validity.badInput || (value && value < "1990") ? { error: "finish the date, or clear it" } : { value }), { type: "date", value: meta[key] ?? "" })
+  const date = (key, label) => {
+    const { input: control, note } = dateInput(meta[key] ?? "", (iso) => setMeta(key, iso))
+    const node = field(label, control)
+    node.append(note)
+    return node
+  }
+
+  const card = ogCard()
+  let cardTimer
+  const cardBox = el("details", { class: "card-box", ontoggle: () => drawCard() }, el("summary", {}, "social card"), card.node)
+  /** only its own words redraw it, never the article text */
+  function drawCard() {
+    clearTimeout(cardTimer)
+    if (!cardBox.open) return
+    cardTimer = setTimeout(() => !destroyed && card.update({ title: meta.title, category: meta.category, event: doc.group.name }), 500)
+  }
 
   function solveField() {
     const slug = doc.group.slug
-    const here = list.solves.filter((s) => s.uid === solve || (s.eventSlug === slug && (!s.writeup || s.writeup === id)))
+    const free = list.solves.filter((s) => s.uid === solve || !s.writeup || s.writeup === id)
+    // a folder named differently from the competition still gets to choose
+    const same = free.filter((s) => s.uid === solve || s.eventSlug === slug)
+    const here = list.solves.some((s) => s.eventSlug === slug) || doc.group.kind !== "competition" ? same : free
     if (!here.length) return null
     if (doc.uid && !doc.uid.startsWith("solve:")) return el("p", { class: "hint" }, `linked by its own uid: ${doc.uid}`)
     const locked = doc.recordedSolve && !doc.uid
     return field("competition solve", el("select", { disabled: locked, onchange: (e) => { solve = e.target.value; changed() } },
       el("option", { value: "" }, "not linked"),
-      here.map((s) => el("option", { value: s.uid, selected: s.uid === solve }, `${s.name} · ${s.category}`))),
+      here.map((s) => el("option", { value: s.uid, selected: s.uid === solve }, `${s.name} · ${s.category}${s.eventSlug === slug ? "" : ` · ${s.event}`}`))),
       locked ? "linked in your solve list. change it with bun run activity:ctfd" : "linked by the solve's stable id")
   }
 
   function addressFields() {
     if (doc.status !== "draft" || !doc.path.startsWith("drafts/")) {
-      return [el("p", { class: "hint" }, `${doc.group.name} / ${doc.slug} — a published address stays as it is.`)]
+      return [el("p", { class: "hint" }, `${doc.group.name} / ${doc.slug} — change a published address under “review changes”.`)]
     }
     const slug = el("input", { value: doc.slug })
     const event = el("select", {}, list.events.map((e) => el("option", { value: e.slug, selected: e.slug === doc.group.slug }, e.name)),
@@ -563,6 +595,7 @@ export async function openEditor(id) {
         el("option", { value: "" }, "none"), images.map((i) => el("option", { value: i.ref, selected: i.ref === meta.cover }, i.name)))),
       field("cover alt text", input("coverAlt")),
       imageList(),
+      cardBox,
       el("div", { class: "inspector-actions" },
         el("button", { class: "btn", type: "button", onclick: (e) => act(e.target, "copying…", async () => {
           if (!(await save())) throw new Error("save first, then duplicate")
@@ -581,6 +614,8 @@ export async function openEditor(id) {
             saved = { body: text(), meta: { ...meta }, solve }
             go("#/writeups")
           }) }, doc.status === "published" ? "discard changes" : "delete draft"),
+        doc.status === "published" && doc.path.length > 0 &&
+          el("button", { class: "btn", type: "button", onclick: () => go(`#/unpublish/${id}`) }, "unpublish"),
       ),
     )
     inspector.scrollTop = scroll
@@ -595,8 +630,10 @@ export async function openEditor(id) {
     words.textContent = `${count(n, "word")} · ${Math.max(1, Math.ceil(n / 200))} min`
   }
 
-  const button = (label, title, onclick, props = {}) =>
-    el("button", { class: "tool", type: "button", title, "aria-label": title, onmousedown: (e) => e.preventDefault(), onclick, ...props }, label)
+  const button = (label, title, onclick, props = {}) => {
+    const keys = title.match(/\((ctrl\+[^,)]+)/)?.[1].split("+").map((k) => (k === "ctrl" ? "Control" : k.length === 1 ? k.toUpperCase() : k[0].toUpperCase() + k.slice(1))).join("+")
+    return el("button", { class: "tool", type: "button", title, "aria-label": title, "aria-keyshortcuts": keys, onmousedown: (e) => e.preventDefault(), onclick, ...props }, label)
+  }
 
   const run = (command) => () => command(view)
 
@@ -618,7 +655,7 @@ export async function openEditor(id) {
       button(el("s", {}, "S"), "strikethrough (ctrl+shift+x)", run(md.wrap("~~"))),
     ),
     group(button("`x`", "inline code (ctrl+`)", run(md.wrap("`", "`", "code"))), button("{ }", "code block", askCode)),
-    group(button("$x$", "inline math (ctrl+alt+m)", run(md.wrap("$", "$", "x^2"))), button("$$", "display math", run(md.mathBlock))),
+    group(button("$x$", "inline math (ctrl+alt+m)", run(md.wrap("$", "$", "x^2"))), button("$$", "display math (ctrl+alt+shift+m)", run(md.mathBlock))),
     group(button("spoiler", "inline spoiler (ctrl+alt+h)", run(md.wrap(":spoiler[", "]"))), button("▒▒", "spoiler block", run(md.spoilerBlock))),
     group(button("link", "link (ctrl+k)", run(md.link)), button("image", "image", () => picker.click())),
     group(
@@ -644,7 +681,7 @@ export async function openEditor(id) {
     applyPanels()
   })
   const inspectorToggle = button("details", "show or hide article details", () => {
-    pref("inspector", !prefs.inspector)
+    pref(inspectorKey, !prefs[inspectorKey])
     applyPanels()
   })
   const focusButton = button("focus", "focus mode (ctrl+shift+f, escape to leave)", () => focusMode(!document.documentElement.classList.contains("focus")))
@@ -662,6 +699,9 @@ export async function openEditor(id) {
       group(...deviceButtons, syncToggle),
       group(...modeButtons),
       group(toolbarToggle, focusButton, inspectorToggle),
+      el("button", { class: "tool", type: "button", title: "earlier versions", onclick: () => go(`#/history/${id}`) }, "history"),
+      el("button", { class: "btn solid publish", type: "button", title: "check everything before it becomes public", onclick: () => go(`#/review/${id}`) },
+        doc.status === "published" ? "review changes" : "review & publish"),
     ),
     toolbar, banners, body, picker,
   )
@@ -669,7 +709,7 @@ export async function openEditor(id) {
   function setSplit(percent) {
     const value = Math.round(Math.min(75, Math.max(25, percent)))
     // the inspector takes its width first; the split divides what is left
-    body.style.setProperty("--split", prefs.inspector ? `calc((100% - 300px) * ${value / 100})` : `${value}%`)
+    body.style.setProperty("--split", prefs[inspectorKey] ? `calc((100% - 300px) * ${value / 100})` : `${value}%`)
     divider.setAttribute("aria-valuenow", String(value))
     pref("split", value)
   }
@@ -680,7 +720,7 @@ export async function openEditor(id) {
   listen(divider, "pointermove", (event) => {
     if (!editor.classList.contains("dragging")) return
     const left = source.getBoundingClientRect().left
-    const width = body.clientWidth - (prefs.inspector ? inspector.offsetWidth : 0)
+    const width = body.clientWidth - (prefs[inspectorKey] ? inspector.offsetWidth : 0)
     setSplit(((event.clientX - left) / width) * 100)
   })
   listen(divider, "pointerup", () => editor.classList.remove("dragging"))
@@ -692,12 +732,16 @@ export async function openEditor(id) {
     }
   })
 
+  let kept = 0
   function setMode(next) {
+    // hiding the editor would lose its place
+    if (mode !== "preview") kept = view.scrollDOM.scrollTop
     mode = next
-    pref("mode", next)
+    pref(modeKey, next)
     editor.dataset.mode = next
     modeButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === next)))
     view.requestMeasure()
+    if (next !== "preview") requestAnimationFrame(() => (view.scrollDOM.scrollTop = kept))
     scheduleRender()
   }
   function setDevice(name) {
@@ -706,9 +750,9 @@ export async function openEditor(id) {
   }
   function applyPanels() {
     editor.classList.toggle("no-toolbar", prefs.toolbar === false)
-    editor.classList.toggle("with-inspector", !!prefs.inspector)
+    editor.classList.toggle("with-inspector", !!prefs[inspectorKey])
     toolbarToggle.setAttribute("aria-pressed", String(prefs.toolbar !== false))
-    inspectorToggle.setAttribute("aria-pressed", String(!!prefs.inspector))
+    inspectorToggle.setAttribute("aria-pressed", String(!!prefs[inspectorKey]))
     setSplit(prefs.split ?? 50)
     view.requestMeasure()
   }
@@ -757,8 +801,19 @@ export async function openEditor(id) {
   setDevice("desktop")
   applyPanels()
   setSplit(prefs.split ?? 50)
-  const cursor = remember.get(cursorKey, null)
-  if (cursor) view.dispatch({ selection: { anchor: Math.min(cursor.pos, view.state.doc.length) }, effects: EditorView.scrollIntoView(Math.min(cursor.pos, view.state.doc.length), { y: "center" }) })
+  const jump = remember.get("studio-jump", null)
+  remember.drop("studio-jump")
+  const cursor = jump?.id === id
+    ? { pos: view.state.doc.line(Math.min(jump.line, view.state.doc.lines)).from }
+    : remember.get(cursorKey, null)
+  // a line from the review is in the text, so the text has to be on screen
+  if (jump?.id === id && mode === "preview") setMode(narrow ? "write" : "split")
+  if (cursor) {
+    const anchor = Math.min(cursor.pos, view.state.doc.length)
+    view.dispatch({ selection: { anchor } })
+    // after setMode has put its own scroll position back
+    requestAnimationFrame(() => destroyed || view.dispatch({ effects: EditorView.scrollIntoView(anchor, { y: "center" }) }))
+  }
   view.focus()
   offerRecovery()
 
@@ -777,6 +832,7 @@ export async function openEditor(id) {
       clearTimeout(saveTimer)
       clearTimeout(renderTimer)
       clearTimeout(cursorTimer)
+      clearTimeout(cardTimer)
       controller.abort()
       view.destroy()
     },
