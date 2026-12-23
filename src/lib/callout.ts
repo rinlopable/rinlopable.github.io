@@ -26,6 +26,8 @@ const VARIANTS: Record<string, string> = {
   important: "bell",
 }
 
+export const CALLOUTS = Object.keys(VARIANTS)
+
 const icons: Record<string, string> = {}
 for (const name of [...new Set(Object.values(VARIANTS)), "alt-arrow-down"]) {
   icons[name] = loadIcon(name)

@@ -7,6 +7,7 @@ import {
 } from "./src/lib/expressive-code"
 import { temmlMath } from "./src/lib/math"
 import { calloutDirective } from "./src/lib/callout"
+import { literalDirectives } from "./src/lib/literal-directives"
 import { spoilerDirective } from "./src/lib/spoiler"
 import { externalLinks } from "./src/lib/external-links"
 import { headingAnchors } from "./src/lib/heading-anchors"
@@ -29,6 +30,7 @@ export default defineConfig({
       mdastPlugins: [
         calloutDirective,
         spoilerDirective,
+        literalDirectives,
         inlineExpressiveCode,
         temmlMath,
       ],
