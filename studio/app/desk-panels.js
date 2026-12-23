@@ -14,6 +14,7 @@ import {
   addPicture, applyEdit, captionOf, hasDetails, isHeld, joinUp, KINDS, leftOut, move, pagesOf, picturesIn,
   reassignPicture, removePicture, setAlt, setCaption, slugOf, splitAt,
 } from "../services/import/sections.ts"
+import { recoveredIn } from "../services/import/equations.ts"
 
 const TABS = ["sections", "details", "pictures", "check"]
 const blank = (v) => v === undefined || v === "" || (Array.isArray(v) && !v.length)
@@ -410,7 +411,9 @@ export function createPanels(desk) {
   function picturesTab() {
     const s = desk.section()
     const own = picturesIn(s.text)
-    const out = leftOut(desk.work, s, doc)
+    // a picture that is now written as math is in the equations list, not missing
+    const math = new Set(recoveredIn(s, doc.pieces).map((r) => r.original.picture))
+    const out = leftOut(desk.work, s, doc).filter((name) => !math.has(name))
     return [
       el("p", { class: "hint" }, own.length ? "in the order they appear in the text. only these go into the draft." : "there are no pictures in this section."),
       el("ul", { class: "pictures" }, own.map((p) => pictureCard(s, p))),

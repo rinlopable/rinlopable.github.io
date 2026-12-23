@@ -20,6 +20,8 @@ import { act, api, confirmation, count, el, $, go, newLink, remember, send, send
 import { overview } from "./desk-overview.js"
 import { setupStep } from "./desk-setup.js"
 import { cleanup } from "./desk-cleanup.js"
+import { equationsDialog } from "./equations.js"
+import { findEquations, recoveredIn, restoreEdit, toMath } from "../services/import/equations.ts"
 import { dateWarnings, detailsOf, eventFor, fieldWarnings, valuesOf } from "../services/import/metadata.ts"
 import { assemble, change, HELD_NOTE, isHeld, pagesOf, pieceAt, pieceMap, picturesIn, replacePictures, slugOf, warningsOf } from "../services/import/sections.ts"
 
@@ -289,6 +291,7 @@ export async function openDesk(id) {
 
     refresh() {
       drawTop()
+      drawEquations()
       panels.draw()
       viewer.mark()
     },
@@ -299,6 +302,46 @@ export async function openDesk(id) {
       tabStore.drop(placeKey)
     },
     closeReview: () => closeCover(),
+  }
+
+  /* ---- equations ---- */
+
+  /** what became of every picture: formulas written from the document, and pictures still in the text */
+  function equationRows() {
+    const kept = new Set(desk.work.checked)
+    return desk.work.sections.flatMap((s) => {
+      const change_ = (make) => { desk.open(s.id); desk.edit(make(desk.section().text)) }
+      const written = recoveredIn(s, doc.pieces).map((r) => ({
+        picture: r.original.picture, tex: r.original.tex, display: r.original.display, state: "written",
+        use: (tex, display) => change_((text) => toMath(text, r, tex, display)),
+        keep: { label: "keep the image", run: () => { desk.work.checked = [...new Set([...desk.work.checked, `eq|${r.original.picture}`])]; change_(() => restoreEdit(r)) } },
+      }))
+      // a held picture is shown nowhere until you decide about it
+      const still = findEquations(s.text).filter((e) => !isHeld(e.picture, doc, desk.work)).map((e) => {
+        const key = `eq|${e.picture}`
+        const state = e.status === "image" || kept.has(key) ? "image" : e.status === "review" ? "review" : "found"
+        return {
+          picture: e.picture, tex: e.tex, display: e.display, state, why: state === "review" ? e.why : undefined,
+          use: (tex, display) => change_((text) => toMath(text, e, tex, display)),
+          keep: state === "image" ? undefined : { label: "keep the image", run: () => { desk.work.checked = [...desk.work.checked, key]; desk.touched(); desk.refresh() } },
+        }
+      })
+      return [...written, ...still]
+    })
+  }
+  const openEquations = () => equationsDialog({
+    title: "equations",
+    note: "recovered from the latex that google docs kept with each picture. ctrl+z in the text takes a change back too.",
+    rows: equationRows,
+    picture: (name) => desk.picture(name, "", `${name}, as it was in the document`),
+  })
+  function drawEquations() {
+    const rows = equationRows()
+    const n = (state) => rows.filter((r) => r.state === state).length
+    const [written, review, found, images] = ["written", "review", "found", "image"].map(n)
+    if (!written && !review && !found) return dismiss("equations")
+    const words = [written && `${count(written, "equation")} recovered`, found && `${count(found, "equation")} found`, review && `${review} ${review === 1 ? "needs" : "need"} review`, `${count(images, "regular image")} preserved`].filter(Boolean).join(" · ")
+    if (banners.querySelector('[data-kind="equations"] .grow')?.textContent !== words) banner("equations", words, [["review equations", openEquations]])
   }
 
   /* ---- text ---- */
@@ -428,7 +471,7 @@ export async function openDesk(id) {
   const dismiss = (kind) => banners.querySelector(`[data-kind="${kind}"]`)?.remove()
   function banner(kind, message, actions = []) {
     dismiss(kind)
-    banners.append(el("div", { class: "banner", "data-kind": kind, role: "alert" }, el("span", { class: "grow" }, message),
+    banners.append(el("div", { class: "banner", "data-kind": kind, role: kind === "equations" ? "status" : "alert" }, el("span", { class: "grow" }, message),
       actions.map(([label, run]) => el("button", { class: "btn", type: "button", onclick: (e) => act(e.target, "", run) }, label))))
   }
 
@@ -538,6 +581,7 @@ export async function openDesk(id) {
   const textPane = el("section", { class: "desk-text", "aria-label": "converted text" },
     el("div", { class: "doc-bar" }, heading, where, group(...modes), el("span", { class: "spacer" }),
       !markdown && button("find in document", "show where the cursor's text came from (ctrl+alt+o)", () => findSource(), { class: "tool find" }),
+      button("equations", "compare equation pictures with their latex, or write latex for a picture", openEquations),
       button("start over", markdown ? "go back to the text of the file" : "go back to what the converter made", startOver)),
     formattingToolbar(() => view),
     el("div", { class: "pane pane-edit" }, view.dom),

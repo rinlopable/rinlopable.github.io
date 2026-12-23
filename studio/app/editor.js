@@ -7,6 +7,9 @@ import { Compartment, EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import * as md from "./commands.js"
 import { button, formattingToolbar, group, sourceEditing } from "./source.js"
+import { undo } from "@codemirror/commands"
+import { findEquations, toMath } from "../services/import/equations.ts"
+import { equationsDialog } from "./equations.js"
 import { importPictures, markdownFor, pictureFiles, picturePicker, reviewMedia } from "./media-tools.js"
 import { prefs as chosen } from "./prefs.js"
 import { act, ago, api, art, confirmation, count, dialog, drawing, el, $, go, menu, newLink, notice, remember, send, size } from "./ui.js"
@@ -599,7 +602,29 @@ export async function openEditor(id) {
 
   /* ---- layout ---- */
 
-  const toolbar = formattingToolbar(() => view, () => picker.click())
+  const toolbar = formattingToolbar(() => view, () => picker.click(), () => openEquations())
+
+  // nothing here changes until a button in the list is pressed
+  function openEquations() {
+    const kept = new Set()
+    equationsDialog({
+      title: "equations in this draft",
+      note: "nothing changes until you accept it. ctrl+z takes it back, and the picture file stays where it is.",
+      undo: () => undo(view),
+      rows: () => findEquations(view.state.doc.toString()).map((e) => ({
+        picture: e.picture, tex: e.tex, display: e.display,
+        state: e.status === "image" || kept.has(e.original) ? "image" : e.status === "review" ? "review" : "found",
+        why: e.why,
+        use: (tex, display) => view.dispatch({ changes: toMath(view.state.doc.toString(), e, tex, display) }),
+        keep: e.status === "image" || kept.has(e.original) ? undefined : { label: "keep the image", run: () => kept.add(e.original) },
+      })),
+      picture: (name) => {
+        const image = el("img", { alt: `${name}, as it is now` })
+        api(`/api/writeups/asset?${query}&ref=${encodeURIComponent(`./assets/${name}`)}`).then((a) => (image.src = `data:${a.mime};base64,${a.data}`)).catch(() => image.replaceWith("this picture could not be read"))
+        return image
+      },
+    })
+  }
 
   // where the article is, said under the same words as the publishing page
   const where = el("a", { class: "pill where", href: "#/publishing", title: "open publishing" }, doc.status === "published" ? "published here" : "private draft")

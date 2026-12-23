@@ -78,3 +78,14 @@ old files go when studio starts, and so does a folder that windows could not del
 while drafts are being written, `.studio/journal/import.json` lists them. if studio stops half-way,
 the import center offers to finish or undo it. undo removes only files that it wrote and that did
 not change since. solves recorded in the same go are in the same list, so both go back together.
+
+## equations from google docs
+
+The Auto-LaTeX Equations add-on turns latex into pictures and keeps the latex in the link on each
+picture and in its alt text. A Word export keeps both, so a .docx import writes them back as
+`$inline$` or `$$block$$` math (`equations.ts`). Only the add-on's own link addresses are believed,
+nothing is fetched, and anything doubtful stays a picture until you decide. Inline or block follows
+where the picture stood, not the delimiter in the link. The "equations" button on the import desk
+and in the editor shows each picture beside its latex. A PDF keeps no alt text, so nothing is
+recovered from it, and there is no reading of latex out of a picture's pixels.
+

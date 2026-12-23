@@ -61,6 +61,7 @@ put("project/drafts/demo-ctf-2026/event.yaml", "name: Demo CTF 2026\nkind: compe
 put("project/drafts/demo-ctf-2026/paper-boat/index.md", "---\ntitle: Paper Boat\ncategory: crypto\nsolved: 2026-05-02\nuid: solve:aaaaaaaaaaaa\ndraft: true\n---\n\nfold it twice.\n")
 put("tool/converter.json", JSON.stringify({ name: "fake", protocol: 1, command: [process.execPath, join(REPO, "tests/fixtures/fake-converter.ts")] }))
 put("old.pdf", "%PDF-1.7\nfacts\n")
+put("maths.docx", "PK\x03\x04\nmaths\n")
 process.env.STUDIO_IMPORTER_DIR = join(base, "tool")
 
 let builds = true
@@ -273,6 +274,54 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     const made = text("drafts/demo-ctf-2026/glass-key/index.md")
     ok(made.includes("draft: true") && made.includes("solved: 2026-05-02") && !/NOT-MINE|uid:/.test(made), "the draft is not what was chosen")
     ok((await total(tab)) === "128", "importing changed the number of solves")
+  }],
+
+  ["equations: recovered on import, compared, put back and accepted", async (tab) => {
+    const sheet = `$("dialog.equations")`
+    const rows = (state: string) => tab.run(`$$('dialog.equations .eq-row[data-state="${state}"]').length`)
+    await open(tab, "import", ".drop input")
+    await tab.upload(".drop input", join(base, "maths.docx"))
+    await tab.until(`$("#setup-save")`)
+    await tab.click("#setup-save")
+    await tab.until(`$('[data-kind="equations"]')?.textContent.includes("2 equations recovered") && $('[data-kind="equations"]').textContent.includes("1 needs review") && $('[data-kind="equations"]').textContent.includes("1 regular image preserved")`)
+    await shot(tab, "equations-1-banner")
+    await tab.click('[data-kind="equations"] button')
+    await tab.until(`${sheet}?.querySelectorAll(".eq-row math").length >= 3`)
+    ok((await rows("written")) === 2 && (await rows("review")) === 1, "what was recovered and what needs review is not listed")
+    await tab.until(`$$("dialog.equations .eq-row img").every((i) => i.naturalWidth === 320)`)
+    await shot(tab, "equations-2-compare")
+    await phone(tab, "equations-2-compare")
+    await tab.run(`void byText('dialog.equations .eq-row[data-state="written"] button', "keep the image").click()`)
+    await tab.until(`$$('dialog.equations .eq-row[data-state="written"]').length === 1`)
+    await tab.run(`void $('dialog.equations .eq-row[data-state="review"] button.lav').click()`)
+    await tab.until(`!$('dialog.equations .eq-row[data-state="review"]')`)
+    await tab.run(`void byText("dialog.equations button", "done").click()`)
+    await tab.click(".desk-text button", "equations")
+    await tab.until(sheet)
+    ok((await rows("review")) === 0, "the choices did not stay")
+    await tab.run(`void byText("dialog.equations button", "done").click()`)
+  }],
+
+  ["equations in a draft: looking changes nothing, accepting does, and ctrl+z takes it back", async (tab) => {
+    const file = "drafts/demo-ctf/sums/index.md"
+    const picture = "[![x^2](./assets/picture-01.png)](https://saxarona.github.io/mathjax-viewer/?input=x%5E2#0)"
+    put(`project/${file}`, `---\ntitle: Sums\ncategory: crypto\ndraft: true\n---\n\nthen ${picture} follows.\n`)
+    put("project/drafts/demo-ctf/sums/assets/picture-01.png", await sharp({ create: { width: 90, height: 40, channels: 3, background: "#ffffff" } }).png().toBuffer())
+    const before = text(file)
+    await open(tab, "edit/demo-ctf/sums", ".pane-edit .cm-content")
+    await tab.click(".toolbar button", "equations")
+    await tab.until(`$("dialog.equations .eq-row[data-state=found] math") && $("dialog.equations .eq-row img").naturalWidth === 90`)
+    ok(text(file) === before, "looking at the equations changed the draft")
+    await shot(tab, "equations-3-draft")
+    await tab.run(`void $("dialog.equations .eq-row button.lav").click()`)
+    await tab.until(`!$("dialog.equations .eq-row button.lav") && $(".pane-edit .cm-content").innerText.includes("then $x^2$ follows.")`)
+    await status(tab, "saved")
+    ok(text(file).includes("then $x^2$ follows."), "the accepted latex was not saved")
+    await tab.run(`void byText("dialog.equations button", "undo last change").click()`)
+    await tab.until(`$(".pane-edit .cm-content").innerText.includes("picture-01.png")`)
+    await tab.run(`void byText("dialog.equations button", "done").click()`)
+    await status(tab, "saved")
+    ok(text(file) === before, "undo did not give the draft back exactly")
   }],
 
   ["the same document again: the duplicate is pointed out and nothing is written over", async (tab) => {

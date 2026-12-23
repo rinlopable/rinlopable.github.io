@@ -22,6 +22,7 @@ import { Conflict, rename, sha256, writeAtomic } from "../../server/store"
 import { Invalid } from "../backup"
 import { check, META } from "../writeups"
 import { ask, Stopped } from "./converter"
+import { withRecovered } from "./equations"
 import { type Defaults, DEFAULTS, withoutTags, ZONES } from "./metadata"
 import { MAX_FILES, readMarkdown, type Upload } from "./markdown"
 import { begin, type Document, isHeld, type Section, type Work } from "./sections"
@@ -188,7 +189,13 @@ export function createImports(root: string, now: () => Date) {
         folder,
       )
       store(root, id, "document.json", doc)
-      store(root, id, "work.json", withoutTags(begin(doc), doc))
+      const work = withoutTags(begin(doc), doc)
+      // a word file from google docs can still say which pictures were latex
+      if (doc.kind === "docx") {
+        const held = (name: string) => Boolean(doc.pictures.find((p) => p.name === name)?.held)
+        work.sections = work.sections.map((s) => withRecovered(s, held))
+      }
+      store(root, id, "work.json", work)
       // a word file cannot be shown, so there is no reason to keep it
       if (doc.kind === "pdf") rename(source, join(folder, "source.pdf"))
       else remove(source)

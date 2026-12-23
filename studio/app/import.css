@@ -219,3 +219,20 @@ span.covered { display: grid; place-items: center; font-size: 11px; color: var(-
 .import-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 14px 0 24px; padding: 0; list-style: none }
 .import-steps li { border: 0; min-height: 0; padding: 0; display: grid; gap: 2px; font-size: 13px; color: var(--soft) }
 .import-steps b { color: var(--lav); font-weight: 500 }
+
+/* equations: the picture and what its latex renders to, side by side */
+dialog.equations { width: min(760px, calc(100vw - 24px)); max-width: none; max-height: calc(100vh - 40px); overflow: auto; }
+.eq-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.eq-side { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.eq-side img { max-width: 100%; max-height: 180px; object-fit: contain; background: #fff; padding: 6px; border-radius: 4px; }
+.eq-math { align-self: stretch; overflow-x: auto; padding: 6px 2px; font-size: 1.1em; }
+.eq-math > math { width: max-content; }
+.eq-state { font-size: 12px; color: var(--lav); }
+.eq-row[data-state="review"] .eq-state { color: var(--text); font-weight: 600; }
+.eq-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.eq-edit { width: 100%; }
+.eq-edit summary, .eq-images summary { cursor: pointer; color: var(--soft); }
+.eq-edit textarea { width: 100%; box-sizing: border-box; font-family: PlexMono, monospace; margin: 8px 0; }
+.eq-block { display: block; margin-bottom: 8px; }
+.eq-problem { color: var(--soft); }
+@media (max-width: 560px) { .eq-row { grid-template-columns: minmax(0, 1fr); } }

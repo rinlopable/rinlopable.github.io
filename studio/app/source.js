@@ -86,7 +86,7 @@ export const group = (...buttons) => el("span", { class: "tool-group" }, buttons
 /** not in a phone's first row: behind "more" there */
 const extra = (node) => (node.classList.add("extra"), node)
 /** `view` is asked for on every press, `image` opens a file picker and is optional */
-export function formattingToolbar(view, image) {
+export function formattingToolbar(view, image, equations) {
   const run = (command) => () => command(view())
   const more = el("button", { class: "tool more", type: "button", "aria-expanded": "false", onmousedown: (e) => e.preventDefault(), onclick: () => {
     const all = bar.classList.toggle("all")
@@ -101,7 +101,7 @@ export function formattingToolbar(view, image) {
       extra(button(el("s", {}, "S"), "strikethrough (ctrl+shift+x)", run(md.wrap("~~")))),
     ),
     group(button("`x`", "inline code (ctrl+`)", run(md.wrap("`", "`", "code"))), button("code", "code block", () => askCode(view()))),
-    extra(group(button("math", "math in a line (ctrl+alt+m)", run(md.wrap("$", "$", "x^2"))), button("equation", "equation on its own lines (ctrl+alt+shift+m)", run(md.mathBlock)))),
+    extra(group(button("math", "math in a line (ctrl+alt+m)", run(md.wrap("$", "$", "x^2"))), button("equation", "equation on its own lines (ctrl+alt+shift+m)", run(md.mathBlock)), equations && button("equations", "recover latex from equation pictures, or write it for one", equations))),
     extra(group(button("spoiler", "inline spoiler (ctrl+alt+h)", run(md.wrap(":spoiler[", "]"))), button("hide block", "spoiler block", run(md.spoilerBlock)))),
     group(button("link", "link (ctrl+k)", run(md.link)), image && button("image", "image", image)),
     extra(group(

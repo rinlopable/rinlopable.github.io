@@ -43,6 +43,30 @@ export const demo = (kind: string) => ({
   ignored: [],
 })
 
+/** a google docs export with the add-on's pictures, as the real converter writes them */
+export const MATHS = [
+  ["picture-01.png", "x^2 + y^2 = z^2", "x^2 + y^2 = z^2"],
+  ["picture-02.png", "\\sum_{i=0}^{n} i = \\frac{n(n+1)}{2}", "\\sum_{i=0}^{n} i = \\frac{n(n+1)}{2}"],
+  // the alt text and the link disagree
+  ["picture-03.png", "E(x) = L(x) \\oplus M", "E(x) = L(x)"],
+]
+const linked = ([name, tex, alt]: string[]) => `[![${alt}](./assets/${name})](https://saxarona.github.io/mathjax-viewer/?input=${encodeURIComponent(tex)}#0)`
+
+export const maths = () => ({
+  kind: "docx", pages: null,
+  pieces: [
+    piece("p0", "heading", 1, "1. Little Maths", { level: 2 }),
+    piece("p1", "text", 1, `so if ${linked(MATHS[0])} holds, we can go on.`, { pictures: ["picture-01.png"] }),
+    piece("p2", "picture", 1, linked(MATHS[1]), { pictures: ["picture-02.png"] }),
+    piece("p3", "text", 1, `the cipher is ${linked(MATHS[2])}.`, { pictures: ["picture-03.png"] }),
+    piece("p4", "picture", 1, "![a terminal](./assets/picture-04.png)", { pictures: ["picture-04.png"] }),
+  ],
+  pictures: ["picture-01.png", "picture-02.png", "picture-03.png", "picture-04.png"].map((name) => ({ name, width: 320, height: 60, how: "copied from the document", held: false, notes: [] })),
+  sections: [{ title: "1. Little Maths", level: 2, why: "heading", looks: "section", says: [], pieces: ["p0", "p1", "p2", "p3", "p4"] }],
+  warnings: [],
+  ignored: [],
+})
+
 if (import.meta.main) {
   const request = JSON.parse(await Bun.stdin.text())
   // the caller may have changed directory for us, never the other way around
@@ -56,7 +80,16 @@ if (import.meta.main) {
   } else if (mode === "refuse") console.log(JSON.stringify({ ok: false, error: "this pdf is locked with a password. save an unlocked copy first" }))
   else if (mode === "garbage") console.log("not json")
   else if (mode === "crash") process.exit(3)
-  else {
+  else if (mode === "maths") {
+    mkdirSync(join(request.workspace, "pictures"), { recursive: true })
+    const { default: sharp } = await import("sharp")
+    const words = [...MATHS.map((m) => m[1]), "$ ./solve.py"]
+    for (const [i, p] of maths().pictures.entries()) {
+      const text = words[i].replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)
+      await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="60"><rect width="100%" height="100%" fill="white"/><text x="10" y="36" font-size="15" font-family="serif">${text}</text></svg>`)).png().toFile(join(request.workspace, "pictures", p.name))
+    }
+    answer(maths())
+  } else {
     progress("pages", 1, 3)
     if (mode === "slow") await Bun.sleep(20_000)
     progress("pages", 3, 3)
