@@ -16,13 +16,14 @@ import { archivePage } from "./archive.js"
 import { recordPage } from "./record.js"
 import { backlogPage } from "./practice-backlog.js"
 import { calendarPage, refreshCalendar } from "./calendar.js"
-import { comingUp, refreshUpcoming } from "./upcoming.js"
+import { comingUp, editForm, refreshUpcoming } from "./upcoming.js"
+import { homePage } from "./home.js"
 import { mediaImagePage, mediaPage, refreshMedia } from "./media.js"
 import { refreshStatistics, statisticsPage } from "./statistics.js"
 import { lookForUpdates, syncPage, syncReviewPage } from "./sync.js"
 import { settingsPage } from "./settings.js"
 import { sitePage } from "./site.js"
-import { prefs, take, weekStart } from "./prefs.js"
+import { prefs, take } from "./prefs.js"
 import { foldedFrom, GROUPS, pageOf, PHONE } from "./nav.js"
 import { closeAssist, helpPage, openCreate, openSearch, placeHelp, setUp } from "./assist.js"
 
@@ -102,61 +103,6 @@ function clearNav() {
   $("#create").hidden = $("#find").hidden = true
   $("#nav").replaceChildren()
   $("#dock").replaceChildren()
-}
-
-const writeupRow = (w) =>
-  el(
-    "li",
-    {},
-    el("a", { class: "grow title", href: `#/edit/${w.id}` }, w.title, " ", el("span", { class: "faint" }, `· ${w.group}`)),
-    el("span", { class: "pill" }, w.category),
-    w.draft && el("span", { class: "pill draft" }, "draft"),
-    el("span", { class: "meta", title: when(w.edited) }, `edited ${ago(w.edited)}`),
-  )
-
-const statRow = (label, total, icon) =>
-  el("li", {}, icon && drawing("icon", art.icons[icon]), el("span", { class: "grow" }, label), el("b", {}, String(total)))
-
-const LEVELS = [1, 2, 3, 5]
-
-function heatmap(data) {
-  // what the website shows, plus the private archive solves only you see
-  const mine = Object.groupBy(data.keptDays, (day) => day)
-  const years = [...new Set([...Object.keys(data.activity), ...data.keptDays].map((d) => d.slice(0, 4)).concat(data.today.slice(0, 4)))].sort().reverse()
-  const grid = el("div", { class: "heat", role: "img" })
-  const caption = el("p", { class: "faint" })
-  const buttons = years.map((year) => el("button", { type: "button", onclick: () => draw(year) }, year))
-
-  function draw(year) {
-    const first = new Date(`${year}-01-01T00:00:00Z`)
-    const cells = Array.from({ length: (first.getUTCDay() + 7 - weekStart()) % 7 }, () => el("i", { class: "blank" }))
-    let active = 0
-    let onlyHere = 0
-    for (let t = first.getTime(); new Date(t).getUTCFullYear() === Number(year); t += 86400000) {
-      const day = new Date(t).toISOString().slice(0, 10)
-      const own = mine[day]?.length ?? 0
-      const n = (data.activity[day] ?? 0) + own
-      if (n) active++
-      if (own && !data.activity[day]) onlyHere++
-      const level = LEVELS.filter((min) => n >= min).length
-      cells.push(el("i", { class: level ? `l${level}` : undefined, title: n ? `${day}: ${n} ${n === 1 ? "activity" : "activities"}` : day }))
-    }
-    grid.replaceChildren(...cells)
-    const text = `${count(active, "active day")} in ${year}${onlyHere ? ` · ${onlyHere} of them only here, not on your website` : ""}`
-    grid.setAttribute("aria-label", text)
-    caption.textContent = text
-    buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === year)))
-  }
-
-  const box = el("div", { class: "heat-box" }, grid)
-  draw(data.today.slice(0, 4))
-  const node = el("section", {}, el("h2", {}, "activity", el("span", { class: "years" }, buttons)), box, caption)
-  // on a narrow window, start where the latest activity is
-  requestAnimationFrame(() => {
-    const active = [...grid.children].findLastIndex((c) => c.className.startsWith("l"))
-    box.scrollLeft = Math.max(0, (Math.floor(active / 7) + 4) * 11 - box.clientWidth)
-  })
-  return node
 }
 
 /* the homepage cat, with its own styles and script. one node, kept across redraws */
@@ -269,94 +215,15 @@ async function showRestore(backup) {
 
 const UNSAVED = { competitions: ["saving your competitions", "#/competitions"], practice: ["saving your practice", "#/practice"], calendar: ["saving your calendar", "#/calendar"], media: ["changing your images", "#/media"], import: ["making drafts from a document", "#/import"] }
 
-function dashboard(data, ahead) {
-  const all = [...data.drafts, ...data.published]
-  // what you had open last, or else the draft saved most recently
-  const latest = all.find((w) => w.id === remember.get("studio-last", null)) ?? data.drafts[0]
-  const { backup } = data
-
-  const reminders = [
-    el(
-      "li",
-      {},
-      el(
-        "span",
-        { class: "grow" },
-        backup.last ? `last backup ${ago(backup.last)}` : "no studio backup yet",
-        el("br"),
-        el("span", { class: "faint" }, backup.changed ? `${count(backup.changed, "file")} not backed up yet` : "everything is backed up ^^"),
-      ),
-      el("button", { class: "back", type: "button", onclick: () => go("#/backups") }, "details"),
-      backupButton("back up", showDashboard),
-    ),
-    ...data.notes.map((note) => el("li", {}, el("span", { class: "grow soft" }, note))),
-    ...data.warnings.map((warning) => el("li", {}, el("span", { class: "grow problem" }, warning))),
-  ]
-
-  return el(
-    "div",
-    { class: "page" },
-    el(
-      "header",
-      { class: "hero home" },
-      el(
-        "div",
-        {},
-        el("h1", {}, "where were we?"),
-        latest
-          ? el("p", { class: "soft" }, "last time, you were working on ", el("em", {}, latest.title))
-          : el("p", { class: "soft" }, "let's write something today! ^^"),
-        el(
-          "div",
-          { class: "actions" },
-          el("button", { class: "btn solid", type: "button", disabled: !latest, onclick: () => go(`#/edit/${latest.id}`) }, "keep writing"),
-          el("button", { class: "btn lav", type: "button", onclick: () => go("#/new") }, "new writeup"),
-          el("button", { class: "btn lav", type: "button", onclick: () => go("#/import") }, "import a file"),
-          el("button", { class: "btn lav", type: "button", onclick: () => go("#/competitions/add") }, "add ctf solves"),
-          el("button", { class: "btn lav", type: "button", onclick: () => go("#/practice/add") }, "add practice"),
-          el("button", { class: "btn lav", type: "button", onclick: () => go("#/practice/sync") }, "sync practice"),
-          el("a", { class: "btn", href: "https://rinlopable.github.io/", target: "_blank", rel: "noreferrer" }, "live site ↗"),
-        ),
-      ),
-      pixelCat(),
-    ),
+async function showDashboard() {
+  const [data, found] = await Promise.all([api("/api/dashboard"), api("/api/upcoming").catch(() => null)])
+  if (route !== "#/") return
+  const banners = [
     data.interrupted && interrupted(),
     data.unsaved && el("div", { class: "banner", role: "alert" }, el("span", { class: "grow" }, `${UNSAVED[data.unsaved][0]} was interrupted.`), el("button", { class: "btn", type: "button", onclick: () => go(UNSAVED[data.unsaved][1]) }, "have a look")),
-    el(
-      "div",
-      { class: "columns" },
-      el(
-        "div",
-        { class: "stack" },
-        section("recent drafts", data.drafts.length, rows(data.drafts.slice(0, 6).map(writeupRow), "no drafts. a clean desk ^^")),
-        section("published", data.published.length, rows(data.published.slice(0, 6).map(writeupRow), "nothing published yet")),
-        heatmap(data),
-      ),
-      el(
-        "div",
-        { class: "stack" },
-        section(
-          "solved",
-          undefined,
-          el("p", { class: "total" }, el("strong", {}, String(data.totals.all + data.kept)), el("span", { class: "soft" }, "challenges and labs")),
-          data.kept > 0 && el("p", { class: "hint" }, `${data.kept} of them ${data.kept === 1 ? "is a private archive solve" : "are private archive solves"}. your website shows ${data.totals.all}.`),
-          data.unnamed > 0 && el("p", { class: "hint" }, `${data.unnamed} come from platform totals, without names or dates.`),
-          el("p", { class: "sub" }, `practice · ${data.totals.practice + data.kept}`),
-          rows([...data.practice.map((p) => statRow(p.label, p.total, p.icon)), ...(data.kept ? [statRow("ctf archive, private", data.kept, "misc")] : [])], "no practice solves yet"),
-          el("p", { class: "sub" }, `competitions · ${data.totals.competitions}`),
-          rows(data.competitions.map((c) => statRow(c.name, c.total, "trophy")), "no competitions yet"),
-        ),
-        ahead && comingUp(ahead),
-        section("little things", undefined, el("ul", {}, reminders)),
-      ),
-    ),
-  )
-}
-
-async function showDashboard() {
-  const [data, ahead] = await Promise.all([api("/api/dashboard"), api("/api/upcoming").catch(() => null)])
-  if (route !== "#/") return
-  $("#main").replaceChildren(dashboard(data, ahead))
+  ]
+  const ahead = found && comingUp(found, () => openThen("#/calendar/upcoming", () => editForm()))
+  $("#main").replaceChildren(homePage(data, { cat: pixelCat(), banners, ahead, backUp: backupButton("back up", showDashboard) }))
   wakeCat()
   const broken = await interruptedPublish(showDashboard)
   if (broken && route === "#/") $("#main .page").prepend(broken)

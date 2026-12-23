@@ -138,6 +138,7 @@ export function collectStatistics(root: string, now: Date) {
     })),
     platforms: practice.platforms.map((p) => ({
       id: p.id, name: p.name, public: p.public,
+      ...(p.archive && { archive: true }),
       backlog: practice.backlog.filter((t) => t.status !== "solved" && (t.platform === p.id || t.platform === p.name)).length,
       revisit: p.items.filter((i) => "revisit" in i && i.revisit).length,
       ...(RESTRICTED[p.id] && { restricted: true }),
@@ -172,6 +173,6 @@ export function collectStatistics(root: string, now: Date) {
       },
     },
   }
-  return { data, quality }
+  return { data, quality, calendar }
 }
 export type Quality = ReturnType<typeof collectStatistics>["quality"]

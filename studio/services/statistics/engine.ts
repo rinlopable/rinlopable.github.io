@@ -89,7 +89,7 @@ export type Article = {
   notes: boolean
   linked: boolean
 }
-export type Platform = { id: string; name: string; public: boolean; backlog: number; revisit: number; restricted?: boolean }
+export type Platform = { id: string; name: string; public: boolean; archive?: boolean; backlog: number; revisit: number; restricted?: boolean }
 export type Dataset = {
   today: string
   solves: Solve[]

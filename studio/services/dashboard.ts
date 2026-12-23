@@ -152,7 +152,13 @@ function unnamedOf(root: string, now: Date) {
 
 export function loadDashboard({ root, backupDir, now }: { root: string; backupDir: string; now: Date }) {
   const { all, calendar: _, ...numbers } = statistics(createSafeFs(root), now)
-  const own = readFile<Partial<Own>>(root, OWN, {})
+  // a broken list is said on the page, which still opens
+  let own: Partial<Own> = {}
+  try {
+    own = readFile<Partial<Own>>(root, OWN, {})
+  } catch (error) {
+    numbers.warnings.push((error as Error).message)
+  }
   const view = ({ id, title, group, category, draft, edited }: (typeof all)[number]): StudioWriteup => ({
     id, title, category, draft, edited, group: group.name,
   })

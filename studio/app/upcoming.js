@@ -609,11 +609,10 @@ async function newsReview(e) {
 /* the dashboard */
 
 /** the few things worth knowing today. null when nothing is saved */
-export function comingUp(found) {
+export function comingUp(found, add) {
   data = found
   skew = Date.parse(data.now) - Date.now()
   if (data.problem) return el("section", { class: "coming" }, el("h2", {}, "coming up"), el("p", { class: "problem" }, data.problem))
-  if (!data.events.length) return null
   const at = now()
   const by = (moment) => (e) => opens(e[moment], e.zone ?? zone())
   const soonest = (list, moment) => list.sort((a, b) => by(moment)(a) - by(moment)(b))[0]
@@ -622,6 +621,8 @@ export function comingUp(found) {
   const open = (moment) => active.filter((e) => e[moment] && !passed(e[moment], at, e.zone ?? zone()))
   const next = soonest(active.filter((e) => state_(e) === "upcoming"), "start")
   const register = soonest(open("regDeadline").filter((e) => e.status === "watching"), "regDeadline")
+  // what is after the next one, so the page shows more than a single date
+  const later = active.filter((e) => e !== next && state_(e) === "upcoming").sort((a, b) => by("start")(a) - by("start")(b)).slice(0, 2)
   const writeup = open("writeupDeadline").sort((a, b) => by("writeupDeadline")(a) - by("writeupDeadline")(b)).slice(0, 2)
   const live = active.filter((e) => state_(e) === "live")
   const clashes = conflicts().length
@@ -630,12 +631,13 @@ export function comingUp(found) {
   const rows = [
     ...live.map((e) => row("live now", e, e.end ? `ends ${relative(closes(e.end, e.zone ?? zone()))}` : "end not known")),
     next && row("next competition", next, `${momentText(next.start)} · ${relative(by("start")(next))}`),
+    ...later.map((e) => row("after that", e, `${momentText(e.start)} · ${relative(by("start")(e))}`)),
     register && row("registration closes", register, `${momentText(register.regDeadline)} · ${relative(closes(register.regDeadline, register.zone ?? zone()))}`),
     ...writeup.map((e) => row("write-ups due", e, momentText(e.writeupDeadline))),
   ].filter(Boolean)
   return el("section", { class: "coming" },
-    el("h2", {}, "coming up", el("small", {}, el("a", { href: ROUTE }, "open"))),
-    rows.length ? el("ul", {}, rows) : el("p", { class: "empty" }, "nothing ahead."),
+    el("h2", {}, "coming up", el("span", { class: "more" }, el("button", { type: "button", id: "add-upcoming", onclick: add }, "+ add"), el("a", { href: ROUTE }, "all →"))),
+    rows.length ? el("ul", {}, rows) : el("p", { class: "empty" }, data.events.length ? "nothing ahead." : "nothing on your watchlist yet."),
     (clashes > 0 || due > 0) && el("p", { class: "badges" },
       clashes > 0 && el("a", { class: "badge", "data-kind": "clash", href: `${ROUTE}/schedule` }, count(clashes, "schedule overlap")),
       due > 0 && el("a", { class: "badge", "data-kind": "upcoming", href: ROUTE }, count(due, "reminder"))))

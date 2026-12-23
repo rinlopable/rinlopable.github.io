@@ -33,7 +33,7 @@ export const PAGE_WORDS = {
 export const PAGE_HELP = {
   home: {
     what: "where you left off, and what has been happening.",
-    can: ["keep writing the last draft", "see recent drafts, published write-ups and totals", "back up"],
+    can: ["pick up the last thing you wrote", "see what is unfinished, and go straight to it", "see recent activity, your numbers and what is coming up", "back up"],
     start: "press + create and pick the sentence that fits.",
     counts: "nothing. this page only shows numbers counted elsewhere.",
     public: "nothing here is public by itself. the totals follow the same rules as your website.",

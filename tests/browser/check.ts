@@ -584,7 +584,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     sites.say.hacks.push(hack("Night Train", "04 May 2026"), hack("Night Bus", "04 May 2026", "RSA"), hack("Night Boat", "08 May 2026"))
     sites.say.instead.set("/dojos/", () => new Response("", { status: 503 }))
     await open(tab, "", ".home")
-    await tab.click(".home .btn", "sync practice")
+    await open(tab, "practice/sync", ".sync")
     await tab.until(`$(".sync")`)
     ok(await tab.run(`$$(".sync .mark").every((m) => m.textContent.length > 3)`), "a sign without a word")
     await shot(tab, "sync-overview")
@@ -2223,6 +2223,33 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
 
   // without a mouse: the filters and the event's buttons are all reachable
   ok(await tab.run(`$$(".archive-filters input, .archive-filters select, .archive-filters button, [data-visibility]").every((e) => e.tabIndex >= 0)`), "something on the archive cannot be reached by keyboard")
+}], ["home: one thing to resume, nothing scrolls sideways, and it all works without a mouse", async (tab) => {
+  for (const [name, width, height] of [["desktop", 1366, 768], ["phone", 390, 844]] as const) {
+    await tab.size(width, height)
+    await open(tab, "", ".home-page .heat i")
+    ok(await tab.run(`$(".heat-box").scrollWidth <= $(".heat-box").clientWidth && document.documentElement.scrollWidth <= innerWidth`), `${name}: something on home scrolls sideways`)
+    ok(await tab.run(`$$(".home-page .btn.solid").length <= 1 && !$(".home-page .hero .btn")`), "home should not have a row of actions")
+    ok(await tab.run(`$$(".needs a").every((a) => a.getAttribute("href").startsWith("#/"))`), "everything that needs attention should lead somewhere")
+    for (const theme of ["dark", "light"]) {
+      await tab.run(`void (document.documentElement.dataset.theme = "${theme}")`)
+      await shot(tab, `13d-home-${name}-${theme}`)
+    }
+    await tab.run(`void delete document.documentElement.dataset.theme`)
+  }
+  await tab.size(1366, 768)
+  await open(tab, "", "#add-upcoming")
+  await tab.click("#add-upcoming")
+  await tab.until(`$("dialog[open] form")`)
+  await tab.ask("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 })
+  await tab.until(`!$("dialog[open]")`)
+
+  // the card to resume is a link: focus it, see the ring, press enter
+  await open(tab, "", "a.resume")
+  const to = await tab.run(`$("a.resume").getAttribute("href")`)
+  await tab.run(`void $("a.resume").focus({ focusVisible: true })`)
+  ok((await tab.run(`getComputedStyle($("a.resume")).outlineStyle`)) !== "none", "no focus ring on the card")
+  for (const type of ["keyDown", "keyUp"]) await tab.ask("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" && { text: "\r" }) })
+  await tab.until(`location.hash === "${to}" && $(".pane-edit .cm-content")`)
 }])
 let failed = 0
 const main = await signIn()

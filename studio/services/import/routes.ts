@@ -41,7 +41,11 @@ export function importRoutes(root: string, backupDir: string, now: () => Date, r
     return { ...found, events, solves: solveList(root), aliases: readAliases(root), ...(found.document && { suggested: suggest(found.document, events, found.session.name) }) }
   }
 
-  return async function handle(request: Request, url: URL): Promise<Response> {
+  /** the imports as this server knows them, the running ones too */
+  handle.list = () => imports.list()
+  return handle
+
+  async function handle(request: Request, url: URL): Promise<Response> {
     const { pathname } = url
     const id = url.searchParams.get("id") ?? ""
     if (request.method === "GET") {
