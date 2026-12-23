@@ -94,7 +94,12 @@ export async function openBrowser(profile: string) {
     return {
       problems, run, until,
       goto: (url: string) => send("Page.navigate", { url }, sessionId),
-      reload: () => send("Page.reload", {}, sessionId),
+      // back only when the new page is there: what was true on the old one must not count
+      reload: async () => {
+        await run("window.__before = true")
+        await send("Page.reload", {}, sessionId)
+        await until(`!window.__before && document.readyState === "complete"`)
+      },
       size: (width: number, height: number) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }, sessionId),
       /** waits for the element, then presses it */
       async click(selector: string, text = "") {
@@ -139,11 +144,11 @@ export async function openBrowser(profile: string) {
       prefer: (features: Record<string, string>) => send("Emulation.setEmulatedMedia", { features: Object.entries(features).map(([name, value]) => ({ name, value })) }, sessionId),
       /** anything else the browser can be asked */
       ask: (method: string, params = {}) => send(method, params, sessionId),
-      async upload(selector: string, file: string) {
+      async upload(selector: string, ...files: string[]) {
         await until(`$(${JSON.stringify(selector)})`)
         const { root } = await send("DOM.getDocument", {}, sessionId)
         const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector }, sessionId)
-        await send("DOM.setFileInputFiles", { nodeId, files: [file] }, sessionId)
+        await send("DOM.setFileInputFiles", { nodeId, files }, sessionId)
       },
       async picture(path: string, whole = false) {
         // a tab behind another one draws nothing, and its picture would take minutes

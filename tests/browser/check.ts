@@ -15,6 +15,7 @@ import { emptyRow } from "../../studio/services/practice/rows"
 import { type Op, planPractice, practiceOf } from "../../studio/services/practice/service"
 import { accounts, ctfdSolve, type Hack, hack, platforms, pwn, savedHacks, savedPwns, TOKEN } from "../fixtures/platforms"
 import { calendarProject, NOW } from "../fixtures/calendar"
+import { renderArticle } from "../../studio/services/render"
 import { mediaProject, terminal } from "../fixtures/media"
 import { statisticsProject } from "../fixtures/statistics"
 import { makeTemp, removeTemp } from "../../studio/services/temp"
@@ -258,6 +259,57 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await tab.run(`void byText(".desk-sections li", "Glass Key").querySelector("input").click()`)
     await tab.until(`byText(".desk-sections li", "already be a write-up")`)
     ok(text("drafts/demo-ctf-2026/glass-key/index.md") === before, "the first draft was touched")
+  }],
+
+  ["markdown: many files at once, a missing picture, a rendered preview, and private drafts", async (tab) => {
+    const writing = "so basically  i was stuck lol\n\n## step one\n\n```python\nprint( 1 )   \n```\n\n$$\nc = m^e\n$$\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n![the boat](shot.png)\n\n![lost](gone.png) ünïcödé 🚩"
+    put("md/shifting-tides.md", `---\ntitle: Shifting Tides\ncategory: crypto\ntags: [rsa]\ndraft: false\n---\n\n${writing}\n`)
+    put("md/bare-notes.md", "---\ncategory: misc\n---\n\n# Bare Notes\n\njust words.\n")
+    put("md/shot.png", await sharp({ create: { width: 600, height: 240, channels: 3, background: "#8a7ab8" } }).png().toBuffer())
+    put("md/found.png", await sharp({ create: { width: 300, height: 120, channels: 3, background: "#6b9080" } }).png().toBuffer())
+    await open(tab, "import", ".drop input")
+    await shot(tab, "md-1-import")
+    await tab.upload(".drop input", ...["shifting-tides.md", "bare-notes.md", "shot.png"].map((f) => join(base, "md", f)))
+    await tab.until(`$("#setup-save")`)
+    await tab.run(`(() => { const s = $("#setup-event"); s.value = [...s.options].at(-1).value; s.dispatchEvent(new Event("change", { bubbles: true })); const n = $("#setup-event-name"); n.value = "Harbor CTF 2023"; n.dispatchEvent(new Event("change", { bubbles: true })) })()`)
+    await tab.until(`$("#setup-archive")`)
+    await tab.click("#setup-archive")
+    await shot(tab, "md-2-setup")
+    await narrow(tab, "md-2-setup")
+    await tab.click("#setup-save")
+    // it opens as the page it would become, and there is no other document beside it
+    await tab.until(`$(".desk .pane-preview iframe[data-shown]")`)
+    ok(await tab.run(`!$(".desk-doc") && $$(".desk-sections input:checked").length === 2`), "both files should start chosen, with no document pane")
+    await tab.run(`void byText(".desk-sections li", "Shifting Tides").querySelector(".section-name").click()`)
+    await tab.click("#tab-pictures")
+    await tab.until(`$("#find-gone-png")`)
+    await Bun.sleep(600)
+    await shot(tab, "md-3-desk")
+    await narrow(tab, "md-3-desk")
+    await tab.click("#desk-review")
+    await tab.until(`byText(".draft-card", "gone.png is missing")`)
+    await shot(tab, "md-4-blocked")
+    await tab.run(`void byText(".draft-card", "gone.png is missing").querySelector("header .back").click()`)
+    await tab.click("#tab-pictures")
+    // the system's window for choosing a file cannot be driven, so the input is kept and filled
+    await tab.run(`void (window.__click = HTMLInputElement.prototype.click, HTMLInputElement.prototype.click = function () { if (this.type !== "file") return window.__click.call(this); this.id = "md-pick"; this.hidden = true; document.body.append(this) })`)
+    await tab.click("#find-gone-png")
+    await tab.upload("#md-pick", join(base, "md", "found.png"))
+    await tab.until(`!$("#find-gone-png")`)
+    await tab.run(`void (HTMLInputElement.prototype.click = window.__click)`)
+    await tab.click("#desk-review")
+    await tab.until(`$$(".draft-card").length === 2 && !$(".draft-card.stuck")`)
+    await shot(tab, "md-5-review")
+    await narrow(tab, "md-5-review")
+    await tab.run(`void $$(".stack-small input").forEach((b) => b.click())`)
+    await tab.click("#make-drafts")
+    await tab.until(`byText("h1", "came home")`)
+    await shot(tab, "md-6-done")
+    const made = text("drafts/harbor-ctf-2023/shifting-tides/index.md")
+    ok(made.includes("draft: true") && !made.includes("draft: false"), "a markdown draft must be private")
+    ok(made.endsWith(`\n${writing.replace("(shot.png)", "(./assets/shot.png)").replace("(gone.png)", "(./assets/gone.png)")}\n`), "the writing was changed")
+    ok(text("drafts/harbor-ctf-2023/event.yaml").includes("kind: platform"), "an archive event must not count as a competition")
+    ok((await total(tab)) === "128", "importing changed the number of solves")
   }],
 
   ["many solves at once: paste, see, save, undo", async (tab) => {
@@ -637,7 +689,10 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     ok(sites.asked.length === asked, "a reload asked the platforms again")
     ok((await total(fresh)) === "138", "something was saved without you")
     await fresh.click("#lock")
+    const old = await tab.run(`sessionStorage.getItem("studio-session")`)
     await tab.goto(link())
+    // a link works once: reloading before the new session is kept would throw it away
+    await tab.until(`(s => s && s !== ${JSON.stringify(old)})(sessionStorage.getItem("studio-session"))`)
     await tab.reload()
     await tab.until(`$(".sync")`)
   }],
@@ -1571,6 +1626,49 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await blank.run(`void (${html}.theme = "dark")`)
     await shot(blank, "st-empty")
     ok(!blank.problems.length, blank.problems.join("\n"))
+  }],
+  ["article preview: the website's styles in both themes, nothing wider than the page", async (tab) => {
+    const sample = ["## part", "U2FsdGVkX1" + "9aQmZ0c3Ry".repeat(30), `[a link](https://example.com/${"long-".repeat(60)})`, "| a | b |\n| - | - |\n| 1 | 0x" + "deadbeef".repeat(12) + " |", "$$\nx = " + Array.from({ length: 30 }, (_, n) => `a_{${n}}`).join(" + ") + "\n$$", '```python\nflag = "' + "x".repeat(200) + '"\n```', ":::spoiler\nhidden\n:::"].join("\n\n")
+    const { html } = await renderArticle({ body: sample, meta: { title: "Paper Boat", category: "crypto", tags: ["rsa"] }, group: "Demo CTF 2026", draft: true })
+    await tab.goto(`${url}preview.html`)
+    await tab.until(`window.enhanceArticle && document.querySelector("#content")`)
+    await tab.run(`void postMessage(${JSON.stringify({ type: "show", html, images: {}, theme: "dark", still: true })}, "*")`)
+    await tab.until(`$("article h1")`)
+    const look = () => tab.run(`(() => {
+      const of = (s, p) => getComputedStyle($(s))[p]
+      const light = (c) => c.match(/[0-9.]+/g).slice(0, 3).reduce((n, v) => n + Number(v), 0) / 3
+      return { paper: light(of("body", "backgroundColor")), ink: light(of("article h1", "color")), font: of("article h1", "fontFamily"), crumbs: of(".breadcrumbs ol", "display"), list: of(".breadcrumbs li", "listStyleType"), spoiler: of(".spoiler-block", "borderTopStyle"), copy: $(".copy button").getBoundingClientRect().width, wide: document.documentElement.scrollWidth - innerWidth }
+    })()`)
+    for (const width of [390, 900, 1440]) {
+      await tab.size(width, 900)
+      for (const theme of ["dark", "light"]) {
+        await tab.run(`void postMessage({ type: "theme", theme: ${JSON.stringify(theme)} }, "*")`)
+        await tab.until(`document.documentElement.dataset.theme === ${JSON.stringify(theme)}`)
+        const seen = await look()
+        ok(seen.font.includes("IBM Plex"), `the website's font is missing: ${seen.font}`)
+        ok(theme === "dark" ? seen.paper < 60 && seen.ink > 180 : seen.paper > 200 && seen.ink < 80, `wrong colours for ${theme}: ${JSON.stringify(seen)}`)
+        ok(seen.crumbs === "flex" && seen.spoiler !== "none" && seen.copy > 20, `a stylesheet is missing: ${JSON.stringify(seen)}`)
+        ok(seen.wide <= 0, `the preview is ${seen.wide}px too wide at ${width}px`)
+        await shot(tab, `preview-${theme}-${width}`)
+      }
+    }
+    await tab.size(1440, 900)
+    await tab.goto(link())
+    await open(tab, "writeups", "a.title")
+    await tab.click("a.title", "Paper Boat")
+    await tab.until(`$(".pane-preview iframe[data-shown]")`)
+    for (const [mode, device] of [["split", "desktop"], ["split", "mobile"], ["preview", "mobile"], ["preview", "desktop"]]) {
+      await tab.click(`[data-mode=${mode}]`)
+      await tab.click(`[data-device=${device}]`)
+      await tab.until(`(r => r.width > 300 && r.height > 300)($(".pane-preview iframe").getBoundingClientRect())`)
+      ok((await tab.run("document.documentElement.scrollWidth - innerWidth")) <= 0, `the editor is too wide in ${mode} ${device}`)
+    }
+    await tab.click("[data-mode=split]")
+    for (const name of ["light", "dark", "auto"]) {
+      await tab.click("[data-preview-theme]")
+      await tab.until(`$("[data-preview-theme]").textContent === "theme: ${name}"`)
+    }
+    await shot(tab, "editor-preview")
   }],
 ]
 
