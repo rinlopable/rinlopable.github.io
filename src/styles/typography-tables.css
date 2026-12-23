@@ -29,7 +29,8 @@ prose-content {
     }
 
     :is(th, td) {
-      min-width: 10rem;
+      /* small enough that four short columns fit the article without scrolling */
+      min-width: 4.5rem;
       max-width: 22rem;
     }
 

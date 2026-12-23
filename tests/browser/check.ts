@@ -1628,7 +1628,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     ok(!blank.problems.length, blank.problems.join("\n"))
   }],
   ["article preview: the website's styles in both themes, nothing wider than the page", async (tab) => {
-    const sample = ["## part", "U2FsdGVkX1" + "9aQmZ0c3Ry".repeat(30), `[a link](https://example.com/${"long-".repeat(60)})`, "| a | b |\n| - | - |\n| 1 | 0x" + "deadbeef".repeat(12) + " |", "$$\nx = " + Array.from({ length: 30 }, (_, n) => `a_{${n}}`).join(" + ") + "\n$$", '```python\nflag = "' + "x".repeat(200) + '"\n```', ":::spoiler\nhidden\n:::"].join("\n\n")
+    const sample = ["## part", "U2FsdGVkX1" + "9aQmZ0c3Ry".repeat(30), `[a link](https://example.com/${"long-".repeat(60)})`, "| a | b |\n| - | - |\n| 1 | 0x" + "deadbeef".repeat(12) + " |", "$$\nx = " + Array.from({ length: 30 }, (_, n) => `a_{${n}}`).join(" + ") + "\n$$", '```python\nflag = "' + "x".repeat(200) + '"\n```', ":::spoiler\nhidden\n:::", "| step | value | type | note |\n| --- | --- | --- | --- |\n| 1 | p and q | prime | given |\n| 2 | n = p * q | public | got it :D |"].join("\n\n")
     const { html } = await renderArticle({ body: sample, meta: { title: "Paper Boat", category: "crypto", tags: ["rsa"] }, group: "Demo CTF 2026", draft: true })
     await tab.goto(`${url}preview.html`)
     await tab.until(`window.enhanceArticle && document.querySelector("#content")`)
@@ -1637,7 +1637,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     const look = () => tab.run(`(() => {
       const of = (s, p) => getComputedStyle($(s))[p]
       const light = (c) => c.match(/[0-9.]+/g).slice(0, 3).reduce((n, v) => n + Number(v), 0) / 3
-      return { paper: light(of("body", "backgroundColor")), ink: light(of("article h1", "color")), font: of("article h1", "fontFamily"), crumbs: of(".breadcrumbs ol", "display"), list: of(".breadcrumbs li", "listStyleType"), spoiler: of(".spoiler-block", "borderTopStyle"), copy: $(".copy button").getBoundingClientRect().width, wide: document.documentElement.scrollWidth - innerWidth }
+      return { paper: light(of("body", "backgroundColor")), ink: light(of("article h1", "color")), font: of("article h1", "fontFamily"), crumbs: of(".breadcrumbs ol", "display"), list: of(".breadcrumbs li", "listStyleType"), spoiler: of(".spoiler-block", "borderTopStyle"), copy: $(".copy button").getBoundingClientRect().width, small: (t => t.scrollWidth - t.clientWidth)($$("article table").at(-1)), face: $$("article table").at(-1).textContent.includes("got it :D"), wide: document.documentElement.scrollWidth - innerWidth }
     })()`)
     for (const width of [390, 900, 1440]) {
       await tab.size(width, 900)
@@ -1649,6 +1649,9 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
         ok(theme === "dark" ? seen.paper < 60 && seen.ink > 180 : seen.paper > 200 && seen.ink < 80, `wrong colours for ${theme}: ${JSON.stringify(seen)}`)
         ok(seen.crumbs === "flex" && seen.spoiler !== "none" && seen.copy > 20, `a stylesheet is missing: ${JSON.stringify(seen)}`)
         ok(seen.wide <= 0, `the preview is ${seen.wide}px too wide at ${width}px`)
+        ok(seen.face, "an emoticon was swallowed")
+        // four short columns fit even a phone
+        ok(seen.small <= 0, `a small four-column table scrolls by ${seen.small}px at ${width}px`)
         await shot(tab, `preview-${theme}-${width}`)
       }
     }
