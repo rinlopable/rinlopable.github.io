@@ -262,7 +262,7 @@ const recent = (await getWriteups({ drafts: true })).slice(0, home.recent.count)
       : id === "activity" ? <ActivityCalendar />
       : id === "stats" ? <PublicStats heading={home.stats.heading} />
       : (
-        <section>
+        <section class="recent">
           <div class="section-heading">
             <h2>{home.recent.heading}</h2>
             <a href="/writeups/">{home.recent.more}</a>
@@ -649,12 +649,35 @@ const recent = (await getWriteups({ drafts: true })).slice(0, home.recent.count)
     opacity: 0.75;
   }
 
-  .home .writeup-list {
-    margin-top: 0.8rem;
+  /* the gap above is closer than between the other sections */
+  .home section:has(+ .recent),
+  .home section:has(+ script + .recent) {
+    margin-bottom: 1.5rem;
   }
 
-  /* rows look like the write-ups page, not like links in the intro */
-  .home .writeup-list a {
+  /* a blog index: one line per write-up, two on a phone */
+  .home .writeup-list {
+    margin-top: 0.4rem;
+  }
+
+  .home .writeup-list.with-group li {
+    position: relative;
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    column-gap: 0.6rem;
+    align-items: baseline;
+    padding-block: 0.45rem;
+    line-height: 1.4;
+  }
+
+  /* rows look like the write-ups page, not like links in the intro. the whole row opens it:
+     without a position of its own, the link's tap box from touch.css covers the row */
+  .home .writeup-list.with-group li > a {
+    position: static;
+    grid-area: 1 / 1 / 2 / -1;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    overflow-wrap: break-word;
     text-decoration-color: transparent;
   }
 
@@ -663,22 +686,51 @@ const recent = (await getWriteups({ drafts: true })).slice(0, home.recent.count)
     text-decoration-color: currentColor;
   }
 
-  /* this column is narrow: the event sits under the title so it is never cut */
-  .home .writeup-list .group {
-    white-space: normal;
+  .home .writeup-list.with-group time {
+    grid-area: 2 / 1;
+    font-size: 0.75rem;
   }
 
-  @media (width >= 30rem) {
+  .home .writeup-list.with-group .group {
+    grid-area: 2 / 2;
+    min-width: 0;
+    font-size: 0.8125rem;
+  }
+
+  .home .writeup-list.with-group .category {
+    grid-area: 2 / 3;
+    justify-content: flex-start;
+    font-size: 0.8125rem;
+  }
+
+  /* room for one line: the columns are shared by every row, so they line up */
+  @media (width >= 40rem) {
+    .home .writeup-list.with-group {
+      display: grid;
+      grid-template-columns: max-content minmax(0, 1fr) fit-content(15rem) max-content;
+      column-gap: 1rem;
+    }
+
     .home .writeup-list.with-group li {
-      grid-template-columns: 4rem minmax(0, 1fr) auto;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+      column-gap: 1rem;
     }
 
-    .home .writeup-list .group {
-      grid-area: 2 / 2;
+    .home .writeup-list.with-group time {
+      grid-area: 1 / 1;
     }
 
-    .home .writeup-list .category {
+    .home .writeup-list.with-group li > a {
+      grid-area: 1 / 2;
+    }
+
+    .home .writeup-list.with-group .group {
       grid-area: 1 / 3;
+    }
+
+    .home .writeup-list.with-group .category {
+      grid-area: 1 / 4;
     }
   }
 
