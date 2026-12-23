@@ -1,5 +1,5 @@
 // The write-up list and the "new write-up" form.
-import { act, ago, api, art, confirmation, count, drawing, el, $, go, notice, rows, section, send, when } from "./ui.js"
+import { act, ago, api, art, confirmation, count, drawing, el, $, go, moveTo, notice, rows, section, send, when } from "./ui.js"
 import { prefs } from "./prefs.js"
 
 export const CATEGORIES = { crypto: "crypto", rev: "reverse", web: "web", forensics: "forensics", pwn: "pwn", misc: "misc", notes: "notes" }
@@ -129,6 +129,9 @@ export async function newWriteup() {
   drawSolves()
 
   const submit = el("button", { class: "btn solid", type: "submit" }, "create draft")
+  const makes = el("p", { class: "hint", id: "new-summary", role: "status" })
+  const summary = () => (makes.textContent = `makes one private file, drafts/${form.event || slugOf(form.eventName) || "…"}/${form.slug || "…"}/index.md. no number, calendar day or public page changes${form.solve ? ", and it is linked to the solve you picked" : ""}.`)
+  summary()
   $("#main").replaceChildren(
     el(
       "div",
@@ -139,6 +142,8 @@ export async function newWriteup() {
         "form",
         {
           class: "form",
+          oninput: summary,
+          onchange: summary,
           onsubmit: (e) => {
             e.preventDefault()
             act(submit, "creating…", async () => {
@@ -148,7 +153,10 @@ export async function newWriteup() {
                 await send("/api/writeups/save", { id, hash: doc.hash, solve: form.solve })
               }
               // a solve picked above is linked already
-              if (form.solve || !about) return go(`#/edit/${id}`)
+              if (form.solve || !about) {
+                await moveTo(`#/edit/${id}`)
+                return notice("private draft made. next: write it, then “review changes” when you want it public.")
+              }
               const record = await import("./record.js")
               if (about !== "link") return go(record.recordRoute(about, { writeup: id }))
               go(`#/edit/${id}`)

@@ -111,8 +111,14 @@ function summary() {
   const { figures: f, previous: p, streaks, coverage } = data
   const streak = (s) => plural(s.length, "day")
   const group = (name, ...figures) => el("div", { class: `group ${name}` }, el("h2", {}, name), el("dl", { class: "figures" }, figures))
+  const hidden = data.quality.site.here.private
+  const about = data.period ? "dated, in this period" : [
+    coverage.unnamed > 0 && `${coverage.unnamed} from platform totals, no names`,
+    data.undated > 0 && `${data.undated} without a date`,
+    hidden > 0 && `${hidden} private, not on the website`,
+  ].filter(Boolean).join(" · ")
   return el("div", { class: "summary" },
-    group("solved", figure("total solves", f.total, data.period ? "dated, in this period" : data.undated ? `${data.undated} without a date` : "", p?.total),
+    group("solved", figure("total solves", f.total, about, p?.total),
     figure("practice", f.practice, "", p?.practice),
     figure("competition", f.competition, "", p?.competition),
     figure("competitions", f.competitions, "taken part in", p?.competitions)),

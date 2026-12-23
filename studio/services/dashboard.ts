@@ -14,9 +14,9 @@ import { type OwnPlatform, practicePlatforms } from "../../src/lib/solved-page"
 import { interruptedIn } from "./journal"
 import { createSafeFs, type SafeFs } from "../server/safe-fs"
 import { backupStatus, pendingRecovery } from "./backup"
-import { keptSolves } from "./practice/archive"
+import { keptDays, keptSolves } from "./practice/archive"
 import { OWN, readFile } from "./practice/files"
-import type { Own } from "./practice/service"
+import { type Own, practiceOf } from "./practice/service"
 
 export type StudioWriteup = {
   id: string
@@ -141,6 +141,15 @@ export function statistics(fs: SafeFs, now: Date) {
   }
 }
 
+/** 0 when a list cannot be read: that is said elsewhere, and the home page still opens */
+function unnamedOf(root: string, now: Date) {
+  try {
+    return practiceOf(root, now).platforms.reduce((n, p) => n + Math.max(0, Math.max(p.total, p.lost ?? 0) - p.items.length), 0)
+  } catch {
+    return 0
+  }
+}
+
 export function loadDashboard({ root, backupDir, now }: { root: string; backupDir: string; now: Date }) {
   const { all, calendar: _, ...numbers } = statistics(createSafeFs(root), now)
   const own = readFile<Partial<Own>>(root, OWN, {})
@@ -151,6 +160,10 @@ export function loadDashboard({ root, backupDir, now }: { root: string; backupDi
     ...numbers,
     /** archived solves studio counts and the website does not */
     kept: keptSolves({ about: {}, backlog: [], platforms: {}, ...own }),
+    /** the days of those, one entry per solve: on your calendar here, never on the website */
+    keptDays: keptDays({ about: {}, backlog: [], platforms: {}, ...own }),
+    /** solves known only as a platform's total: no names, no dates */
+    unnamed: unnamedOf(root, now),
     warnings: [...numbers.warnings, ...[readSettings(root).problem, siteZone(root).problem].flatMap((p) => (p ? [p] : []))],
     drafts: all.filter((w) => w.draft).map(view),
     published: all.filter((w) => !w.draft).map(view),

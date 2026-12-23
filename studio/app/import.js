@@ -130,7 +130,7 @@ export async function importPage(makeCat) {
 
   $("#main").replaceChildren(el("div", { class: "page" },
     el("header", { class: "hero" },
-      el("div", {}, el("h1", {}, "import"), el("p", { class: "soft" }, "bring an old writeup home. you pick the parts that are yours, and they become private drafts.")),
+      el("div", {}, el("h1", {}, "import"), el("p", { class: "soft" }, "bring an old writeup home. you pick the parts that are yours, and they become private drafts. in the last look you can record each one as a solve, or link one you have.")),
       cat?.()),
     pending && interrupted(pending),
     top,

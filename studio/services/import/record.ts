@@ -16,7 +16,8 @@ import { isShared } from "./metadata"
 import type { Section, Work } from "./sections"
 
 export type Recorded = {
-  choice: "draft" | "new" | "other" | "link"
+  /** "practice", "archive" and "record-link" are planned by the practice service, next to this */
+  choice: "draft" | "new" | "other" | "link" | "practice" | "archive" | "record-link"
   /** a solve you have that this may be */
   match?: { uid: string; name: string; why: string; writeup?: string }
   /** why it cannot be recorded like this */
@@ -45,8 +46,8 @@ export function recordPlan(root: string, items: Item[], work: Work, now: Date) {
   const linked = new Map(events.flatMap((e) => e.solves.map((s) => [s.uid, s] as const)))
 
   const found = items.map(({ section, uid, title, event, meta }, i): Recorded => {
-    const choice = section.solve ? "link" : (section.record || "draft")
-    if (choice === "link") return { choice }
+    const choice = section.solve ? "link" : section.record === "link" ? "record-link" : (section.record || "draft")
+    if (choice === "link" || choice === "practice" || choice === "archive" || choice === "record-link") return { choice }
     const row = rowOf({ name: title, category: meta.category as string, day: meta.solved, time: meta.solvedTime, points: meta.points, difficulty: meta.difficulty, author: meta.challengeAuthor, tags: meta.tags } as Partial<CtfSolve>)
     const known = events.find((e) => eventId(e) === event.competition)
     const match = known && matchOf(readRow(row, dayIn(now)).solve, known.solves)

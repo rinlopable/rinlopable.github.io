@@ -206,7 +206,7 @@ describe("write-ups", () => {
   test("a published competition-folder article is not quietly relinked as archive", async () => {
     const id = draft("Came Later", "Demo CTF 2026")
     await ship(id, "publish")
-    expect(() => save({ type: "archive", event: { event: "Demo CTF" }, rows: [row("Came Later")], then: { link: id } })).toThrow("from the ctf archive")
+    expect(() => save({ type: "archive", event: { event: "Demo CTF" }, rows: [row("Came Later")], then: { link: id } })).toThrow("make it archived practice")
   })
 
   test("a draft made from an archive solve is marked from the start", () => {

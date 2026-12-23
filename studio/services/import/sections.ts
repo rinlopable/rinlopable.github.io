@@ -56,7 +56,13 @@ export type Section = {
   eventName: string
   solve: string
   /** also a solve of yours: "new", or "other" when it is not the look-alike you already have. nothing is a draft only */
-  record?: "" | "new" | "other"
+  record?: "" | "new" | "other" | "practice" | "archive" | "link"
+  /** for the three above: the platform or archived event. a link adds `/` and the solve */
+  to?: string
+  /** a practice solve that looks like one you have elsewhere, and is not */
+  sure?: boolean
+  /** the platform's own total has it already, or it comes on top */
+  covered?: "in" | "new"
   /** only what you filled in yourself; null is a field you emptied. see detailsOf */
   meta: Record<string, unknown>
   /** the draft that was made from it */

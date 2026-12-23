@@ -62,7 +62,8 @@ export function collectStatistics(root: string, now: Date) {
       solves.push(solve)
       if (record) modules.set(record.id, labelFor(solve))
     }
-    const unnamed = p.total - p.items.length
+    // the website's published total counts even when there is no list behind it here
+    const unnamed = Math.max(p.total, p.lost ?? 0) - p.items.length
     if (unnamed > 0) solves.push({ ...shared, key: `${p.id}:unnamed`, n: unnamed, rated: false })
   }
 

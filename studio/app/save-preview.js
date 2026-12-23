@@ -88,13 +88,12 @@ export async function review(op, base, title, label = "save", where = "competiti
 }
 
 /** says it is saved, with the way back */
-export function savedNotice(text, { undo, where = "competitions" }, after) {
+export function savedNotice(text, { undo, change, where = "competitions" }, after) {
   notice(text)
-  if (!undo) return
+  if (!undo && !change) return
   document.querySelector("#main .notice")?.append(" ", el("button", { class: "back", type: "button", onclick: async () => {
     try {
-      const { base } = await api(`/api/${where}`)
-      if (await review({ type: "restore", ...(typeof undo === "string" ? { version: undo } : { files: undo }) }, base, "go back to before this change?", "undo it", where)) {
+      if (change ? await takeBack(change) : await review({ type: "restore", ...(typeof undo === "string" ? { version: undo } : { files: undo }) }, (await api(`/api/${where}`)).base, "go back to before this change?", "undo it", where)) {
         await after()
         notice("undone.")
       }
@@ -103,3 +102,6 @@ export function savedNotice(text, { undo, where = "competitions" }, after) {
     }
   } }, "undo"))
 }
+
+/** a save that touched drafts, or moved a solve: all of it goes back, or nothing does and you are told why */
+export const takeBack = (id) => review({ type: "undo", id }, "", "take this change back?", "undo it", "undo")

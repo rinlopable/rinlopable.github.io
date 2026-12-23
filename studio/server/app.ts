@@ -28,6 +28,7 @@ import { listVersions, readVersion, restoreVersion, saveVersion } from "../servi
 import { previewOg } from "../services/og"
 import { competitionRoutes } from "../services/competitions/routes"
 import { practiceRoutes } from "../services/practice/routes"
+import { planUndo, recentUndo, saveUndo } from "../services/undo"
 import { calendarRoutes } from "../services/calendar/routes"
 import { createHold } from "../services/media/hold"
 import { mediaRoutes } from "../services/media/routes"
@@ -305,6 +306,18 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     return { id: id!, ...session }
   }
 
+  /** taking back a save that touched more than one kind of file */
+  async function undo(request: Request, pathname: string) {
+    const input = await body(request)
+    const id = text((input.op as { id?: unknown } | undefined)?.id)
+    if (pathname.endsWith("plan")) {
+      const { preview, token, empty } = planUndo(root, id, now())
+      return reply(200, { preview, token, empty })
+    }
+    if (input.confirm !== true) return reply(400, { error: "saving needs your confirmation" })
+    return reply(200, saveUndo(root, id, text(input.token), now()))
+  }
+
   const body = async (request: Request) => ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
 
   /** backups, restore and recovery */
@@ -385,6 +398,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
         return reply(200, {})
       }
       if (publishing && pathname !== "/api/render") return reply(409, { error: "publishing is running. try again in a moment" })
+      if (pathname === "/api/undo/plan" || pathname === "/api/undo/save") return undo(request, pathname)
       if (/^\/api\/(history|publish|og)/.test(pathname)) return workflow(request, url)
       if (/^\/api\/import(\/|$)/.test(pathname)) return imports(request, url)
       if (/^\/api\/competitions(\/|$)/.test(pathname)) return competitions(request, url)
@@ -399,6 +413,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     }
 
     if (pathname === "/api/session") return reply(200, {})
+    if (pathname === "/api/undo") return reply(200, { changes: recentUndo(root) })
     if (pathname === "/api/dashboard") return reply(200, loadDashboard({ root, backupDir, now: now() }))
     if (pathname === "/api/search" && request.method === "GET") return reply(200, searchIndex(root, now()))
     // read only: there is nothing to post to

@@ -466,7 +466,17 @@ export async function openEditor(id) {
   /** which solve this is about, and whether you solved it after its event */
   function recordFields() {
     if (meta.category === "notes") return []
+    // a published article changes together with its records, so it has a way of its own
+    const move = doc.status === "published" && !doc.working && !doc.uid?.startsWith("practice:") && el("button", { class: "btn", type: "button", id: "reclassify", onclick: (e) => act(e.target, "", async () => {
+      const { reclassifyForm } = await import("./record.js")
+      if (!(await reclassifyForm(id))) return
+      const fresh = await api(`/api/writeups/doc?${query}`)
+      doc.uid = fresh.uid
+      load(fresh)
+      drawInspector()
+    }) }, "make it archived practice")
     return [
+      move,
       el("div", { class: "field" },
         el("label", { class: "confirm" }, el("input", { type: "checkbox", id: "meta-archive", checked: Boolean(meta.archive), onchange: (e) => setMeta("archive", e.target.checked) }), "from the ctf archive"),
         el("p", { class: "hint" }, "you solved it after the event. it then never counts as playing it.")),

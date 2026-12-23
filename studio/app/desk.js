@@ -40,7 +40,7 @@ const rememberMarks = invertedEffects.of((tr) => (tr.docChanged ? [setMarks.of(t
 
 /** the same choices, details and text? the server leaves out empty fields and orders the rest its own way */
 const sameWork = (a, b) => {
-  const plain = (w) => JSON.stringify([w.shown, w.checked, w.distinct, w.setup, Object.entries(w.replaced).sort(), Object.entries(w.defaults).filter(([, v]) => v).sort(), w.sections.map((s) => [s.id, s.title, s.chosen, s.slug, s.event, s.eventName, s.solve, s.record ?? "", s.text, Object.entries(s.meta).filter(([, v]) => v !== "" && v !== undefined).sort()])])
+  const plain = (w) => JSON.stringify([w.shown, w.checked, w.distinct, w.setup, Object.entries(w.replaced).sort(), Object.entries(w.defaults).filter(([, v]) => v).sort(), w.sections.map((s) => [s.id, s.title, s.chosen, s.slug, s.event, s.eventName, s.solve, s.record ?? "", s.to ?? "", s.sure ?? false, s.covered ?? "", s.text, Object.entries(s.meta).filter(([, v]) => v !== "" && v !== undefined).sort()])])
   return plain(a) === plain(b)
 }
 

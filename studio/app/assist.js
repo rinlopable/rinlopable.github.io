@@ -1,6 +1,6 @@
 // + create, the search, and help. They are dialogs over whatever page you are on:
 // going somewhere still goes through the same door, which saves or asks first.
-import { api, art, count, drawing, el, $, go, notice, remember, send, signedIn } from "./ui.js"
+import { api, art, count, drawing, el, $, go, moveTo, notice, remember, send, signedIn } from "./ui.js"
 import { ANSWERS, CREATE, PAGE_HELP } from "./help-text.js"
 import { FIXED, search } from "./search.js"
 import { pageOf } from "./nav.js"
@@ -54,13 +54,24 @@ const CREATORS = {
       choice("pwn", "record the event only", "name, dates, rank. no solves yet.", leave("#/competitions/new")),
       choice("rev", "i solved it after the event", "that is the ctf archive. it counts as practice.", leave("#/record/archive")))),
   media: async () => {
-    const { writeups } = await api("/api/writeups")
-    const drafts = writeups.filter((w) => w.draft).slice(0, 8)
-    panel("narrow-panel", "add media", head("which draft is it for?", "open it, then paste or drop the picture into the text."),
-      drafts.length
-        ? el("ul", { class: "choices" }, drafts.map((w) => choice("page", w.title, w.group.name, leave(`#/edit/${w.id}`))))
-        : el("p", { class: "empty" }, "no drafts yet. a picture needs a write-up to live in."),
-      el("div", { class: "actions" }, to("new write-up", "#/new", drafts.length ? "btn" : "btn solid"), to("all media", "#/media")))
+    const [{ docs }, { importPictures, picturePicker }] = await Promise.all([api("/api/media"), import("./media-tools.js")])
+    // drafts first: that is where a new picture usually goes
+    const shown = [...docs].sort((a, b) => Number(a.status === "published") - Number(b.status === "published")).slice(0, 8)
+    const add = (doc) => picturePicker(async (files) => {
+      try {
+        const done = await importPictures(files, { docs, doc })
+        if (!done) return
+        await moveTo(`#/edit/${done.doc}`)
+        notice(`${count(done.items.length, "image")} saved next to this write-up. next: put ${done.items.length === 1 ? "it" : "them"} where ${done.items.length === 1 ? "it belongs" : "they belong"} with the image button.`)
+      } catch (error) {
+        if (error.status !== 401) notice(error.message, true)
+      }
+    }).click()
+    panel("narrow-panel", "add media", head("which write-up is it for?", "choose it, then choose your pictures. you name and check them before anything is saved."),
+      shown.length
+        ? el("ul", { class: "choices" }, shown.map((d) => choice("page", d.title, `${d.group}${d.status === "published" ? " · published" : " · draft"}`, () => (closeAssist(), add(d.id)), d.id)))
+        : el("p", { class: "empty" }, "no write-ups yet. a picture needs one to live next to."),
+      el("div", { class: "actions" }, to("new write-up", "#/new", shown.length ? "btn" : "btn solid"), to("all media", "#/media")))
   },
 }
 

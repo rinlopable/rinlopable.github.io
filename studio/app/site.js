@@ -2,7 +2,7 @@
 // privately as you type. The website only changes after you read what would change.
 import { EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
-import { act, ago, api, confirmation, count, el, $, go, guard, notice, rows, section, send, sendFile, when } from "./ui.js"
+import { act, ago, api, confirmation, count, el, $, go, guard, moveTo, notice, rows, section, send, sendFile, when } from "./ui.js"
 import { formattingToolbar, sourceEditing } from "./source.js"
 import { modal } from "./save-preview.js"
 import { thumb } from "./media-tools.js"
@@ -369,14 +369,19 @@ function projectList() {
 }
 
 export async function newProject() {
-  const name = el("input", { id: "project-name", autofocus: true, required: true, oninput: () => (slug.value = slugify(name.value)) })
-  const slug = el("input", { id: "project-slug", required: true, pattern: "[a-z0-9][a-z0-9\\-]*" })
+  const address = el("p", { class: "hint", role: "status" })
+  const show = () => (address.textContent = slug.value ? `once you publish it, its address is /projects/${slug.value}.` : "")
+  const name = el("input", { id: "project-name", autofocus: true, required: true, oninput: () => { slug.value = slugify(name.value); show() } })
+  const slug = el("input", { id: "project-slug", required: true, pattern: "[a-z0-9][a-z0-9\\-]*", oninput: show })
   const made = await modal("new project", el("div", { class: "form" },
     el("div", { class: "field" }, el("label", { for: "project-name" }, "name"), name),
     el("div", { class: "field" }, el("label", { for: "project-slug" }, "slug, its address"), slug),
+    address,
     el("p", { class: "hint" }, "a private project page. it adds no solves and changes no numbers, and is public only after you publish it.")),
   { label: "start a private draft", run: () => send("/api/site/project/create", { name: name.value, slug: slug.value }) })
-  if (made) go(`#/site/project/${made.slug}`)
+  if (!made) return
+  await moveTo(`#/site/project/${made.slug}`)
+  notice("private project page made. next: a short description, a picture, then publish when you are happy.")
 }
 
 const LISTS = [["stack", "tech stack"], ["categories", "categories"], ["tags", "tags"]]

@@ -40,6 +40,9 @@ a { color: var(--lav); text-underline-offset: 3px }
 .brand { display: flex; align-items: center; gap: 8px; padding: 0 8px; min-height: 30px }
 .logo { font: italic 20px PlexMono, monospace }
 .logo sup { font-size: 11px; font-style: normal; color: var(--lav) }
+/* notices about other pages, folded so they do not take over this one */
+.lost-lists > summary { color: var(--faint); cursor: pointer }
+.lost-lists[open] > summary { margin-bottom: 8px }
 .quiet { margin-left: auto; width: 26px; height: 26px; border-radius: 6px; color: var(--faint) }
 .quiet:hover { background: var(--raise) }
 nav, .side-foot { display: flex; flex-direction: column; gap: 2px }
@@ -85,7 +88,12 @@ nav, .side-foot { display: flex; flex-direction: column; gap: 2px }
 .sheet-foot .btn { flex: 1; justify-content: center; min-height: 44px }
 @media (max-width: 700px) {
   #side { display: none }
-  main { padding-bottom: 96px }
+  main { padding-bottom: calc(96px + env(safe-area-inset-bottom)) }
+  /* what the keyboard scrolls to stays above the bar */
+  html, main { scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom)) }
+  .filters.archive-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .filters.archive-filters input[type="search"] { grid-column: 1 / -1; min-width: 0 }
+  .filters.archive-filters :is(input, select) { width: 100%; min-height: 44px }
   #dock { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; inset: auto 0 0; z-index: 20; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line) }
   #dock:empty { display: none }
   #dock .nav { flex-direction: column; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 2px; font-size: 11px }

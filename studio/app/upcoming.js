@@ -167,7 +167,7 @@ export async function editForm(old) {
       return op
     },
   })
-  if (clean) await looked(clean, old ? "save these changes?" : "add this competition?", "save", old ? "saved." : "added to your watchlist.")
+  if (clean) await looked(clean, old ? "save these changes?" : "add this competition?", "save", old ? "saved." : "added to your watchlist. next: it is under upcoming, where you can set reminders or export a calendar file.")
 }
 
 /* calendar files */

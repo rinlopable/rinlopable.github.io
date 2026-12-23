@@ -1,5 +1,5 @@
 // The competitions you played: the list, one of them, and what you solved there.
-import { act, api, art, count, drawing, el, $, go, notice, section, send, when } from "./ui.js"
+import { act, api, art, count, drawing, el, $, go, moveTo, notice, section, send, when } from "./ui.js"
 import { showClock } from "./prefs.js"
 import { zoneLabel } from "../../src/lib/time.ts"
 import { dateInput, prettyDay } from "./parts.js"
@@ -177,7 +177,8 @@ export async function newCompetition() {
         const done = await review({ type: "create", fields }, data.base, "add this competition?", "add it")
         if (!done) return
         sessionStorage.removeItem("studio-new-competition")
-        location.hash = `#/competition/${done.opened}`
+        await moveTo(`#/competition/${done.opened}`)
+        savedNotice("competition added. next: add what you solved in it, or leave it as taken part only.", done, async () => go("#/competitions"))
       })
     } }, form.node, el("div", {}, button))))
   $("#k-name").focus()

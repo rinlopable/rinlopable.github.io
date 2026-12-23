@@ -130,7 +130,10 @@ export function checkWork(input: unknown): Work {
     return {
       id: s.id, title: s.title, chosen: s.chosen === true, looks: s.looks, says: s.says, heading: h && { markdown: h.markdown, level: h.level, ...(typeof h.piece === "string" && { piece: h.piece }) },
       text: s.text, marks: s.marks.map(({ piece, at }) => ({ piece, at })), slug: s.slug, event: s.event, eventName: s.eventName, solve: s.solve, meta,
-      ...((s.record === "new" || s.record === "other") && { record: s.record }),
+      ...(s.record && ["new", "other", "practice", "archive", "link"].includes(s.record) && { record: s.record }),
+      ...(typeof s.to === "string" && s.to.length <= 300 && s.to && { to: s.to }),
+      ...(s.sure === true && { sure: true }),
+      ...((s.covered === "in" || s.covered === "new") && { covered: s.covered }),
       ...(typeof s.made === "string" && { made: s.made }),
     }
   })

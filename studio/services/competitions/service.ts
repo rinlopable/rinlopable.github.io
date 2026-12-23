@@ -17,6 +17,7 @@ import { statistics } from "../dashboard"
 import { joinDocument, patchFrontmatter, readHead, splitDocument } from "../frontmatter"
 import { type Changes, createJournal, requireQuiet } from "../journal"
 import { type Measured, measure, unmeasured } from "../preview"
+import { keepForUndo } from "../undo"
 import { json, lostFrom, PRIVATE_LIST, publicLists } from "../publish"
 import { ctfEvents, createWriteup, eventChoices, listWriteups, saveWriteup, solveList, writable } from "../writeups"
 import { readAliases } from "../import/aliases"
@@ -113,13 +114,14 @@ export type Preview = Measured & {
   links: string[]
 }
 
-export function planChange(root: string, op: Op, base: string | null, now: Date) {
+/** `also`: files that change in the same save, and solves that are only moving elsewhere */
+export function planChange(root: string, op: Op, base: string | null, now: Date, also?: { changes?: Changes; moving?: string[] }) {
   if (hashOf(root) !== base) throw new Conflict("your competitions changed in another tab or program. nothing was written")
   const today = dayIn(now)
   const original = ctfEvents(root)
   const before = withUids(original)
   let events: CtfEvent[] = structuredClone(before)
-  const changes: Changes = new Map()
+  const changes: Changes = new Map(also?.changes)
   const out: Preview = { rows: [], errors: [], warnings: [], infos: [], added: [], changed: [], removed: [], links: [], ...unmeasured() }
   const writeups = listWriteups(root)
   const linked = new Map(solveList(root).flatMap((s) => (s.writeup ? [[s.uid, s.writeup] as const] : [])))
@@ -381,7 +383,7 @@ export function planChange(root: string, op: Op, base: string | null, now: Date)
   const left = new Set(events.flatMap((e) => e.solves.map((s) => s.uid)))
   for (const [uid, id] of linked) {
     const doc = writeups.find((w) => w.id === id)
-    if (left.has(uid) || !doc) continue
+    if (left.has(uid) || !doc || also?.moving?.includes(uid)) continue
     if (doc.status === "published" && doc.uid === `solve:${uid}`) out.errors.push(`“${doc.title}” is published and is about one of these solves. unpublish it, or choose another solve in its editor, before you remove the record`)
     else if (doc.status === "published") out.warnings.push(`“${doc.title}” is published and stays. without its solve it counts on its own`)
     else out.infos.push(`the draft “${doc.title}” stays as it is. it remembers this solve, so bringing the solve back links them again`)
@@ -422,7 +424,7 @@ export function saveChange({ root, backupDir, op, base, token, now, onWrite }: S
   const work = planChange(root, op, base, now)
   if (work.token !== token) throw new Conflict("something changed since you looked at this. look at it again")
   if (work.preview.errors.length) throw new Invalid(work.preview.errors.join("; "))
-  if (work.empty) return { base, opened: work.opened, undo: undefined }
+  if (work.empty) return { base, opened: work.opened } as { base: string | null; opened: string; undo?: string; change?: string }
   requireIgnored(root, [".studio/", ...work.files.map((f) => f.path)])
 
   createBackup({ root, dir: resolveBackupDir(root, backupDir), kind: "before-competitions", now })
@@ -435,6 +437,8 @@ export function saveChange({ root, backupDir, op, base, token, now, onWrite }: S
   }
   for (const { path } of work.files) if (path.startsWith("drafts/")) store.snapshot(path, now)
 
+  // drafts and the list go back together, or not at all
+  const receipt = work.files.some((f) => f.path.startsWith("drafts/")) ? keepForUndo(root, "competitions", op.type, work.files, now) : undefined
   const journal = journals.start(work.files, work.changes, { what: op.type }, now)
   try {
     journals.apply(journal, "after")
@@ -442,10 +446,14 @@ export function saveChange({ root, backupDir, op, base, token, now, onWrite }: S
   } catch (error) {
     journals.apply(journal, "before")
     journals.clear()
+    receipt?.drop()
     throw error
   }
   journals.clear()
-  return { base: hashOf(root), opened: work.opened, ...(work.files.some((f) => f.path === PRIVATE_LIST) && { undo }) }
+  const result: { base: string | null; opened: string; undo?: string; change?: string } = { base: hashOf(root), opened: work.opened }
+  if (receipt) result.change = receipt.id
+  else if (work.files.some((f) => f.path === PRIVATE_LIST)) result.undo = undo
+  return result
 }
 
 export function recoverSave(root: string, direction: "finish" | "undo") {

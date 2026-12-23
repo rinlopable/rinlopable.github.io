@@ -93,7 +93,7 @@ describe("drafts and solves together", () => {
     expect(seen.solves.files.filter((f) => f.public).map((f) => f.path)).toEqual(["data/competitions.json", "data/activity/ctf-solved.json"])
 
     const done = make()
-    expect(done).toMatchObject({ solves: 1, competition: DEMO, undo: expect.any(String) })
+    expect(done).toMatchObject({ solves: 1, competition: DEMO, change: expect.any(String) })
     expect(totals()).toEqual([129, 124, 5])
     const solve = data(LIST)[0].solves.at(-1)
     expect(solve).toEqual({ uid: expect.stringMatching(/^[a-z]{12}$/), name: "Glass Key", category: "web", day: "2026-10-26", time: "21:30", points: 200, difficulty: "hard", author: "someone", tags: ["jwt"], from: "import" })

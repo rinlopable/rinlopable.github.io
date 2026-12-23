@@ -11,7 +11,11 @@ const LABELS = { category: "category", solved: "solved", solvedTime: "solved tim
 const shown = (key, value) => (key === "solved" || key === "written" ? prettyDay(value) : Array.isArray(value) ? value.join(", ") : String(value))
 
 export async function reviewDrafts(desk, host, message) {
-  const { review, token } = await api(`/api/import/review?id=${desk.id}`)
+  const [{ review, token }, practice] = await Promise.all([api(`/api/import/review?id=${desk.id}`), api("/api/practice")])
+  /* where a practice or archive solve can go, and which ones still have no write-up */
+  const events_ = practice.platforms.filter((p) => p.archive)
+  const platforms = [...practice.platforms.filter((p) => !p.archive && p.kind !== "synced"), ...practice.unused]
+  const free = practice.platforms.filter((p) => p.id !== "pwncollege").flatMap((p) => p.items.filter((i) => !i.writeup).map((i) => ({ value: `${p.id}/${i.ref}`, name: i.name, where: p.name })))
   const again = async () => {
     if (await desk.save()) await reviewDrafts(desk, host)
   }
@@ -20,11 +24,12 @@ export async function reviewDrafts(desk, host, message) {
   const held = drafts.reduce((n, d) => n + d.held.length, 0)
 
   /* solves of yours: off until you turn it on, and then still your word for each one */
-  const recorded = drafts.filter((d) => d.record.choice === "new" || d.record.choice === "other").length
-  const linked = drafts.filter((d) => d.record.choice === "link").length
+  const ADDS = ["new", "other", "practice", "archive"]
+  const recorded = drafts.filter((d) => ADDS.includes(d.record.choice)).length
+  const linked = drafts.filter((d) => d.record.choice === "link" || d.record.choice === "record-link").length
   if (recorded || linked) desk.recording = true
   const choose = (picks) => act(document.getElementById("record-solves"), "", async () => {
-    for (const [id, { solve = "", record = "" }] of picks) desk.patchIn(id, ({ record: _, ...s }) => ({ ...s, solve, ...(record && { record }) }))
+    for (const [id, { solve = "", record = "", to }] of picks) desk.patchIn(id, ({ record: _, to: __, sure: ___, covered: ____, ...s }) => ({ ...s, solve, ...(record && { record }), ...(to && { to }) }))
     const focus = document.activeElement?.id
     const top = host.scrollTop
     await again()
@@ -33,23 +38,42 @@ export async function reviewDrafts(desk, host, message) {
   })
   const solvePicker = (d) => {
     const { choice, match, problem, newCompetition } = d.record
-    const { solve } = desk.byId(d.section)
+    const section = desk.byId(d.section)
+    const { solve, to = "" } = section
     const others = desk.solves.filter((x) => x.eventSlug === d.event.slug && x.uid !== match?.uid)
-    const options = [["draft", "only a draft"], ["new", "my solve, add it"],
-      match && ["other", `my solve, and not the “${match.name}” i have`],
-      match && [`link:${match.uid}`, `link it to my solve “${match.name}”`],
-      ...others.map((x) => [`link:${x.uid}`, `link it to my solve “${x.name}”`])].filter(Boolean)
-    const now = choice === "link" ? `link:${solve}` : choice
-    if (!options.some(([v]) => v === now)) options.push([now, `linked to “${d.solve?.name ?? "a solve"}”`])
+    const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, "")
+    const unwritten = [...free].sort((a, b) => Number(slug(b.name) === slug(d.title)) - Number(slug(a.name) === slug(d.title)))
+    const groups = [
+      ["", [["draft", "only a draft"]]],
+      ["competition solve", [["new", "solved while playing: add it"],
+        match && ["other", `add it, it is not the “${match.name}” i have`],
+        match && [`link:${match.uid}`, `link it to my solve “${match.name}”`],
+        ...others.map((x) => [`link:${x.uid}`, `link it to my solve “${x.name}”`])].filter(Boolean)],
+      ["archived ctf solve", [["archive|", `solved after the event: ${d.event.name || "this event"}`], ...events_.map((p) => [`archive|${p.id}`, `add it to ${p.name}`])]],
+      ["practice solve", platforms.map((p) => [`practice|${p.id}`, `on ${p.name}`])],
+      ["a solve you have", unwritten.map((s) => [`link|${s.value}`, `link it to “${s.name}” (${s.where})`])],
+    ]
+    const picked = choice === "link" ? `link:${solve}` : choice === "record-link" ? `link|${to}` : choice === "practice" || choice === "archive" ? `${choice}|${to}` : choice
+    if (!groups.some(([, list]) => list.some(([v]) => v === picked))) groups.push(["", [[picked, `linked to “${d.solve?.name ?? "a solve"}”`]]])
     const id = `record-${d.section}`
+    const option = ([value, label]) => el("option", { value, selected: value === picked }, label)
+    const recheck = async (change) => {
+      desk.patchIn(d.section, (s) => ({ ...s, ...change }))
+      await choose([])
+    }
     return el("div", { class: "as-solve" }, el("label", { class: "label-text", for: id }, "in my solves"),
       el("select", { id, onchange: (e) => {
-        const [kind, uid] = e.target.value.split(":")
-        choose([[d.section, kind === "link" ? { solve: uid } : { record: kind === "draft" ? "" : kind }]])
-      } }, options.map(([value, label]) => el("option", { value, selected: value === now }, label))),
+        const value = e.target.value
+        const [kind, ...rest] = value.split(value.includes("|") ? "|" : ":")
+        choose([[d.section, kind === "link" && !value.includes("|") ? { solve: rest[0] } : { record: kind === "draft" ? "" : kind, to: rest.join("|") }]])
+      } }, groups.filter(([, list]) => list.length).flatMap(([label, list]) => (label ? el("optgroup", { label }, list.map(option)) : list.map(option)))),
       choice === "draft" && match && el("p", { class: "hint" }, `you may have this one already: “${match.name}”, ${match.why}.`),
       problem && el("p", { class: "field-error" }, `${problem}.`),
-      choice === "link" && el("p", { class: "hint" }, "it is already counted, so your total stays the same."),
+      (choice === "practice" || choice === "archive") && el("label", { class: "confirm" }, el("input", { type: "checkbox", id: `sure-${d.section}`, checked: Boolean(section.sure), onchange: (e) => recheck({ sure: e.target.checked }) }), "it is a different challenge from any look-alike i have"),
+      choice === "practice" && /total/.test(problem ?? section.covered ?? "") || (choice === "practice" && section.covered) ? el("div", { class: "field" }, el("label", { for: `covered-${d.section}` }, "is it part of the platform's total?"),
+        el("select", { id: `covered-${d.section}`, onchange: (e) => recheck({ covered: e.target.value || undefined }) }, [["", "choose…"], ["in", "yes, the total has it"], ["new", "no, count it on top"]].map(([value, label]) => el("option", { value, selected: value === (section.covered ?? "") }, label)))) : null,
+      (choice === "link" || choice === "record-link") && el("p", { class: "hint" }, "it is already counted, so your total stays the same."),
+      choice === "archive" && el("p", { class: "hint" }, "counts as practice, never as taking part. a new archived event starts private."),
       newCompetition && (choice === "new" || choice === "other") && el("p", { class: "hint" }, `“${d.event.name}” is not in your competitions yet, so it is added too.`))
   }
   const recordBox = el("input", { type: "checkbox", id: "record-solves", checked: Boolean(desk.recording), onchange: (e) => {
@@ -86,6 +110,7 @@ export async function reviewDrafts(desk, host, message) {
     "i worked on these parts myself, or the text is mine to use",
     pictures > 0 && `i looked at ${pictures === 1 ? "the picture" : `all ${pictures} pictures`} for names, tokens and other people's things`,
     recorded > 0 && `${recorded === 1 ? "the solve is" : `all ${recorded} solves are`} my own, not a teammate's`,
+    linked > 0 && "the solves i linked are the ones these write-ups are about",
     review.open > 0 && `${count(review.open, "thing")} ${review.open === 1 ? "is" : "are"} still marked to check. i will look at ${review.open === 1 ? "it" : "them"} in the ${drafts.length === 1 ? "draft" : "drafts"}`,
   ].filter(Boolean).map((text) => {
     const box = el("input", { type: "checkbox", onchange: () => ready() })
@@ -96,7 +121,7 @@ export async function reviewDrafts(desk, host, message) {
     try {
       const result = await send("/api/import/create", { id: desk.id, token, confirm: true, keep: keep.checked })
       const { defaults } = desk.work
-      const fresh = drafts.find((d) => d.event.slug && !d.event.competition && (!d.record.newCompetition || d.record.choice === "draft") && !drafts.some((x) => x.event.slug === d.event.slug && x.record.newCompetition && (x.record.choice === "new" || x.record.choice === "other")))?.event
+      const fresh = drafts.find((d) => d.event.slug && !d.event.competition && !["practice", "archive", "record-link"].includes(d.record.choice) && (!d.record.newCompetition || d.record.choice === "draft") && !drafts.some((x) => x.event.slug === d.event.slug && x.record.newCompetition && (x.record.choice === "new" || x.record.choice === "other")))?.event
       desk.finish()
       done(result, fresh && { name: fresh.name, folder: fresh.slug, ...(defaults.stage && { stage: defaults.stage }), ...(defaults.start && { start: defaults.start }), ...(defaults.end && { end: defaults.end }) })
     } catch (error) {
@@ -114,10 +139,11 @@ export async function reviewDrafts(desk, host, message) {
     message && el("p", { class: "notice problem", role: "alert" }, message),
     names.length > 0 && el("p", { class: "notice" }, `${count(names.length, "draft")} still ${names.length === 1 ? "has" : "have"} lines that repeat the details or name somebody. `, el("button", { class: "back", type: "button", id: "open-cleanup", onclick: desk.openCleanup }, "look at them")),
     el("section", { class: "record", "aria-label": "your solves" },
-      el("label", { class: "confirm" }, recordBox, el("span", {}, el("b", {}, "also put these in my competition solves"), el("br"),
+      el("label", { class: "confirm" }, recordBox, el("span", {}, el("b", {}, "also record these as solves, or link solves i have"), el("br"),
         el("span", { class: "hint" }, "uses the details you have here, nothing is asked twice. you choose for each one: being in this document does not make it your solve."))),
       desk.recording && el("div", { class: "mini-actions" },
-        el("button", { class: "btn small", type: "button", id: "all-mine", onclick: () => choose(drafts.filter((d) => d.record.choice === "draft").map((d) => [d.section, { record: "new" }])) }, "i solved all of these"),
+        el("button", { class: "btn small", type: "button", id: "all-mine", onclick: () => choose(drafts.filter((d) => d.record.choice === "draft").map((d) => [d.section, { record: "new" }])) }, "all solved while playing"),
+        el("button", { class: "btn small", type: "button", id: "all-archive", onclick: () => choose(drafts.filter((d) => d.record.choice === "draft").map((d) => [d.section, { record: "archive" }])) }, "all solved after the event"),
         el("button", { class: "btn small", type: "button", onclick: () => choose(drafts.map((d) => [d.section, {}])) }, "back to drafts only"))),
     el("div", { class: "draft-cards" }, drafts.map(card)),
     (recorded > 0 || linked > 0) && el("section", { "aria-label": "what changes in your solves" }, el("h2", {}, "what changes in your solves"), previewNode(review.solves)),
@@ -132,11 +158,18 @@ export async function reviewDrafts(desk, host, message) {
   host.querySelector("h1").focus({ preventScroll: true })
 }
 
-function done({ drafts, kept, leftover, solves, competition }, event) {
+function done({ drafts, kept, leftover, solves, competition, change }, event) {
   document.body.classList.remove("editing")
   $("#main").replaceChildren(el("div", { class: "page narrow" },
     el("header", {}, el("h1", { tabindex: "-1" }, drafts.length === 1 ? "one more writeup came home ^^" : `${drafts.length} writeups came home ^^`),
-      solves > 0 && el("p", { class: "notice" }, `${count(solves, "solve")} added to your competitions. `, el("button", { class: "back", type: "button", onclick: () => go(`#/competition/${competition}`) }, "have a look")),
+      (solves > 0 || change) && el("p", { class: "notice" }, solves > 0 ? `${count(solves, "solve")} recorded. ` : "solves linked. ",
+        competition && el("button", { class: "back", type: "button", onclick: () => go(`#/competition/${competition}`) }, "have a look"), " ",
+        change && el("button", { class: "back", type: "button", id: "undo-import", onclick: (e) => act(e.target, "checking…", async () => {
+          const { takeBack } = await import("./save-preview.js")
+          if (!(await takeBack(change))) return
+          await go("#/writeups")
+        }) }, "undo the whole import")),
+      change && el("p", { class: "hint" }, "undo removes these drafts and their solves together. it stays available under backups until you edit one of the files."),
       el("p", { class: "soft" }, `private drafts, ready to be polished. ${kept ? "the import is still open under import." : leftover ? "studio's copies of the document are still in use, and go when you start studio again." : "studio's copies of the document are gone."}`)),
     el("ul", {}, drafts.map((d) => el("li", {}, el("span", { class: "grow" }, d.title, el("br"), el("span", { class: "path small" }, `drafts/${d.id}/`)),
       el("button", { class: "btn", type: "button", "aria-label": `link or record a solve for ${d.title}`, onclick: (e) => act(e.target, "", async () => (await import("./record.js")).linkPanel(d.id)) }, "link or record a solve"),

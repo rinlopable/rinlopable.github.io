@@ -17,6 +17,7 @@ import { type Op, planPractice, practiceOf } from "../../studio/services/practic
 import { accounts, ctfdSolve, type Hack, hack, platforms, pwn, savedHacks, savedPwns, TOKEN } from "../fixtures/platforms"
 import { calendarProject, NOW } from "../fixtures/calendar"
 import { renderArticle } from "../../studio/services/render"
+import { NO_SOLVE, plan, publish } from "../../studio/services/publish"
 import { mediaProject, terminal } from "../fixtures/media"
 import { statisticsProject } from "../fixtures/statistics"
 import { makeTemp, removeTemp } from "../../studio/services/temp"
@@ -2073,7 +2074,7 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
   await choose("upcoming", `location.hash === "#/calendar/upcoming" && $("#u-name")`)
   await choose("project", `location.hash === "#/site/projects" && $("#project-name")`)
   await choose("competition", `$(".assist h2")?.textContent === "a competition"`)
-  await choose("media", `$(".assist h2")?.textContent === "which draft is it for?"`)
+  await choose("media", `$(".assist h2")?.textContent === "which write-up is it for?" && $(".assist [data-create]")`)
   await choose("old", `location.hash === "#/record/archive" && $("#r-name") && !$("dialog.assist")`)
   cpSync(join(REPO, "data/site-content.json"), join(root, "data/site-content.json"))
   createProject(root, "Tiny Tool", "tiny-tool")
@@ -2132,6 +2133,96 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
   await press("c")
   await Bun.sleep(150)
   ok(!(await tab.run(`!!$("dialog.assist")`)), "a panel opened while locked")
+}], ["after 13c: import with an archive solve and undo it, move a published write-up, show and hide the archive", async (tab) => {
+  const closed = () => tab.until(`!$("dialog[open]")`)
+  const theme = (name: string) => tab.run(`void (document.documentElement.dataset.theme = "${name}")`)
+  await tab.ask("Page.bringToFront")
+  await tab.goto(link())
+  await tab.size(1366, 768)
+  await tab.until(`$(".home") || $("#main")`)
+  const before = Number(await total(tab))
+
+  put("reef/reef-knot.md", "---\ntitle: Reef Knot\ncategory: crypto\n---\n\nleft over right, then right over left.\n")
+  await open(tab, "import", ".drop input")
+  await tab.upload(".drop input", join(base, "reef/reef-knot.md"))
+  await tab.until(`$("#setup-save")`)
+  await tab.run(`(() => { const s = $("#setup-event"); s.value = [...s.options].at(-1).value; s.dispatchEvent(new Event("change", { bubbles: true })); const n = $("#setup-event-name"); n.value = "Reef Demo 2022"; n.dispatchEvent(new Event("change", { bubbles: true })) })()`)
+  await tab.until(`$("#setup-archive")`)
+  await tab.click("#setup-archive")
+  await tab.click("#setup-save")
+  await tab.until(`$("#desk-review")`)
+  await tab.click("#desk-review")
+  await tab.until(`$("#record-solves")`)
+  await tab.click("#record-solves")
+  await tab.until(`$("#all-archive")`)
+  await tab.click("#all-archive")
+  await tab.until(`$(".as-solve select").value.startsWith("archive") && $(".save-preview .totals")`)
+  await shot(tab, "13c-import-archive")
+  await phone(tab, "13c-import-archive")
+  await tab.run(`void $$(".stack-small input").forEach((b) => b.click())`)
+  await tab.click("#make-drafts")
+  await tab.until(`$("#undo-import")`)
+  await shot(tab, "13c-import-done")
+  ok(Number(await total(tab)) === before + 1, "the imported solve should count once")
+
+  // the whole import can be taken back from the backups page
+  await open(tab, "backups", "[data-undo]")
+  await shot(tab, "13c-undo-list")
+  await tab.click("[data-undo]")
+  await tab.until(`$("dialog[open] button[type=submit]")`)
+  await shot(tab, "13c-undo-review")
+  await yes(tab)
+  await closed()
+  ok(!existsSync(join(root, "drafts/reef-demo-2022/reef-knot/index.md")), "undo left the draft behind")
+  ok(Number(await total(tab)) === before, "undo left the solve behind")
+
+  // a published write-up becomes archived practice, at the same address
+  const WRITE = "src/content/writeups/reef-demo-2022/coral-key/index.md"
+  put("project/drafts/reef-demo-2022/event.yaml", "name: Reef Demo 2022\nkind: competition\n")
+  put("project/drafts/reef-demo-2022/coral-key/index.md", "---\ntitle: Coral Key\ncategory: crypto\ndraft: true\n---\n\nturn it under the water.\n")
+  const live = { id: "reef-demo-2022/coral-key", action: "publish" as const, solve: NO_SOLVE }
+  await publish({ ...live, root, backupDir: join(base, "backups"), token: plan(root, live, NOW).token, now: NOW, build: async () => ({ ok: true, log: "" }) })
+  await open(tab, "edit/reef-demo-2022/coral-key", ".pane-edit .cm-content")
+  await tab.click("#reclassify")
+  await tab.until(`$("dialog[open] #rc-show")`)
+  await shot(tab, "13c-reclassify-ask")
+  await yes(tab)
+  await tab.until(`$("dialog[open] .save-preview")`)
+  await shot(tab, "13c-reclassify-review")
+  await yes(tab)
+  await closed()
+  await tab.until(`!$("#reclassify") && $("#main .notice")?.textContent.includes("archived practice")`)
+  await shot(tab, "13c-reclassify-done")
+  ok(text(WRITE).includes("archive: true") && text(WRITE).includes("turn it under the water."), "the article was not moved as it was")
+  ok(Number(await total(tab)) === before + 1, "the moved solve should count once")
+
+  // counting an event on the website is one button, both ways, and never names anything
+  await open(tab, "practice/archive", "[data-visibility]")
+  for (const [name, state] of [["13c-archive-private", ""], ["13c-archive-public", "public"]]) {
+    if (state) {
+      await tab.click(`[data-visibility]`)
+      await yes(tab)
+      await closed()
+      await tab.until(`[...document.querySelectorAll("[data-visibility]")].some((b) => b.textContent === "make private")`)
+      ok(text("data/practice.json").includes("ctf archive") && !/Coral|Reef/.test(text("data/practice.json")), "the website should get one nameless row")
+    }
+    for (const look of ["dark", "light"]) {
+      await theme(look)
+      await shot(tab, `${name}-${look}`)
+      await tab.size(390, 844)
+      await Bun.sleep(150)
+      await shot(tab, `phone-${name}-${look}`)
+      await tab.run(`void scrollTo(0, document.documentElement.scrollHeight)`)
+      await Bun.sleep(150)
+      ok(await tab.run(`(() => { const last = $$("#main .event").at(-1).getBoundingClientRect(); return last.bottom <= $("#dock").getBoundingClientRect().top + 1 })()`), "the bottom bar covers the last event")
+      await tab.size(1366, 768)
+    }
+    await theme("dark")
+  }
+  await phone(tab, "13c-archive")
+
+  // without a mouse: the filters and the event's buttons are all reachable
+  ok(await tab.run(`$$(".archive-filters input, .archive-filters select, .archive-filters button, [data-visibility]").every((e) => e.tabIndex >= 0)`), "something on the archive cannot be reached by keyboard")
 }])
 let failed = 0
 const main = await signIn()

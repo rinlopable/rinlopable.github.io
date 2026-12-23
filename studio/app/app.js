@@ -120,7 +120,9 @@ const statRow = (label, total, icon) =>
 const LEVELS = [1, 2, 3, 5]
 
 function heatmap(data) {
-  const years = [...new Set([...Object.keys(data.activity).map((d) => d.slice(0, 4)), data.today.slice(0, 4)])].sort().reverse()
+  // what the website shows, plus the private archive solves only you see
+  const mine = Object.groupBy(data.keptDays, (day) => day)
+  const years = [...new Set([...Object.keys(data.activity), ...data.keptDays].map((d) => d.slice(0, 4)).concat(data.today.slice(0, 4)))].sort().reverse()
   const grid = el("div", { class: "heat", role: "img" })
   const caption = el("p", { class: "faint" })
   const buttons = years.map((year) => el("button", { type: "button", onclick: () => draw(year) }, year))
@@ -129,15 +131,18 @@ function heatmap(data) {
     const first = new Date(`${year}-01-01T00:00:00Z`)
     const cells = Array.from({ length: (first.getUTCDay() + 7 - weekStart()) % 7 }, () => el("i", { class: "blank" }))
     let active = 0
+    let onlyHere = 0
     for (let t = first.getTime(); new Date(t).getUTCFullYear() === Number(year); t += 86400000) {
       const day = new Date(t).toISOString().slice(0, 10)
-      const n = data.activity[day] ?? 0
+      const own = mine[day]?.length ?? 0
+      const n = (data.activity[day] ?? 0) + own
       if (n) active++
+      if (own && !data.activity[day]) onlyHere++
       const level = LEVELS.filter((min) => n >= min).length
       cells.push(el("i", { class: level ? `l${level}` : undefined, title: n ? `${day}: ${n} ${n === 1 ? "activity" : "activities"}` : day }))
     }
     grid.replaceChildren(...cells)
-    const text = `${count(active, "active day")} in ${year}`
+    const text = `${count(active, "active day")} in ${year}${onlyHere ? ` · ${onlyHere} of them only here, not on your website` : ""}`
     grid.setAttribute("aria-label", text)
     caption.textContent = text
     buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === year)))
@@ -195,7 +200,8 @@ const fileList = (title, files, open) =>
 const BACKUP_KINDS = { auto: "automatic", "before-restore": "safety copy", "before-delete": "safety copy", "before-publish": "safety copy", "before-competitions": "safety copy", "before-practice": "safety copy", "before-media": "safety copy", "before-site": "safety copy" }
 
 async function showBackups() {
-  const { dir, backups, interrupted: broken } = await api("/api/backups")
+  const [{ dir, backups, interrupted: broken }, { changes }] = await Promise.all([api("/api/backups"), api("/api/undo")])
+  const state = { ready: "", undone: "undone", blocked: "changed since" }
   $("#main").replaceChildren(
     el(
       "div",
@@ -204,6 +210,15 @@ async function showBackups() {
         el("p", { class: "soft" }, "copies of your drafts, writeups and solve data, kept outside the project.")),
       broken && interrupted(),
       el("div", { class: "actions" }, backupButton("back up now", showBackups), el("a", { class: "btn", href: "#/settings/backup" }, "backup settings")),
+      changes.length > 0 && section("changes you can take back", undefined,
+        el("p", { class: "sub" }, "saves that touched drafts or moved a solve. anything you changed afterwards is never written over."),
+        rows(changes.slice(0, 8).map((c) => el("li", {},
+          el("span", { class: "grow" }, c.what, " ", el("span", { class: "faint" }, `· ${when(c.at)}, ${count(c.files.length, "file")}`), c.why && el("details", {}, el("summary", {}, "why not?"), el("p", { class: "hint" }, c.why))),
+          state[c.state] && el("span", { class: "pill" }, state[c.state]),
+          c.state === "ready" && el("button", { class: "btn", type: "button", "data-undo": c.id, onclick: (e) => act(e.target, "checking…", async () => {
+            const { takeBack } = await import("./save-preview.js")
+            if (await takeBack(c.id)) await showBackups()
+          }) }, "undo"))), "")),
       el("div", { class: "columns" },
         el("div", { class: "stack" },
           section("saved backups", backups.length, rows(backups.map((b) =>
@@ -325,6 +340,7 @@ function dashboard(data, ahead) {
           undefined,
           el("p", { class: "total" }, el("strong", {}, String(data.totals.all + data.kept)), el("span", { class: "soft" }, "challenges and labs")),
           data.kept > 0 && el("p", { class: "hint" }, `${data.kept} of them ${data.kept === 1 ? "is a private archive solve" : "are private archive solves"}. your website shows ${data.totals.all}.`),
+          data.unnamed > 0 && el("p", { class: "hint" }, `${data.unnamed} come from platform totals, without names or dates.`),
           el("p", { class: "sub" }, `practice · ${data.totals.practice + data.kept}`),
           rows([...data.practice.map((p) => statRow(p.label, p.total, p.icon)), ...(data.kept ? [statRow("ctf archive, private", data.kept, "misc")] : [])], "no practice solves yet"),
           el("p", { class: "sub" }, `competitions · ${data.totals.competitions}`),

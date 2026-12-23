@@ -1,5 +1,5 @@
 // Practice: the platforms, one of them, and what you solved there.
-import { act, ago, api, art, count, drawing, el, $, go, notice, section, send, when } from "./ui.js"
+import { act, ago, api, art, count, drawing, el, $, go, moveTo, notice, section, send, when } from "./ui.js"
 import { prefs } from "./prefs.js"
 import { zoneLabel } from "../../src/lib/time.ts"
 import { dateInput, prettyDay } from "./parts.js"
@@ -41,11 +41,7 @@ const words = (data) => el("details", { id: "words" }, el("summary", {}, "what t
   ].flatMap(([word, text]) => [el("dt", {}, word), el("dd", {}, text)])))
 
 /** goes to another page, and waits until it is there: a message belongs on the new one */
-export async function moveTo(route) {
-  const old = $("#main").firstChild
-  go(route)
-  for (let n = 0; n < 100 && $("#main").firstChild === old; n++) await new Promise((done) => setTimeout(done, 50))
-}
+export { moveTo }
 
 /** one change, looked at first. what only you can know is asked before the numbers are shown */
 export async function change(op, data, { title, label = "save", text, again, after = again }) {
@@ -93,12 +89,20 @@ export async function quick(op, data, options) {
 }
 export const COVERED = [["", "is it in the total?"], ["in", "yes, already counted"], ["new", "no, it is new"]]
 
-export const banners = (data, again) => [
-  interrupted(data, again, "practice"),
-  ...data.platforms.filter((p) => p.lost).map((p) => el("div", { class: "banner", role: "alert" },
-    el("span", { class: "grow" }, `your private list of ${p.name} has ${p.total} solves, and the website has ${p.lost}. bring the list back before you change it.`),
-    el("button", { class: "btn", type: "button", onclick: () => go("#/backups") }, "open backups"))),
-]
+const lostBanner = (p) => el("div", { class: "banner", role: "alert" },
+  el("span", { class: "grow" }, `your private list of ${p.name} has ${p.total} solves, and the website has ${p.lost}. bring the list back before you change it.`),
+  el("button", { class: "btn", type: "button", onclick: () => go("#/backups") }, "open backups"))
+
+/** `folded`: on a page that is not about those platforms, their warnings wait behind one line */
+export const banners = (data, again, { folded } = {}) => {
+  const lost = data.platforms.filter((p) => p.lost)
+  return [
+    interrupted(data, again, "practice"),
+    folded && lost.length
+      ? el("details", { class: "lost-lists" }, el("summary", {}, `${count(lost.length, "other platform list")} ${lost.length === 1 ? "needs" : "need"} a look`), lost.map(lostBanner))
+      : lost.map(lostBanner),
+  ].flat()
+}
 export const tabs = (data, here) => el("nav", { class: "tabs", "aria-label": "practice" },
   [["#/practice", "platforms", data.platforms.filter((p) => !p.archive).length], ["#/practice/archive", "ctf archive", data.platforms.filter((p) => p.archive).reduce((n, p) => n + p.total, 0)], ["#/practice/backlog", "backlog", data.backlog.filter((t) => t.status !== "solved" || t.revisit).length], ["#/practice/sync", "sync"]]
     .map(([to, label, n]) => el("a", { href: to, "aria-current": to === here ? "page" : undefined }, label, " ", n !== undefined && faint(String(n)))))

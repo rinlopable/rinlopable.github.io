@@ -203,6 +203,34 @@ export async function recordPage(hash) {
     } }, where, newEvent, challenge, writeupBox, el("div", {}, button))))
 }
 
+/* a published article that is really from the archive */
+
+export async function reclassifyForm(id) {
+  const [data, doc] = await Promise.all([api("/api/practice"), api(`/api/writeups/doc?id=${encodeURIComponent(id)}`)])
+  const events = data.platforms.filter((p) => p.archive)
+  const same = events.find((p) => slug(p.archive.event) === slug(doc.group.name))
+  let platform = same?.id ?? ""
+  let name = doc.group.name
+  let year = ""
+  let show = false
+  const fresh = el("div", { class: "two" },
+    el("div", { class: "field" }, el("label", { for: "rc-name" }, "event"), el("input", { id: "rc-name", value: name, oninput: (e) => (name = e.target.value) })),
+    el("div", { class: "field" }, el("label", { for: "rc-year" }, "year (optional)"), el("input", { id: "rc-year", inputmode: "numeric", placeholder: "2026", oninput: (e) => (year = e.target.value) })))
+  fresh.hidden = Boolean(platform)
+  const answer = await modal("make it archived practice", el("div", { class: "form" },
+    el("p", { class: "soft" }, el("b", {}, doc.title), " stays at the same address, with the same text. it then counts as practice, never as taking part in the event."),
+    el("div", { class: "field" }, el("label", { for: "rc-event" }, "archived event"),
+      picker("archived event", platform, [...events.map((p) => [p.id, p.name]), ["", "a new one"]], (v) => { platform = v; fresh.hidden = Boolean(v) }, { id: "rc-event" })),
+    fresh,
+    el("label", { class: "confirm" }, el("input", { type: "checkbox", id: "rc-show", onchange: (e) => (show = e.target.checked) }), "count this event on the website (numbers and days only, no names)"),
+    el("p", { class: "hint" }, "next you see every file that changes. nothing goes online until you commit and push.")),
+    { label: "show me the changes", run: () => { if (!platform && !name.trim()) throw new Error("the event needs a name"); return true } })
+  if (!answer) return false
+  const done = await review({ type: "reclassify", writeup: id, ...(platform ? { platform } : { event: { event: name.trim(), ...(year.trim() && { year: year.trim() }) } }), ...(show && { show }) }, data.base, "make these changes?", "save these files", "practice")
+  if (done) savedNotice("saved. it is archived practice now.", done, async () => go("#/practice/archive"))
+  return done
+}
+
 /* the same, seen from a write-up */
 
 /** what can be done for one write-up: link a solve you have, record one, or leave it */

@@ -182,6 +182,12 @@ export const confirmation = async (title, text, label) =>
 export const guard = { dirty: () => false }
 
 export const go = (route) => (location.hash = route)
+/** go there, and wait until the new page is drawn, so a notice lands on it */
+export async function moveTo(route) {
+  const old = $("#main").firstChild
+  go(route)
+  for (let n = 0; n < 100 && $("#main").firstChild === old; n++) await new Promise((done) => setTimeout(done, 50))
+}
 
 export const remember = {
   get: (key, fallback) => {
