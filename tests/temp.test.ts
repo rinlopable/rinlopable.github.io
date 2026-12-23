@@ -86,6 +86,17 @@ describe("clearing temporary folders", () => {
     renameSync(join(checkout, ".git"), join(checkout, "was-git"))
   })
 
+  test("a checkout further down keeps the whole folder, links and all", () => {
+    const folder = copy()
+    put(folder, "a/clone/.git/HEAD", "ref")
+    put(folder, "a/clone/unsaved.txt", "work")
+    expect(removeTemp(folder)).toBe(false)
+    expect(readFileSync(join(folder, "a/clone/unsaved.txt"), "utf8")).toBe("work")
+    expect(readdirSync(folder).sort()).toEqual([MARK, "a", "node_modules", "src"])
+    // so that the cleanup after this test can take it away
+    renameSync(join(folder, "a/clone/.git"), join(folder, "a/clone/was-git"))
+  })
+
   test("sizes never count what is behind a link", () => {
     const folder = copy()
     const seen = measure(folder)

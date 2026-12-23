@@ -74,6 +74,10 @@ function unlinkAll(folder: string): boolean {
   return clear
 }
 
+/** a checkout at any depth is someone's work. links are not gone into */
+const holdsCheckout = (folder: string): boolean =>
+  readdirSync(folder).some((name) => name === ".git" || (look(join(folder, name))?.isDirectory() === true && holdsCheckout(join(folder, name))))
+
 /** removes one folder that sits directly in the temporary folder. false when it is left as it was */
 export function removeTemp(folder: string) {
   const found = look(folder)
@@ -84,10 +88,11 @@ export function removeTemp(folder: string) {
   if (!found.isDirectory() || found.isSymbolicLink() || !sameFolder(dirname(resolve(folder)), tmpdir())) return false
   const modules = look(join(folder, "node_modules"))
   if (modules && !modules.isSymbolicLink()) return false
-  // a checkout, or the folder this very program runs from, is never a leftover
-  if (look(join(folder, ".git")) || holds(folder, import.meta.path) || holds(folder, process.cwd())) return false
+  // the folder this very program runs from is never a leftover
+  if (holds(folder, import.meta.path) || holds(folder, process.cwd())) return false
   try {
-    if (!unlinkAll(folder)) return false
+    // looked for first, so a folder that is kept is kept whole, links included
+    if (holdsCheckout(folder) || !unlinkAll(folder)) return false
     rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   } catch {
     return false

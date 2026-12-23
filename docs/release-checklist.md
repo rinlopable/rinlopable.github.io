@@ -1,14 +1,21 @@
 # v2.0 release checklist
 
-Automated checks cannot cover these. Tick them by hand before and after pushing.
+Automated checks cannot cover these. Tick them by hand, in this order.
 
-## before pushing
+## 1. first studio backup
 
-- [ ] `bun test`, `bun run typecheck:studio`, `bun run check:studio` and `bun run build` pass
-- [ ] in studio: **back up now** (settings, backup & recovery), and check the folder is outside the project
-- [ ] review what git will publish (see "git privacy review" below)
+```powershell
+bun run studio
+```
 
-## git privacy review
+- [ ] settings, backup: **back up now**. it says how many files it took
+- [ ] "last one" shows just now, and "not in it yet" says nothing
+- [ ] "where they are" is outside the project (normally `Documents\rinverse-backups`)
+- [ ] **look now** under "is everything in order?": nothing wrong
+- [ ] "all backups, and restoring", **preview restore** on it: nothing to restore. stop there
+- [ ] copy the backup folder to a second place (usb or cloud drive of your own). it holds private data
+
+## 2. git privacy review, before pushing
 
 ```powershell
 git ls-files
@@ -23,14 +30,56 @@ git ls-files -ci --exclude-standard
 ```
 
 The first two should list nothing from `drafts/`, `.studio/`, `data/activity/private/`, `.env` or
-backups. The third should print nothing (no tracked file that is meant to be ignored). To look for
-something private that was committed once and removed later:
+backups. The third should print nothing. To look for something private that was committed once and
+removed later:
 
 ```powershell
 git log --all --stat -- drafts .studio data/activity/private .env
 ```
 
-## calendar files (google calendar)
+## 3. iPhone Safari, before pushing (same wi-fi)
+
+```powershell
+bun run build
+```
+
+```powershell
+bun run preview --host
+```
+
+Open the "Network" address on the phone. If windows asks, allow private networks only. This serves
+the built public site, never studio. Stop it with Ctrl+C.
+
+- [ ] home, writeups, projects, tags and solved pages, in light and dark, upright and sideways
+- [ ] nothing scrolls sideways except the activity calendar
+- [ ] tap a calendar day, a radar name, the theme button, the cat
+- [ ] with reduce motion on (settings, accessibility, motion) nothing slides or fades
+- [ ] once something is published: its write-up or project page, code, tables, formulas, and
+      opening, zooming and closing an image
+
+## 4. Firefox and screen reader
+
+- [ ] Firefox: the same pages in both themes
+- [ ] keyboard only: Tab reaches everything, the focus is always visible, Escape closes, focus returns
+- [ ] browser zoom at 200%: nothing is cut off
+- [ ] VoiceOver or NVDA: the headings list makes sense, links and buttons say what they do, the radar
+      reads its numbers and its table is reachable
+
+## 5. real platform connections (only when you start them)
+
+Back up first. One platform at a time, under practice, "sync". **check** and **review** save nothing:
+compare totals and a few names with your profile, then "not now". Save only when it all matches.
+
+- [ ] cryptohack
+- [ ] pwn.college
+- [ ] picoCTF: choose the daily activity file, look, cancel
+- [ ] ctfd: a finished competition that allows it, a short-lived token, "connect", "get my solves",
+      compare, then "clear the table", "disconnect", and delete the token on their site
+- portswigger, tryhackme and hack the box have nothing that connects. enter those by hand
+
+Stop if a total is lower than expected, a name is not yours, or a question makes no sense.
+
+## 6. google calendar .ics
 
 Use a separate, empty google calendar made for this test, and delete it afterwards.
 
@@ -48,35 +97,12 @@ Use a separate, empty google calendar made for this test, and delete it afterwar
 
 Studio never writes reminders into a calendar file. Set reminders in google calendar itself.
 
-## real platform connections (only when you start them)
+## 7. after deploying
 
-- [ ] back up first
-- [ ] one platform at a time, from studio, sync. read the review before saving anything
-- [ ] counts match the platform's own profile page
-- [ ] nothing private (names of challenges that stay private, usernames, tokens) shows in the preview
-- [ ] ctfd: paste the token for one session only, then lock studio
-
-## iPhone Safari
-
-- [ ] home, a write-up, a project, solved pages, in light and dark, upright and sideways
-- [ ] nothing scrolls sideways except code, tables, formulas and the activity calendar
-- [ ] tap a calendar day, a radar name, an image (open, pinch, close), the theme button
-- [ ] with reduce motion on (settings, accessibility, motion) nothing slides or fades
-
-## screen reader (VoiceOver on iPhone, or NVDA on Windows)
-
-- [ ] headings list makes sense on a write-up
-- [ ] links and buttons are named by what they do
-- [ ] the radar chart reads its numbers, and its table is reachable
-- [ ] opening an image is announced, and closing returns to where you were
-
-## Firefox
-
-- [ ] the pages above, and keyboard only. page fades are not expected there
-
-## after deploying
-
-- [ ] the live site opens, a hard reload shows the new version
-- [ ] `/rss.xml`, `/sitemap-index.xml` and a link preview work
-- [ ] Lighthouse on the live site
+- [ ] github, actions: test, build and deploy are all green
+- [ ] the live site opens after a hard reload, in both themes, on phone and computer
+- [ ] home shows the same total solves and active days as studio's statistics for this year
+- [ ] solved pages show counts only for picoCTF and PortSwigger, no names
+- [ ] `/rss.xml`, `/sitemap-index.xml`, a link preview and a made-up address (404) work
+- [ ] Lighthouse on the live home and solved pages
 - [ ] to roll back: revert the commit and push again
