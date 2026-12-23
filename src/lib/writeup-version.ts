@@ -10,13 +10,24 @@ import { dirname, join, posix } from "node:path"
 const sha = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex")
 // git may change line endings between your computer and the build
 const text = (data: Buffer) => data.toString("utf8").replaceAll("\r\n", "\n").replace(/\n+$/, "")
-const PICTURE = /(?:!\[[^\]]*\]\(\s*<?|<img\b[^>]*?\bsrc=["']|^cover:\s*["']?)([^)\s>"']+\.(?:png|jpe?g|gif|webp|avif|svg))/gim
+const FILE = "\\.(?:png|jpe?g|gif|webp|avif|svg)"
+// ![a](x.png), ![a](<a b.png>), <img src>, cover:, and the "[name]: x.png" lines of reference pictures
+const BEFORE = "(?:!\\[[^\\]]*\\]\\(\\s*|<img\\b[^>]*?\\bsrc=|^cover:\\s*|^ {0,3}\\[[^\\]]+\\]:\\s*)"
+const PICTURE = new RegExp(`${BEFORE}(?:<([^<>\\n]+${FILE})>|["']([^"'\\n]+${FILE})["']|([^)\\s<>"']+${FILE}))`, "gim")
+const named = (found: RegExpExecArray) => {
+  const name = found[1] ?? found[2] ?? found[3]
+  try {
+    return decodeURIComponent(name)
+  } catch {
+    return name
+  }
+}
 
 /** `path` is the markdown file, from the project's folder */
 export function writeupVersion(root: string, path: string) {
   const body = text(readFileSync(join(root, path)))
   const folder = dirname(path).replaceAll("\\", "/")
-  const pictures = [...new Set([...body.matchAll(PICTURE)].map((m) => m[1]).filter((t) => !/^([a-z]+:|\/|#)/i.test(t)).map((t) => posix.normalize(t)).filter((t) => !t.startsWith("..")))].sort()
+  const pictures = [...new Set([...body.matchAll(PICTURE)].map(named).filter((t) => !/^([a-z]+:|\/|#)/i.test(t)).map((t) => posix.normalize(t)).filter((t) => !t.startsWith("..")))].sort()
   const parts = pictures.map((name) => {
     const at = join(root, folder, name)
     if (!existsSync(at)) return `${name}:missing`

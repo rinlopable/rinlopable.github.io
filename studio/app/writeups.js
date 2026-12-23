@@ -62,6 +62,17 @@ export async function writeupsPage() {
       : el("p", { class: "empty" }, data.writeups.length ? "nothing matches that." : "nothing written yet. let's start ^^")))
   }
 
+  // on a phone the four choices are one button, which says how many are set
+  const summary = el("summary", { class: "btn" })
+  const tally = () => {
+    const set = [filter.status !== "all", filter.event !== "all", filter.category !== "all", filter.sort !== "edited"].filter(Boolean).length
+    summary.textContent = set ? `filters · ${set} set` : "filters and sorting"
+  }
+  const narrow = (...choices) => {
+    tally()
+    return el("details", { class: "more-filters", open: !matchMedia("(max-width: 700px)").matches }, summary, el("div", { class: "choices-row" }, choices))
+  }
+
   const action = (label, onclick) => el("button", { type: "button", onclick }, label)
 
   const row = (w) => {
@@ -119,15 +130,17 @@ export async function writeupsPage() {
       "div",
       { class: "page" },
       el("header", { class: "bar" }, el("h1", {}, "write-ups"),
-        el("span", { class: "actions" }, el("a", { class: "btn", href: "#/import" }, "import a file"), el("button", { class: "btn solid", type: "button", onclick: () => go("#/new") }, "new writeup"))),
+        el("span", { class: "actions" }, el("a", { class: "btn", href: "#/import" }, "import a file"), el("button", { class: "btn solid", type: "button", onclick: () => go("#/new") }, "new write-up"))),
       el(
         "div",
         { class: "filters" },
         el("input", { type: "search", placeholder: "search title, event or solve", "aria-label": "search title, event or solve", value: filter.query, oninput: (e) => { filter.query = e.target.value; draw() } }),
-        select("status", filter.status, STATUS, (v) => { filter.status = v; draw() }),
-        select("event", filter.event, [["all", "every event"], ...events], (v) => { filter.event = v; draw() }),
-        select("category", filter.category, [["all", "every category"], ...Object.entries(CATEGORIES)], (v) => { filter.category = v; draw() }),
-        select("sort by", filter.sort, SORTS, (v) => { filter.sort = v; draw() }),
+        narrow(
+          select("status", filter.status, STATUS, (v) => { filter.status = v; draw(); tally() }),
+          select("event", filter.event, [["all", "every event"], ...events], (v) => { filter.event = v; draw(); tally() }),
+          select("category", filter.category, [["all", "every category"], ...Object.entries(CATEGORIES)], (v) => { filter.category = v; draw(); tally() }),
+          select("sort by", filter.sort, SORTS, (v) => { filter.sort = v; draw(); tally() }),
+        ),
       ),
       list,
       trash,
@@ -166,7 +179,7 @@ export async function newWriteup() {
     el(
       "div",
       { class: "page narrow" },
-      el("header", {}, el("button", { class: "back", type: "button", onclick: () => go("#/writeups") }, "← write-ups"), el("h1", {}, "new writeup"),
+      el("header", {}, el("button", { class: "back", type: "button", onclick: () => go("#/writeups") }, "← write-ups"), el("h1", {}, "new write-up"),
         el("p", { class: "soft" }, "only a title, event and category. dates stay empty until you know them. it is a private draft until you publish it.")),
       el(
         "form",

@@ -154,7 +154,7 @@ async function showBackups() {
       "div",
       { class: "page" },
       el("header", {}, el("h1", {}, "backups"),
-        el("p", { class: "soft" }, "copies of your drafts, writeups and solve data, kept outside the project.")),
+        el("p", { class: "soft" }, "copies of your drafts, write-ups and solve data, kept outside the project.")),
       broken && interrupted(),
       el("div", { class: "actions" }, backupButton("back up now", showBackups), el("a", { class: "btn", href: "#/settings/backup" }, "backup settings")),
       changes.length > 0 && section("changes you can take back", undefined,

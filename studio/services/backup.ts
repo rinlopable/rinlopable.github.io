@@ -142,7 +142,15 @@ function readManifest(dir: string, id: string): Manifest {
 /** finished backups, newest first; anything else in the folder is ignored */
 export function listBackups(dir: string) {
   if (!existsSync(dir)) return []
-  return readdirSync(dir)
+  let names: string[]
+  try {
+    names = readdirSync(dir)
+  } catch {
+    // a file where the folder should be, or a drive that says no: the page still opens,
+    // and says nothing has a copy. backing up is where the reason is told
+    return []
+  }
+  return names
     .filter((id) => ID.test(id))
     .flatMap((id) => {
       try {

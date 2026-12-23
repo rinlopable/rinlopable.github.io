@@ -82,7 +82,9 @@ describe("waiting to be pushed", () => {
     expect(pending.every((p) => /^(src\/content|data|public)\//.test(p.path) && !p.path.startsWith("data/activity/private/"))).toBe(true)
     expect(commands).toHaveLength(4)
     expect(commands.join("\n")).not.toMatch(/drafts\/|\.studio|private|backup|studio-tmp|add \.|add -A/)
-    expect(commands[2]).toBe('git commit -m "writeup: tin drum"')
+    expect(commands[2]).toStartWith('git commit -m "writeup: tin drum" -- ')
+    // the commit names the same files as the add, so anything staged before stays out
+    expect(commands[2].split(" -- ")[1]).toBe(commands[1].split(" -- ")[1])
     expect(article(DRUM).state).toBe("waiting")
   })
 
@@ -112,7 +114,27 @@ describe("waiting to be pushed", () => {
   })
 
   test("a quote in a path stays inside PowerShell's quotes", () => {
-    expect(commandsFor([{ path: "public/it's.png", change: "add", sha: "x" }], 'a "b" $c')).toEqual(["git status", "git add -- 'public/it''s.png'", 'git commit -m "a b c"', "git push"])
+    expect(commandsFor([{ path: "public/it's.png", change: "add", sha: "x" }], 'a "b" $c')).toEqual(["git status", "git add -- 'public/it''s.png'", `git commit -m "a b c" -- 'public/it''s.png'`, "git push"])
+  })
+
+  test("spaces, curly quotes, brackets, removals and renames are all named as they are", () => {
+    const files = [
+      { path: "public/my shot [1].png", change: "add" as const, sha: "x" },
+      { path: "public/old name.png", change: "remove" as const, sha: null },
+      { path: "public/rin’s.png", change: "change" as const, sha: "y" },
+    ]
+    const [, add, commit] = commandsFor(files, "site: update content")
+    expect(add).toBe("git --literal-pathspecs add -- 'public/my shot [1].png' 'public/old name.png' 'public/rin’’s.png'")
+    expect(commit).toStartWith('git --literal-pathspecs commit -m "site: update content" -- ')
+  })
+
+  test("temporary files and drafts are never suggested", () => {
+    put("public/notes.bak", "old")
+    put("data/x.json.studio-tmp", "half")
+    put("src/content/writeups/demo-ctf-2026/kept-back/index.md", "---\ntitle: Kept Back\ncategory: misc\ndraft: true\n---\n\nnot yet\n")
+    const found = view()
+    expect(found.commands).toEqual([])
+    expect(found.held).toEqual(["src/content/writeups/demo-ctf-2026/kept-back/index.md"])
   })
 
   test("an archived solve you kept private stays out, even when its write-up is public", async () => {
@@ -188,6 +210,20 @@ describe("is it online", () => {
   test("a draft's address is never asked for", async () => {
     await check(DRUM)
     expect(asked).toEqual(["/writeups-version.json"])
+  })
+
+  test("reference pictures and names with spaces count too", () => {
+    const path = "src/content/writeups/demo-ctf-2026/paper-boat/index.md"
+    const dir = "src/content/writeups/demo-ctf-2026/paper-boat/assets"
+    put(`${dir}/ref.png`, "one")
+    put(`${dir}/two words.png`, "one")
+    put(`${dir}/coded name.png`, "one")
+    appendFileSync(join(root, path), "\n![a][pic] ![b](<./assets/two words.png>) ![c](./assets/coded%20name.png)\n\n[pic]: ./assets/ref.png\n")
+    for (const name of ["ref.png", "two words.png", "coded name.png"]) {
+      const before = writeupVersion(root, path)
+      put(`${dir}/${name}`, "two")
+      expect(writeupVersion(root, path)).not.toBe(before)
+    }
   })
 
   test("a changed picture is a different version, and line endings are not", () => {

@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import config from "../../astro.config"
 import { writeupVersion } from "../../src/lib/writeup-version"
-import { PRIVATE_DIR } from "../server/paths"
+import { isContent, PRIVATE_DIR } from "../server/paths"
 import { createSafeFs, type SafeFs } from "../server/safe-fs"
 import { sha256, writeAtomic } from "../server/store"
 import { type Get, onlyTo } from "./sync/net"
@@ -32,7 +32,8 @@ function files(root: string, folder: string): string[] {
     const path = `${folder}/${item.name}`
     if (item.name.startsWith(".") || path.toLowerCase().startsWith(PRIVATE_DIR.slice(0, -1))) return []
     if (item.isDirectory()) return files(root, path)
-    return item.isFile() && !item.name.endsWith(".studio-tmp") ? [path] : []
+    // backups, temporary files and half-written ones are nobody's to commit
+    return item.isFile() && isContent(path) ? [path] : []
   })
 }
 
@@ -62,25 +63,35 @@ function pendingOf(state: State, now: Record<string, string>): Pending[] {
     .map((path) => ({ path, change: now[path] === undefined ? "remove" : state.base[path] === undefined ? "add" : "change", sha: now[path] ?? null }))
 }
 
-/** a path inside PowerShell's single quotes */
-const quoted = (path: string) => `'${path.replaceAll("'", "''")}'`
+/** a path inside PowerShell's single quotes, which also ends at the curly ones */
+const quoted = (path: string) => `'${path.replace(/['\u2018\u2019\u201a\u201b]/g, "$&$&")}'`
 
 export function commandsFor(pending: Pending[], message: string) {
   if (!pending.length) return []
+  const paths = pending.map((p) => quoted(p.path)).join(" ")
+  // git reads [ ] * ? in a name as a pattern unless it is told not to
+  const literal = pending.some((p) => /[*?[\]]/.test(p.path)) ? "--literal-pathspecs " : ""
   return [
     "git status",
-    `git add -- ${pending.map((p) => quoted(p.path)).join(" ")}`,
-    `git commit -m "${message.replace(/["`$\\]/g, "")}"`,
+    `git ${literal}add -- ${paths}`,
+    // naming the files again leaves anything you had staged before out of this commit
+    `git ${literal}commit -m "${message.replace(/["`$\\\u201c\u201d\u201e]/g, "")}" -- ${paths}`,
     "git push",
   ]
 }
+
+/** a draft kept beside the published articles is never suggested */
+const isDraft = (root: string, p: Pending) =>
+  p.change !== "remove" && p.path.startsWith("src/content/") && p.path.endsWith(".md") && /^---\r?\n(?:(?!---).*\r?\n)*?draft:\s*true\b/.test(readFileSync(join(root, p.path), "utf8"))
 
 const folderOf = (path: string) => (path.endsWith("/index.md") ? path.slice(0, -"index.md".length) : null)
 const belongs = (article: string, path: string) => path === article || (folderOf(article) !== null && path.startsWith(folderOf(article)!))
 
 export function publishingView(root: string, now: Date) {
   const state = publishingState(root, now)
-  const pending = pendingOf(state, current(root))
+  const differs = pendingOf(state, current(root))
+  const held = differs.filter((p) => isDraft(root, p)).map((p) => p.path)
+  const pending = differs.filter((p) => !held.includes(p.path))
   const writeups = listWriteups(root)
   const taken = new Set<string>()
   const linked = new Map(solveList(root).filter((s) => s.writeup).map((s) => [s.writeup!, s.name]))
@@ -123,6 +134,7 @@ export function publishingView(root: string, now: Date) {
     pending: pending.map((p) => ({ ...p, article: articles.find((a) => a.waiting && (p.path.startsWith(`${PUBLISHED}/${a.id}/`) || p.path === `${PUBLISHED}/${a.id}.md`))?.title })),
     others: [...Map.groupBy(others, (p) => kind(p.path))].map(([label, list]) => ({ label, n: list.length })),
     commands: commandsFor(pending, message),
+    held,
     articles,
     site: config.site!,
   }

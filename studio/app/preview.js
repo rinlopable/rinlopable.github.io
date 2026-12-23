@@ -105,6 +105,9 @@ function follow({ at, ratio }) {
 addEventListener("message", (event) => {
   if (event.source !== parent) return
   if (event.data?.type === "show") show(event.data)
+  // the pictures arrive after the words, so it is said again when the page grows
+  if (event.data?.type === "show" && !window.measured) window.measured = new ResizeObserver(() => tell({ type: "height", height: Math.ceil(document.querySelector(".rinverse-shell").getBoundingClientRect().height) }))
+  if (event.data?.type === "show") window.measured.observe(document.querySelector(".rinverse-shell"))
   if (event.data?.type === "follow") follow(event.data)
   if (event.data?.type === "top") scrollTo({ top: 0, behavior: "instant" })
   if (event.data?.type === "theme") document.documentElement.dataset.theme = event.data.theme

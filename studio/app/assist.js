@@ -1,9 +1,10 @@
 // + create, the search, and help. They are dialogs over whatever page you are on:
 // going somewhere still goes through the same door, which saves or asks first.
 import { api, art, count, drawing, el, $, go, moveTo, notice, remember, send, signedIn } from "./ui.js"
-import { ANSWERS, CREATE, PAGE_HELP } from "./help-text.js"
+import { ANSWERS, CREATE, PAGE_HELP, TOPICS } from "./help-text.js"
 import { FIXED, search } from "./search.js"
 import { pageOf } from "./nav.js"
+import { steps } from "./welcome.js"
 import { editForm } from "./upcoming.js"
 import { newProject } from "./site.js"
 
@@ -89,6 +90,7 @@ const recent = () => remember.get(RECENT, []).filter((id) => typeof id === "stri
 const DO = {
   "do:theme": () => (closeAssist(), shell.theme()),
   "do:lock": () => (closeAssist(), shell.lock()),
+  "do:welcome": () => openWelcome(),
   "do:backup": async () => {
     closeAssist()
     const { count: n } = await send("/api/backups", {})
@@ -168,6 +170,11 @@ export function openSearch() {
 
 /* help */
 
+export function openWelcome() {
+  if (!free()) return
+  panel("narrow-panel welcome-panel", "welcome", head("what you can do here", "pick one, or close this and look around."), steps(closeAssist))
+}
+
 const facts = (pairs) => el("dl", { class: "help-facts" }, pairs.map(([term, text]) => el("div", {}, el("dt", {}, term), el("dd", {}, text))))
 const answer = (a, open) =>
   el("details", { class: "answer", open }, el("summary", {}, a.q), el("ol", {}, a.steps.map((s) => el("li", {}, s))), to(`${a.next[0]} →`, a.next[1], "back"))
@@ -179,6 +186,8 @@ export function openHelp(page) {
   panel("help-panel", `help: ${name}`, head(name, h.what),
     el("h3", {}, "what you can do"), el("ul", { class: "can" }, h.can.map((c) => el("li", {}, c))),
     el("h3", {}, "to start"), el("p", {}, h.start),
+    el("h3", {}, "change or remove"), el("p", {}, h.edit),
+    el("h3", {}, "if you made a mistake"), el("p", {}, h.undo),
     el("details", {}, el("summary", {}, "what counts, and what becomes public"), facts([["statistics", h.counts], ["public", h.public]])),
     el("h3", {}, "where to next"), el("div", { class: "actions" }, h.next.map(([label, route]) => to(label, route)), to("help center", "#/help", "back")))
 }
@@ -188,15 +197,19 @@ export function helpPage() {
   const box = el("div", { class: "answers" })
   const paint = (query) => {
     const found = query ? (search(query, ANSWERS.map((a, i) => ({ group: "help", title: a.q, words: `${a.words} ${a.steps.join(" ")}`, i })), ANSWERS.length)[0]?.[1] ?? []).map((x) => ANSWERS[x.i]) : ANSWERS
-    box.replaceChildren(...(found.length ? found.map((a) => answer(a, a === chosen)) : [el("p", { class: "empty" }, "no question like that yet. try fewer words.")]))
+    // searching: best first. otherwise under their headings
+    box.replaceChildren(...(!found.length ? [el("p", { class: "empty" }, "no guide like that yet. try fewer words.")]
+      : query ? found.map((a) => answer(a, a === chosen))
+      : TOPICS.map(([topic, title]) => el("section", {}, el("h3", {}, title), found.filter((a) => a.topic === topic).map((a) => answer(a, a === chosen))))))
   }
   paint("")
   $("#main").replaceChildren(el("div", { class: "page narrow help-center" },
-    el("header", {}, el("h1", {}, "help"), el("p", { class: "soft" }, "short answers, kept inside studio.")),
-    el("input", { type: "search", "aria-label": "search help", placeholder: "what are you trying to do?", oninput: (e) => paint(e.target.value) }),
-    el("section", {}, el("h2", {}, "common questions"), box),
+    el("header", {}, el("h1", {}, "help"), el("p", { class: "soft" }, "step by step, kept inside studio. works offline.")),
+    el("div", { class: "actions" }, el("button", { class: "btn", type: "button", id: "show-welcome", onclick: openWelcome }, "show the welcome")),
+    el("input", { type: "search", "aria-label": "search help", placeholder: "what are you trying to do? english or indonesia", oninput: (e) => paint(e.target.value) }),
+    el("section", {}, el("h2", {}, "guides"), box),
     el("section", {}, el("h2", {}, "page by page"), Object.entries(PAGE_HELP).filter(([n]) => n !== "help").map(([n, h]) =>
-      el("details", {}, el("summary", {}, n), el("p", {}, h.what), facts([["you can", h.can.join(" · ")], ["start", h.start], ["statistics", h.counts], ["public", h.public]])))),
+      el("details", {}, el("summary", {}, n), el("p", {}, h.what), facts([["you can", h.can.join(" · ")], ["start", h.start], ["change", h.edit], ["mistakes", h.undo], ["statistics", h.counts], ["public", h.public]])))),
     el("section", {}, el("h2", {}, "shortcuts, all optional"), facts([["ctrl+k", "search. inside a write-up's text it makes a link instead."], ["/", "search, when you are not typing"], ["c", "create, when you are not typing"], ["?", "help for this page, when you are not typing"], ["esc", "close"]]))))
   if (chosen) box.querySelector("details[open]")?.scrollIntoView({ block: "center" })
 }

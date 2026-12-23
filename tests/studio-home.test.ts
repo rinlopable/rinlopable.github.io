@@ -22,6 +22,13 @@ beforeEach(() => {
 afterEach(() => rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
 
 describe("home", () => {
+  test("a backup folder that cannot be used is a warning, never a page that does not open", () => {
+    homeProject(root, backups())
+    writeFileSync(join(base, "in-the-way"), "a file")
+    const shown = loadHome({ root, backupDir: join(base, "in-the-way"), now: HOME_NOW, imports: () => [] })
+    expect(shown.attention.map((a) => a.title)).toContain("nothing is backed up yet")
+  })
+
   test("an empty workspace has nothing to nag about", () => {
     emptyHome(root)
     const data = home()

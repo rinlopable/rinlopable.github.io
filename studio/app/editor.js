@@ -659,7 +659,7 @@ export async function openEditor(id) {
       el("span", { class: "tool-group leave" }, focusButton, inspectorToggle),
       el("button", { class: "tool", type: "button", title: "earlier versions", onclick: () => go(`#/history/${id}`) }, "history"),
       el("button", { class: "btn solid publish", type: "button", title: "check everything before it becomes public", onclick: () => go(`#/review/${id}`) },
-        doc.status === "published" ? "review changes" : "review & publish"),
+        "review", el("span", { class: "wide-only" }, doc.status === "published" ? " changes" : " & publish")),
     ),
     toolbar, banners, body, picker,
   )

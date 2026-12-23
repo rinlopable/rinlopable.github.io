@@ -39,7 +39,7 @@
 .stats .figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 16px 14px }
 .stats .figure dt { font-size: 12px; color: var(--faint) }
 .stats .figure dd { font-size: 22px; font-weight: 500; line-height: 1.3; letter-spacing: -.01em; overflow-wrap: anywhere }
-.stats .figure dd.note { font-size: 11.5px; font-weight: 400; color: var(--faint); letter-spacing: 0 }
+.stats .figure dd.note { font-size: 12px; font-weight: 400; color: var(--faint); letter-spacing: 0 }
 .stats .figure dd.delta { color: var(--soft) }
 
 /* radar */
@@ -48,7 +48,7 @@
 .radar[data-series="competition"] { --mark: var(--s2) }
 .radar .grid { fill: none; stroke: color-mix(in oklab, var(--soft) 34%, transparent); stroke-width: 1 }
 .radar .grid.rim { stroke: color-mix(in oklab, var(--soft) 60%, transparent) }
-.radar .ring { fill: var(--faint); font-size: 9.5px }
+.radar .ring { fill: var(--faint); font-size: 12px }
 .radar .shape { fill: var(--mark); fill-opacity: .16; stroke: var(--mark); stroke-width: 2; stroke-linejoin: round; transform-origin: 200px 178px }
 .radar .was { fill: none; stroke: var(--soft); stroke-width: 1.5; stroke-dasharray: 6 4; stroke-linejoin: round }
 .radar .axis-name { fill: var(--soft); font-size: 12.5px; cursor: pointer }
@@ -82,7 +82,7 @@
 /* columns and the line */
 .stats .chart { min-width: 0 }
 .stats .plot { position: relative; padding-top: 16px }
-.stats .plot .max { position: absolute; top: 0; left: 0; font-size: 10.5px; color: var(--faint) }
+.stats .plot .max { position: absolute; top: 0; left: 0; font-size: 12px; color: var(--faint) }
 .stats .columns-chart { display: flex; align-items: flex-end; gap: 2px; border-top: 1px solid var(--line-soft); margin-bottom: 18px }
 .stats .columns-chart li { position: relative; flex: 1; min-width: 0; display: block; min-height: 0; padding: 0; border: 0 }
 .stats .columns-chart .col { display: flex; align-items: flex-end; justify-content: center; width: 100%; height: 130px; border-bottom: 1px solid var(--line); border-radius: 0 }
@@ -90,7 +90,7 @@
 .stats .stack-bar { display: flex; flex-direction: column-reverse; gap: 2px; width: min(100%, 22px); height: 100%; transform-origin: bottom }
 .stats .stack-bar i { display: block; flex: none; min-height: 3px; background: var(--series, var(--s1)) }
 .stats .stack-bar i:last-child { border-radius: 4px 4px 0 0 }
-.stats .tick { position: absolute; top: 100%; left: 0; font-size: 10.5px; color: var(--faint); white-space: nowrap; margin-top: 2px }
+.stats .tick { position: absolute; top: 100%; left: 0; font-size: 12px; color: var(--faint); white-space: nowrap; margin-top: 2px }
 .stats .line-box { position: relative; margin-bottom: 18px; border-bottom: 1px solid var(--line) }
 .stats .line-chart { display: block; width: 100%; height: 130px; overflow: visible }
 .stats .line-chart .stroke { fill: none; stroke: var(--s1); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
@@ -104,9 +104,9 @@
 
 .stats .as-table summary, .stats .how summary { cursor: pointer; font-size: 12px; color: var(--faint); margin-top: 8px }
 .stats table { border-collapse: collapse; font-size: 12.5px; width: 100% }
-.stats caption { text-align: left; font-size: 11.5px; color: var(--faint); padding: 6px 0 }
+.stats caption { text-align: left; font-size: 12px; color: var(--faint); padding: 6px 0 }
 .stats :is(th, td) { text-align: left; padding: 6px 14px 6px 0; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: top }
-.stats thead th { color: var(--faint); font-size: 11.5px; white-space: nowrap }
+.stats thead th { color: var(--faint); font-size: 12px; white-space: nowrap }
 .stats table.data td { white-space: nowrap; font-variant-numeric: tabular-nums }
 .stats table.data th[scope="row"] { min-width: 130px }
 .stats table .pill { margin-left: 6px }
@@ -132,7 +132,7 @@
 .stats .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 20px }
 .stats .facts dt { font-size: 12px; color: var(--faint) }
 .stats .facts dd { font-size: 16px }
-.stats .facts small { display: block; font-size: 11.5px; color: var(--faint) }
+.stats .facts small { display: block; font-size: 12px; color: var(--faint) }
 .stats .how ul { margin-top: 4px }
 .stats .how li { display: list-item; list-style: disc; margin-left: 18px; min-height: 0; padding: 2px 0; border: 0; font-size: 12.5px; color: var(--soft) }
 .stats .solves li { flex-wrap: wrap; font-size: 13px }
@@ -168,7 +168,7 @@
   .stats .tabs { gap: 0 14px }
   .stats .hbars :is(button, .row) { grid-template-columns: minmax(70px, 34%) minmax(0, 1fr) 62px; gap: 6px }
   .stats .radar .axis-name { font-size: 13px }
-  .stats .radar .ring { font-size: 11px }
+  .stats .radar .ring { font-size: 12px }
   /* one competition is one block, each number with its name */
   .stats table.history, .stats table.history tbody { display: block }
   .stats table.history thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
@@ -176,7 +176,7 @@
   .stats table.history :is(th, td) { display: block; border: 0; padding: 0; min-width: 0 }
   .stats table.history th[scope="row"] { grid-column: 1 / -1; font-weight: 500 }
   .stats table.data.history td { white-space: normal }
-  .stats table.history td::before { content: attr(data-label); display: block; font-size: 11px; color: var(--faint) }
+  .stats table.history td::before { content: attr(data-label); display: block; font-size: 12px; color: var(--faint) }
   .stats .facts { grid-template-columns: repeat(2, minmax(0, 1fr)) }
 }
 @media (prefers-reduced-motion: reduce) { .stats .hbars .fill, .radar .dot { transition: none } }

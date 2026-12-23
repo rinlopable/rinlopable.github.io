@@ -164,7 +164,7 @@ export function createPanels(desk) {
         el("button", { class: "back", type: "button", id: "do-names", onclick: names }, desk.aliases.length ? "your names…" : "which ones are yours? add your names…")),
       el("ul", { class: "desk-sections" }, real.map(sectionRow)),
       rest.length > 0 && el("details", { open: foldOpen || restNow, ontoggle: (e) => (foldOpen = e.target.open) },
-        el("summary", { id: "fold-rest" }, `${count(rest.length, "part")} that probably ${rest.length === 1 ? "is" : "are"} not a writeup`), el("ul", { class: "desk-sections" }, rest.map(sectionRow))),
+        el("summary", { id: "fold-rest" }, `${count(rest.length, "part")} that probably ${rest.length === 1 ? "is" : "are"} not a write-up`), el("ul", { class: "desk-sections" }, rest.map(sectionRow))),
       el("div", { class: "field" },
         el("span", { class: "label-text" }, `change “${here.title || "this section"}”`),
         el("div", { class: "mini-actions" },

@@ -2,6 +2,7 @@
 // row of actions of its own: + create and ctrl+k are already on every page.
 import { ago, art, count, drawing, el, go, when } from "./ui.js"
 import { weekStart } from "./prefs.js"
+import { welcomeCard } from "./welcome.js"
 
 const LEVELS = [1, 2, 3, 5]
 /** how many weeks of squares a phone has room for */
@@ -73,7 +74,7 @@ function heat(data) {
     grid.replaceChildren(...cells)
     const text = `${count(active, "active day")} in ${year}${onlyHere ? ` · ${onlyHere} only here, not on your website` : ""}`
     grid.setAttribute("aria-label", text)
-    caption.textContent = text
+    caption.replaceChildren(el("span", { class: "phone-only" }, year === data.today.slice(0, 4) ? `squares: the last ${PHONE_WEEKS} weeks. ` : `squares: the last ${PHONE_WEEKS} weeks of ${year}. `), text)
     buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === year)))
   }
 
@@ -93,7 +94,8 @@ const uncounted = () => el("p", { class: "empty" }, "can't count right now. see 
 function activity(data) {
   if (!data.numbers) return block("activity", onward("open", "#/calendar"), uncounted())
   const squares = heat(data)
-  return block("activity", [squares.years, onward("open", "#/calendar")], squares.node, lately(data.recent))
+  return block("activity", [squares.years, onward("open", "#/calendar")], squares.node,
+    el("details", { class: "lately", open: !matchMedia("(max-width: 700px)").matches }, el("summary", {}, "recent activity"), lately(data.recent)))
 }
 
 /* drafts and published */
@@ -149,6 +151,7 @@ export function homePage(data, { cat, banners, ahead, backUp }) {
       el("div", {}, el("h1", {}, "where were we?"), el("p", { class: "soft" }, day(data.today, { weekday: "long", day: "numeric", month: "long" }))),
       cat),
     banners,
+    welcomeCard(data),
     el("div", { class: "columns" },
       el("div", { class: "stack" }, left.node, needs(data.attention), activity(data), writing(data, left.id)),
       el("div", { class: "stack" }, soFar(data), ahead, safety(data, backUp),

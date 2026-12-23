@@ -9,6 +9,7 @@ export const FIXED = [
   { id: "do:backup", group: "actions", title: "back up now", detail: "copy your work outside the project", words: "backup cadangan simpan copy" },
   { id: "do:theme", group: "actions", title: "switch dark or light", detail: "theme", words: "theme dark light mode tema gelap terang" },
   { id: "do:lock", group: "actions", title: "lock studio", detail: "nothing stays on screen", words: "lock kunci logout keluar" },
+  { id: "do:welcome", group: "actions", title: "show the welcome", detail: "what you can do here", words: "onboarding welcome start tutorial getting started mulai pemula cara pakai new here" },
   ...GROUPS.flatMap(([group, items]) => items.map(([name, , to]) => ({ id: `page:${name}`, group: "pages", title: name, detail: group, to, words: `go open buka ${PAGE_WORDS[name]}` }))),
   ...[["appearance", "#/settings"], ["connections", "#/settings/connections"], ["editor and media", "#/settings/editor"], ["privacy", "#/settings/privacy"], ["backup settings", "#/settings/backup"], ["about studio", "#/settings/about"]]
     .map(([name, to]) => ({ id: `page:${to}`, group: "pages", title: name, detail: "settings", to, words: `settings pengaturan ${name}` })),

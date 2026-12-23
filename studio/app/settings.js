@@ -291,8 +291,8 @@ function editorAndMedia() {
         wrap, sample,
         check("spellcheck", "check spelling", "by your browser, in the languages it knows."),
         pick("autosave", "save after a pause of", "it cannot be turned off: only a saved text is checked for changes from outside, and has versions.", [["1.2", "about a second"], ["3", "3 seconds"], ["10", "10 seconds"]]),
-        pick("category", "a new writeup starts as", "", Object.entries(CATEGORIES)),
-        own("template", "a new writeup starts with", "markdown, for the ones you start here yourself. imports and older drafts are left alone.", el("textarea", { rows: 6, spellcheck: "false", placeholder: "## challenge\n\n## solution", maxlength: 5000, oninput: (e) => set("template")(e.target.value) }, values.template)),
+        pick("category", "a new write-up starts as", "", Object.entries(CATEGORIES)),
+        own("template", "a new write-up starts with", "markdown, for the ones you start here yourself. imports and older drafts are left alone.", el("textarea", { rows: 6, spellcheck: "false", placeholder: "## challenge\n\n## solution", maxlength: 5000, oninput: (e) => set("template")(e.target.value) }, values.template)),
       ]
     })),
     section("editor, this browser", "right away", line("the preview scrolls along", "the same as “sync scroll” in the editor.", sync, { check: true })),
@@ -351,8 +351,8 @@ function privacy(data) {
       el("div", {}, el("h3", { class: "sub" }, "can become public, after you commit and push"), el("ul", {},
         ["published writeups with their pictures, spoilers and tags", "solved days and numbers of public platforms", "competitions with solves: name, number per category, days", "challenge names, only where you said so", "the time zone solves are counted in"].map((t) => el("li", {}, t)))),
       el("div", {}, el("h3", { class: "sub" }, "stays on this computer"), el("ul", {},
-        ["every draft. a new writeup is always one, and only you publish it", "usernames, notes, teams and the private solve lists", "private platforms, and names you did not publish", "these settings, backups and what sync remembers"].map((t) => el("li", {}, t))))),
-      el("p", { class: "hint" }, "what was pushed once stays in git history, also after you hide or unpublish it. studio warns when a writeup is about a competition that is still running, if you recorded its days.")),
+        ["every draft. a new write-up is always one, and only you publish it", "usernames, notes, teams and the private solve lists", "private platforms, and names you did not publish", "these settings, backups and what sync remembers"].map((t) => el("li", {}, t))))),
+      el("p", { class: "hint" }, "what was pushed once stays in git history, also after you hide or unpublish it. studio warns when a write-up is about a competition that is still running, if you recorded its days.")),
   ]
 }
 
@@ -418,7 +418,7 @@ function backup(data) {
     section("is everything in order?", undefined, el("p", { class: "hint" }, "reads your data, writeups, private lists and the newest backup, and compares them. it changes nothing."), el("div", {}, look), health),
     section("take your preferences along", undefined, el("p", { class: "hint" }, "general, editor, media and privacy choices. never usernames, folders, your template or checklist, drafts, history or anything secret."), el("div", { class: "mini-actions" }, save, file, el("button", { class: "btn", type: "button", onclick: () => file.click() }, "take over from a file"))),
     section("other ways back", undefined, el("ul", {},
-      [["#/writeups", "a writeup", "history in its menu or in the editor"], ["#/competitions", "competitions", "earlier versions at the bottom of the page"], ["#/practice", "practice and sync", "earlier versions at the bottom of the page"], ["#/media", "pictures", "what you removed or replaced"]].map(([to, name, how]) => el("li", {}, el("a", { class: "title", href: to }, name), el("span", { class: "grow faint" }, how))))),
+      [["#/writeups", "a write-up", "history in its menu or in the editor"], ["#/competitions", "competitions", "earlier versions at the bottom of the page"], ["#/practice", "practice and sync", "earlier versions at the bottom of the page"], ["#/media", "pictures", "what you removed or replaced"]].map(([to, name, how]) => el("li", {}, el("a", { class: "title", href: to }, name), el("span", { class: "grow faint" }, how))))),
   ]
 }
 

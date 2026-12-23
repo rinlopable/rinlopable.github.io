@@ -1,7 +1,9 @@
 // The sidebar: every page is listed once, and every address lights up the right one.
 import { describe, expect, test } from "bun:test"
 import { join } from "node:path"
+import { ANSWERS, PAGE_HELP, TOPICS } from "../studio/app/help-text.js"
 import { foldedFrom, GROUPS, pageOf, PHONE } from "../studio/app/nav.js"
+import { FIXED, search } from "../studio/app/search.js"
 import { createSafeFs } from "../studio/server/safe-fs"
 import { loadArt } from "../studio/services/art"
 
@@ -46,6 +48,28 @@ describe("studio navigation", () => {
   test("every entry has its pixel icon", () => {
     const { icons } = loadArt(createSafeFs(join(import.meta.dir, "..")))
     for (const [name, icon] of ITEMS) expect([name, icons[icon]?.startsWith("<svg")]).toEqual([name, true])
+  })
+
+  test("every page says how to change and how to take back, and every guide has a place", () => {
+    for (const [name] of ITEMS) {
+      const page = PAGE_HELP[name]
+      for (const part of ["what", "start", "edit", "undo", "counts", "public"] as const) expect(`${name} ${part}: ${page[part] ?? ""}`).not.toEndWith(": ")
+    }
+    const topics = TOPICS.map(([id]) => id)
+    for (const guide of ANSWERS) {
+      expect(topics).toContain(guide.topic)
+      for (const [, route] of [guide.next]) expect(route).toStartWith("#/")
+    }
+  })
+
+  test("a guide is found in indonesian or english", () => {
+    const first = (words: string) => search(words, FIXED).find(([group]) => group === "help")?.[1][0]?.title
+    expect(first("cara publish")).toBe("how do I publish a write-up?")
+    expect(first("tambah soal latihan")).toBe("how do I record a practice solve?")
+    expect(first("terkunci")).toBe("studio says it is locked, or the link does not work")
+    expect(first("rumus")).toBe("how do I add a picture or an equation?")
+    expect(first("unpublish")).toBe("how do I update or unpublish an article?")
+    expect(first("cara backup")).toBe("how do I back up, undo or restore?")
   })
 
   test("folded groups are read back, and nonsense is ignored", () => {

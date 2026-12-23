@@ -83,27 +83,36 @@ async function askCode(view) {
 const KEYS = [["save", "ctrl+s"], ["bold", "ctrl+b"], ["italic", "ctrl+i"], ["strikethrough", "ctrl+shift+x"], ["link", "ctrl+k"], ["inline code", "ctrl+`"], ["heading 1 to 4", "ctrl+alt+1 … 4"], ["math in a line", "ctrl+alt+m"], ["equation", "ctrl+alt+shift+m"], ["spoiler", "ctrl+alt+h"], ["find and replace", "ctrl+f"], ["write, split, preview", "ctrl+alt+w, s, p"], ["focus mode", "ctrl+shift+f, escape to leave"]]
 
 export const group = (...buttons) => el("span", { class: "tool-group" }, buttons)
+/** not in a phone's first row: behind "more" there */
+const extra = (node) => (node.classList.add("extra"), node)
 /** `view` is asked for on every press, `image` opens a file picker and is optional */
 export function formattingToolbar(view, image) {
   const run = (command) => () => command(view())
-  return el("div", { class: "toolbar", role: "toolbar", "aria-label": "formatting" },
-    group(...[1, 2, 3, 4].map((n) => button(`H${n}`, `heading ${n} (ctrl+alt+${n})`, run(md.prefix(() => `${"#".repeat(n)} `))))),
+  const more = el("button", { class: "tool more", type: "button", "aria-expanded": "false", onmousedown: (e) => e.preventDefault(), onclick: () => {
+    const all = bar.classList.toggle("all")
+    more.setAttribute("aria-expanded", String(all))
+    more.textContent = all ? "less" : "more"
+  } }, "more")
+  const bar = el("div", { class: "toolbar", role: "toolbar", "aria-label": "formatting" },
+    group(...[1, 2, 3, 4].map((n) => (n === 2 ? (b) => b : extra)(button(`H${n}`, `heading ${n} (ctrl+alt+${n})`, run(md.prefix(() => `${"#".repeat(n)} `)))))),
     group(
       button(el("b", {}, "B"), "bold (ctrl+b)", run(md.wrap("**"))),
       button(el("i", {}, "I"), "italic (ctrl+i)", run(md.wrap("*"))),
-      button(el("s", {}, "S"), "strikethrough (ctrl+shift+x)", run(md.wrap("~~"))),
+      extra(button(el("s", {}, "S"), "strikethrough (ctrl+shift+x)", run(md.wrap("~~")))),
     ),
     group(button("`x`", "inline code (ctrl+`)", run(md.wrap("`", "`", "code"))), button("code", "code block", () => askCode(view()))),
-    group(button("math", "math in a line (ctrl+alt+m)", run(md.wrap("$", "$", "x^2"))), button("equation", "equation on its own lines (ctrl+alt+shift+m)", run(md.mathBlock))),
-    group(button("spoiler", "inline spoiler (ctrl+alt+h)", run(md.wrap(":spoiler[", "]"))), button("hide block", "spoiler block", run(md.spoilerBlock))),
+    extra(group(button("math", "math in a line (ctrl+alt+m)", run(md.wrap("$", "$", "x^2"))), button("equation", "equation on its own lines (ctrl+alt+shift+m)", run(md.mathBlock)))),
+    extra(group(button("spoiler", "inline spoiler (ctrl+alt+h)", run(md.wrap(":spoiler[", "]"))), button("hide block", "spoiler block", run(md.spoilerBlock)))),
     group(button("link", "link (ctrl+k)", run(md.link)), image && button("image", "image", image)),
-    group(
+    extra(group(
       button("quote", "blockquote", run(md.prefix(() => "> "))),
       button("1.", "numbered list", run(md.prefix((i) => `${i + 1}. `))),
       button("•", "bulleted list", run(md.prefix(() => "- "))),
       button("table", "table", run(md.table)),
       button("―", "divider line", run(md.divider)),
-    ),
-    group(button("↶", "undo (ctrl+z)", run(md.history.undo)), button("↷", "redo (ctrl+y)", run(md.history.redo)), button("keys", "keyboard shortcuts", () => dialog("keyboard shortcuts", el("table", { class: "summary" }, el("tbody", {}, KEYS.map(([what, keys]) => el("tr", {}, el("th", { scope: "row" }, what), el("td", {}, keys))))), [{ label: "close", value: true }]))),
+    )),
+    group(button("↶", "undo (ctrl+z)", run(md.history.undo)), extra(button("↷", "redo (ctrl+y)", run(md.history.redo))), extra(button("keys", "keyboard shortcuts", () => dialog("keyboard shortcuts", el("table", { class: "summary" }, el("tbody", {}, KEYS.map(([what, keys]) => el("tr", {}, el("th", { scope: "row" }, what), el("td", {}, keys))))), [{ label: "close", value: true }])))),
+    more,
   )
+  return bar
 }

@@ -248,7 +248,7 @@ const STATES = {
   undated: ["without a date", (i) => !i.day],
   revisit: ["to revisit", (i) => i.revisit],
   notes: ["with notes", (i) => i.notes],
-  writeup: ["with a writeup", (i) => i.writeup],
+  writeup: ["with a write-up", (i) => i.writeup],
 }
 
 export async function platformPage(id) {
@@ -296,14 +296,14 @@ export async function platformPage(id) {
   async function addWriteup(s) {
     const options = data.writeups.sort((a, b) => a.title.localeCompare(b.title))
     let chosen = ""
-    const what = await modal(`a writeup for “${s.name}”`, el("div", { class: "form" },
+    const what = await modal(`a write-up for “${s.name}”`, el("div", { class: "form" },
       el("div", { class: "choice" }, el("p", {}, "start a new private draft, with what is recorded here."),
         el("button", { class: "btn lav", type: "button", autofocus: true, onclick: (e) => e.target.closest("dialog").leave("draft") }, "create a draft"), " ",
         el("button", { class: "btn", type: "button", onclick: (e) => { e.target.closest("dialog").leave(null); go("#/import") } }, "import a file first")),
       options.length > 0 && el("div", { class: "field" }, el("label", { for: "link-to" }, "or link one you already have"),
-        picker("writeup", "", [["", "choose a writeup…"], ...options.map((w) => [w.id, `${w.title} · ${w.group} · ${w.status}`])], (v) => (chosen = v), { id: "link-to" })),
+        picker("writeup", "", [["", "choose a write-up…"], ...options.map((w) => [w.id, `${w.title} · ${w.group} · ${w.status}`])], (v) => (chosen = v), { id: "link-to" })),
       el("p", { class: "hint" }, "platforms have rules about publishing solutions, and active machines are usually off limits. a draft is always fine.")),
-      { label: options.length ? "link it" : undefined, run: () => { if (!chosen) throw new Error("choose a writeup first"); return "link" } })
+      { label: options.length ? "link it" : undefined, run: () => { if (!chosen) throw new Error("choose a write-up first"); return "link" } })
     if (what === "draft") await change({ type: "draft", platform: id, ref: s.ref }, data, { title: "create this draft?", label: "create it", text: "a new draft.", again: (done) => (done ? moveTo(`#/edit/${done.opened}`) : again()) })
     else if (what === "link") await save({ type: "link", ref: s.ref, writeup: chosen }, "link them?", "link", "linked.")
   }
@@ -319,9 +319,9 @@ export async function platformPage(id) {
     el("td", { "data-label": "solved" }, s.day ? prettyDay(s.day) : faint("no date")),
     el("td", { "data-label": "writeup" }, s.writeup
       ? el("span", { class: "with-icon" }, el("a", { href: `#/edit/${s.writeup.id}`, title: s.writeup.title }, s.writeup.status === "draft" ? "open draft" : "open article"), el("span", { class: s.writeup.status === "draft" ? "pill draft" : "pill" }, s.writeup.status),
-          el("button", { class: "back", type: "button", disabled: blocked, "aria-label": `unlink the writeup of ${s.name}`, onclick: (e) => attempt(e, () => save({ type: "unlink", ref: s.ref }, "unlink this writeup?", "unlink", "unlinked.")) }, "unlink"))
+          el("button", { class: "back", type: "button", disabled: blocked, "aria-label": `unlink the write-up of ${s.name}`, onclick: (e) => attempt(e, () => save({ type: "unlink", ref: s.ref }, "unlink this write-up?", "unlink", "unlinked.")) }, "unlink"))
       : id === "pwncollege" ? el("span", { class: "faint", title: "pwn.college asks everyone not to publish solutions" }, "–")
-      : el("button", { class: "back", type: "button", disabled: blocked, "aria-label": `add a writeup for ${s.name}`, onclick: (e) => attempt(e, () => addWriteup(s)) }, "write…")),
+      : el("button", { class: "back", type: "button", disabled: blocked, "aria-label": `add a write-up for ${s.name}`, onclick: (e) => attempt(e, () => addWriteup(s)) }, "write…")),
     el("td", { class: "end" }, s.url && el("a", { href: s.url, target: "_blank", rel: "noreferrer", "aria-label": `open ${s.name} on its website` }, "open ↗"), " ",
       !synced && el("button", { class: "back", type: "button", disabled: blocked, "aria-label": `remove ${s.name}`, onclick: (e) => attempt(e, () => remove([s.ref])) }, "remove")))
 

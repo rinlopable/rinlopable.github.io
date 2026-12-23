@@ -167,7 +167,7 @@ export async function reviewDrafts(desk, host, message) {
 function done({ drafts, kept, leftover, solves, competition, change }, event) {
   document.body.classList.remove("editing")
   $("#main").replaceChildren(el("div", { class: "page narrow" },
-    el("header", {}, el("h1", { tabindex: "-1" }, drafts.length === 1 ? "one more writeup came home ^^" : `${drafts.length} writeups came home ^^`),
+    el("header", {}, el("h1", { tabindex: "-1" }, drafts.length === 1 ? "one more write-up came home ^^" : `${drafts.length} write-ups came home ^^`),
       (solves > 0 || change) && el("p", { class: "notice" }, solves > 0 ? `${count(solves, "solve")} recorded. ` : "solves linked. ",
         competition && el("button", { class: "back", type: "button", onclick: () => go(`#/competition/${competition}`) }, "have a look"), " ",
         change && el("button", { class: "back", type: "button", id: "undo-import", onclick: (e) => act(e.target, "checking…", async () => {

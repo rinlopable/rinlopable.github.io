@@ -158,11 +158,18 @@ function radarSection() {
       related.length ? solveList(related, 12) : el("p", { class: "empty" }, "none here.")))
 }
 
-const categoryBars = (onPick, picked) => bars({
-  title: "solves by category",
-  items: data.categories.map((c) => ({ label: c.label, n: c.n, parts: [["practice", c.practice], ["competition", c.competition]], children: c.children })),
-  picked, onPick,
-})
+const categoryBars = (onPick, picked) => {
+  const listed = data.categories.filter((c) => c.label !== NOT_LISTED)
+  const rest = data.categories.find((c) => c.label === NOT_LISTED)
+  const sum = listed.reduce((n, c) => n + c.n, 0)
+  return el("div", {},
+    listed.length
+      ? bars({ title: "solves by category", items: listed.map((c) => ({ label: c.label, n: c.n, parts: [["practice", c.practice], ["competition", c.competition]], children: c.children })), picked, onPick })
+      : el("p", { class: "empty" }, "no solve here has a category."),
+    rest && el("p", { class: "aside uncategorised" },
+      el("button", { class: "back", type: "button", "aria-pressed": String(picked === NOT_LISTED), onclick: () => onPick(NOT_LISTED) }, `${plural(rest.n, "solve")} without a category`),
+      ` are not in the bars: platform totals that came without names. percentages are of the ${sum} that have one. together: ${sum + rest.n}.`))
+}
 
 function progress() {
   const { activity, cumulative } = data
@@ -256,7 +263,7 @@ const overview = () => [
 
 function categories() {
   if (!data.categories.length) return [el("p", { class: "empty" }, "no solves for these filters.")]
-  const picked = data.categories.find((c) => c.label === state.picked) ?? data.categories[0]
+  const picked = data.categories.find((c) => c.label === state.picked) ?? data.categories.find((c) => c.label !== NOT_LISTED) ?? data.categories[0]
   const solves = data.solves.filter((s) => (!s.name ? NOT_LISTED : groupFor(s)) === picked.label)
   const tally = (list) => [...list.reduce((map, [key, n]) => map.set(key, (map.get(key) ?? 0) + n), new Map())].sort((a, b) => b[1] - a[1])
   const rated = tally(solves.filter((s) => s.rated && s.name).map((s) => [`${s.platformName}: ${s.difficulty ?? "unrated"}`, s.n]))

@@ -82,7 +82,7 @@ export async function competitionsPage() {
   $("#main").replaceChildren(el("div", { class: "page" },
     el("header", { class: "bar" },
       el("div", {}, el("h1", {}, "competitions"),
-        el("p", { class: "soft" }, solves.length ? `${count(solves.length, "solve")} in ${count(data.events.length, "competition")}. a writeup is always optional.` : "what you solved, whether you wrote about it or not.")),
+        el("p", { class: "soft" }, solves.length ? `${count(solves.length, "solve")} in ${count(data.events.length, "competition")}. a write-up is always optional.` : "what you solved, whether you wrote about it or not.")),
       el("div", { class: "mini-actions" },
         el("button", { class: "btn", type: "button", disabled: blocked, onclick: () => go("#/competitions/new") }, "new competition"),
         el("button", { class: "btn solid", type: "button", disabled: blocked, onclick: () => go("#/competitions/add") }, "add solves"))),
@@ -94,7 +94,7 @@ export async function competitionsPage() {
       picker("category", filter.category, [["all", "every category"], ...SOLVE_CATEGORIES], (v) => { filter.category = v; draw() }),
       picker("sort by", filter.sort, [["date", "newest first"], ["name", "name"], ["solves", "most solves"]], (v) => { filter.sort = v; draw() })),
     list,
-    data.unrecorded.length > 0 && section("writeups without a competition", data.unrecorded.length,
+    data.unrecorded.length > 0 && section("write-ups without a competition", data.unrecorded.length,
       el("ul", {}, data.unrecorded.map((u) => el("li", {}, el("span", { class: "grow" }, u.name, " ", el("span", { class: "faint" }, `· ${count(u.writeups, "writeup")}`)),
         el("button", { class: "btn small", type: "button", disabled: blocked, onclick: () => { sessionStorage.setItem("studio-new-competition", JSON.stringify({ name: u.name, folder: u.slug })); go("#/competitions/new") } }, "add it here")))),
       el("p", { class: "sub" }, "adding one records no solves. those stay up to you.")),
@@ -145,8 +145,8 @@ function detailFields(values, data, { more = true } = {}) {
     el("div", { class: "two" }, day("start", "it started on"), day("end", "it ended on")),
     el("div", { class: "two" }, text(...TEXTS[1]), text(...TEXTS[2])),
     text(...TEXTS[3]),
-    folders.length > 0 && el("div", { class: "field" }, el("label", { for: "k-folder" }, "its writeups are in"),
-      picker("its writeups are in", values.folder ?? "", [["", values.folder ? "a folder named after it" : "a new folder, when there is one"], ...folders.map((f) => [f.slug, `${f.name} (${f.slug})`])], (v) => (fields.folder = v), { id: "k-folder" })),
+    folders.length > 0 && el("div", { class: "field" }, el("label", { for: "k-folder" }, "its write-ups are in"),
+      picker("its write-ups are in", values.folder ?? "", [["", values.folder ? "a folder named after it" : "a new folder, when there is one"], ...folders.map((f) => [f.slug, `${f.name} (${f.slug})`])], (v) => (fields.folder = v), { id: "k-folder" })),
     more && el("details", { open: TEAM.some(([k]) => values[k] !== undefined) || Boolean(values.notes) }, el("summary", {}, "your team and notes, private"),
       el("div", { class: "form inner" },
         el("div", { class: "two" }, TEAM.map((t) => text(...t))),
@@ -246,7 +246,7 @@ export async function competitionPage(id) {
         input("author", "challenge author"), input("difficulty", "difficulty", { placeholder: "easy, medium…" })),
       input("tags", "tags", { placeholder: "rsa, lattice" }),
       el("div", { class: "field" }, el("label", { for: "s-notes" }, "notes, private"), el("textarea", { id: "s-notes", rows: 3, value: notes, oninput: (e) => (notes = e.target.value) })),
-      el("p", { class: "hint" }, `from ${FROM[solve.from] ?? "the command line or an older list"} · id ${solve.uid}. the id never changes, so its writeup stays linked.`),
+      el("p", { class: "hint" }, `from ${FROM[solve.from] ?? "the command line or an older list"} · id ${solve.uid}. the id never changes, so its write-up stays linked.`),
       el("p", { class: "hint" }, "did you solve it after the event was over? ",
         el("button", { class: "back", type: "button", onclick: async (e) => {
           e.target.closest("dialog").leave(null)
@@ -261,14 +261,14 @@ export async function competitionPage(id) {
     const near = (w) => (event.others.some((o) => o.id === w.id) ? 0 : 1)
     const options = free.sort((a, b) => near(a) - near(b) || a.title.localeCompare(b.title))
     let chosen = solve.suggestion?.id ?? ""
-    const what = await modal(`a writeup for “${solve.name}”`, el("div", { class: "form" },
+    const what = await modal(`a write-up for “${solve.name}”`, el("div", { class: "form" },
       el("div", { class: "choice" }, el("p", {}, "start a new private draft, with the details you already recorded."),
         el("button", { class: "btn lav", type: "button", autofocus: true, onclick: (e) => e.target.closest("dialog").leave("draft") }, "create a draft"), " ",
         el("button", { class: "btn", type: "button", onclick: (e) => { e.target.closest("dialog").leave(null); go("#/import") } }, "import a file first")),
       options.length > 0 && el("div", { class: "field" }, el("label", { for: "link-to" }, "or link one you already have"),
-        picker("writeup", chosen, [["", "choose a writeup…"], ...options.map((w) => [w.id, `${w.title} · ${w.event} · ${w.status}`])], (v) => (chosen = v), { id: "link-to" }),
+        picker("writeup", chosen, [["", "choose a write-up…"], ...options.map((w) => [w.id, `${w.title} · ${w.event} · ${w.status}`])], (v) => (chosen = v), { id: "link-to" }),
         solve.suggestion && el("p", { class: "hint" }, `“${solve.suggestion.title}” has the same name. is it this one?`))),
-      { label: options.length ? "link it" : undefined, run: () => { if (!chosen) throw new Error("choose a writeup first"); return "link" } })
+      { label: options.length ? "link it" : undefined, run: () => { if (!chosen) throw new Error("choose a write-up first"); return "link" } })
     if (what === "draft") {
       const { id: made } = await send("/api/competitions/draft", { uid: solve.uid })
       go(`#/edit/${made}`)
@@ -283,8 +283,8 @@ export async function competitionPage(id) {
     el("td", { class: "num", "data-label": "points" }, s.points ?? el("span", { class: "faint" }, "–")),
     el("td", { "data-label": "writeup" }, s.writeup
       ? el("span", { class: "with-icon" }, el("a", { href: `#/edit/${s.writeup.id}`, title: s.writeup.title }, s.writeup.status === "draft" ? "open draft" : "open article"), el("span", { class: s.writeup.status === "draft" ? "pill draft" : "pill" }, s.writeup.status),
-          el("button", { class: "back", type: "button", disabled: blocked, "aria-label": `unlink the writeup of ${s.name}`, onclick: (e) => attempt(e, () => change({ type: "unlink", uid: s.uid }, "unlink this writeup?", "unlink", "unlinked.")) }, "unlink"))
-      : el("button", { class: "back", type: "button", disabled: blocked, "aria-label": `add a writeup for ${s.name}`, onclick: (e) => attempt(e, () => addWriteup(s)) }, s.suggestion ? "link or write…" : "write…")),
+          el("button", { class: "back", type: "button", disabled: blocked, "aria-label": `unlink the write-up of ${s.name}`, onclick: (e) => attempt(e, () => change({ type: "unlink", uid: s.uid }, "unlink this write-up?", "unlink", "unlinked.")) }, "unlink"))
+      : el("button", { class: "back", type: "button", disabled: blocked, "aria-label": `add a write-up for ${s.name}`, onclick: (e) => attempt(e, () => addWriteup(s)) }, s.suggestion ? "link or write…" : "write…")),
     el("td", { class: "end" }, el("button", { class: "back", type: "button", disabled: blocked, "aria-label": `remove ${s.name}`, onclick: (e) => attempt(e, () => remove([s.uid])) }, "remove")))
 
   const remove = (uids) => change({ type: "remove", uids }, `remove ${count(uids.length, "solve")}?`, "remove", `${count(uids.length, "solve")} removed.`)
@@ -329,7 +329,7 @@ export async function competitionPage(id) {
     el("header", { class: "bar" },
       el("div", {}, el("button", { class: "back", type: "button", onclick: () => go("#/competitions") }, "← competitions"), el("h1", {}, event.name),
         facts && el("p", { class: "soft" }, facts),
-        el("p", { class: "with-icon tally" }, el("b", {}, count(event.solves.length, "solve")), breakdown(event.solves), el("span", { class: "faint" }, w.drafts + w.published ? [w.published && `${w.published} published`, w.drafts && count(w.drafts, "draft")].filter(Boolean).join(", ") : "no writeups"))),
+        el("p", { class: "with-icon tally" }, el("b", {}, count(event.solves.length, "solve")), breakdown(event.solves), el("span", { class: "faint" }, w.drafts + w.published ? [w.published && `${w.published} published`, w.drafts && count(w.drafts, "draft")].filter(Boolean).join(", ") : "no write-ups"))),
       el("div", { class: "mini-actions" },
         event.url && el("a", { class: "btn", href: event.url, target: "_blank", rel: "noreferrer" }, "website ↗"),
         el("button", { class: "btn", type: "button", disabled: blocked, onclick: (e) => attempt(e, editDetails) }, "edit details"),
@@ -340,14 +340,14 @@ export async function competitionPage(id) {
       filters && el("div", { class: "filters" },
         el("input", { type: "search", placeholder: "search challenge, tag or author", "aria-label": "search challenge, tag or author", value: view.query, oninput: (e) => { view.query = e.target.value; draw() } }),
         picker("category", view.category, [["all", "every category"], ...SOLVE_CATEGORIES], (v) => { view.category = v; draw() }),
-        picker("writeup", view.writeup, [["all", "with or without writeup"], ["none", "no writeup"], ["draft", "draft"], ["published", "published"]], (v) => { view.writeup = v; draw() }),
+        picker("writeup", view.writeup, [["all", "with or without write-up"], ["none", "no write-up"], ["draft", "draft"], ["published", "published"]], (v) => { view.writeup = v; draw() }),
         picker("date", view.day, [["all", "with or without a date"], ["none", "without a date"]], (v) => { view.day = v; draw() }),
         picker("sort by", view.sort, [["date", "newest first"], ["name", "name"], ["category", "category"], ["points", "points"]], (v) => { view.sort = v; draw() })),
       batch, list),
     el("div", { class: "columns" },
       section("only for you", undefined, team || event.notes ? el("div", { class: "private-notes" }, team && el("p", {}, team), event.notes && el("p", { class: "soft" }, event.notes)) : el("p", { class: "empty" }, "no team details or notes."),
-        el("p", { class: "sub" }, `id ${event.id} · writeups in ${event.folder}/ · both stay the same when you rename it`)),
-      event.others.length > 0 && section("writeups here without a solve", event.others.length, el("ul", {}, event.others.map((o) => el("li", {}, el("a", { class: "grow title", href: `#/edit/${o.id}` }, o.title), el("span", { class: o.status === "draft" ? "pill draft" : "pill" }, o.status)))))),
+        el("p", { class: "sub" }, `id ${event.id} · write-ups in ${event.folder}/ · both stay the same when you rename it`)),
+      event.others.length > 0 && section("write-ups here without a solve", event.others.length, el("ul", {}, event.others.map((o) => el("li", {}, el("a", { class: "grow title", href: `#/edit/${o.id}` }, o.title), el("span", { class: o.status === "draft" ? "pill draft" : "pill" }, o.status)))))),
     el("details", {}, el("summary", {}, "remove this competition"),
       el("p", { class: "soft" }, "its solves and private details go. drafts stay, and you can undo it afterwards."),
       el("button", { class: "btn small", type: "button", disabled: blocked, onclick: (e) => attempt(e, () => change({ type: "delete", event: id }, `remove “${event.name}”?`, "remove", `“${event.name}” is removed.`)) }, "remove…"))))

@@ -28,7 +28,7 @@ describe("search words", () => {
     ["kalender", "activity"],
     ["pengaturan", "settings"],
     ["sett", "settings"],
-    ["how do i add a picture", "how do I add a picture?"],
+    ["how do i add a picture", "how do I add a picture or an equation?"],
   ]
   test.each(wanted)("“%s” finds %s", (query, title) => {
     expect(titles(query).slice(0, 8)).toContain(title)

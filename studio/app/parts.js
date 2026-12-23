@@ -66,6 +66,7 @@ export function articleFrame(id, { meta, body }, group, draft) {
   const frame = el("iframe", { class: "article-frame", sandbox: "allow-scripts", allow: "clipboard-write", src: "/preview.html", title: "article preview" })
   const ready = async (event) => {
     if (!frame.isConnected) return removeEventListener("message", ready)
+    if (event.source === frame.contentWindow && event.data?.type === "height") return void (frame.style.height = `${Math.min(460, Math.max(180, Number(event.data.height) + 2 || 460))}px`)
     if (event.source !== frame.contentWindow || event.data?.type !== "ready") return
     const result = await send("/api/render", { body, meta, group, draft })
     const assets = new Map()

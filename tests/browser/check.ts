@@ -143,6 +143,20 @@ const open = async (tab: Tab, route: string, ready: string) => {
   await tab.run(`void ($("#main").firstElementChild?.setAttribute("data-before", ""), location.hash = ${JSON.stringify(`#/${route}`)})`)
   await tab.until(`!$("[data-before]") && $(${JSON.stringify(ready)})`)
 }
+/*
+  signs the same tab in again, and waits until that has happened. changing the
+  address before the page has read its link loses the code, and everything after
+  it then finds studio locked: that only showed when the computer was busy.
+*/
+const signBack = async (tab: Tab) => {
+  // the step before may have left a sandboxed preview in this tab, where nothing can be read
+  const { origin } = new URL(link())
+  await tab.goto(`${origin}/`)
+  await tab.until(`location.origin === ${JSON.stringify(origin)} && document.readyState === "complete" && $("#main")`)
+  const old = await tab.run(`sessionStorage.getItem("studio-session")`)
+  await tab.goto(link())
+  await tab.until(`(s => s && s !== ${JSON.stringify(old)})(sessionStorage.getItem("studio-session")) && !location.hash.includes("code=") && $("#nav .nav") && $("#main").firstElementChild?.matches("div")`)
+}
 /** the last button of the open question */
 const yes = async (tab: Tab) => { await tab.until(`$("dialog button[type=submit]")`); await tab.run(`void $("dialog button[type=submit]").click()`) }
 /** at the end of the article, as if typed */
@@ -247,6 +261,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     ok((await tab.run(`$(".overview .c-solved").dataset.origin`)) === "edited", "your own date should be marked as edited")
     await tab.click("#desk-review")
     await tab.until(`$(".draft-card")`)
+    ok(await tab.run(`$$(".draft-card .hint.not-found").some((h) => h.textContent.startsWith("not found, left empty:"))`), "what the document did not say is not pointed out")
     await tab.run(`void $$(".stack-small input").forEach((b) => b.click())`)
     await tab.click("#make-drafts")
     await tab.until(`byText("h1", "came home")`)
@@ -484,7 +499,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
 
   ["practice: a draft from a solve, linked both ways", async (tab) => {
     await open(tab, "platform/portswigger", ".solves")
-    await tab.run(`void byText(".solves tbody tr", "Secret Lab").querySelector('button[aria-label^="add a writeup"]').click()`)
+    await tab.run(`void byText(".solves tbody tr", "Secret Lab").querySelector('button[aria-label^="add a write-up"]').click()`)
     await tab.click("dialog .btn.lav", "create a draft")
     await tab.until(`byText("dialog h2", "create this draft?")`)
     await yes(tab)
@@ -557,7 +572,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     put("project/drafts/notes/event.yaml", "name: notes\nkind: independent\n")
     put("project/drafts/notes/tab-notes/index.md", "---\ntitle: Tab Notes\ncategory: web\ndraft: true\n---\n\nmade-up words.\n")
     await open(tab, "platform/portswigger", ".solves")
-    await tab.run(`void byText(".solves tbody tr", "Tab Lab").querySelector('button[aria-label^="add a writeup"]').click()`)
+    await tab.run(`void byText(".solves tbody tr", "Tab Lab").querySelector('button[aria-label^="add a write-up"]').click()`)
     await tab.until(`$("#link-to")`)
     await tab.run(`(() => { const s = $("#link-to"); s.value = "notes/tab-notes"; s.dispatchEvent(new Event("change", { bubbles: true })) })()`)
     await yes(tab)
@@ -568,7 +583,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     ok(!/practice:|tab-notes|secret-lab/.test(open_()), "a private draft left a trace in public data")
     await tab.run(`void byText(".solves tbody tr", "Tab Lab").querySelector('button[aria-label^="unlink"]').click()`)
     await yes(tab)
-    await tab.until(`byText(".solves tbody tr", "Tab Lab").querySelector('button[aria-label^="add a writeup"]') && !$("dialog")`)
+    await tab.until(`byText(".solves tbody tr", "Tab Lab").querySelector('button[aria-label^="add a write-up"]') && !$("dialog")`)
     ok(existsSync(join(root, "drafts/notes/tab-notes/index.md")), "unlinking took the draft away")
     await open(tab, "edit/portswigger/secret-lab", ".pane-edit .cm-content")
     await write(tab, "made-up words about a made-up lab ")
@@ -1666,7 +1681,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
       }
     }
     await tab.size(1440, 900)
-    await tab.goto(link())
+    await signBack(tab)
     await open(tab, "writeups", "a.title")
     await tab.click("a.title", "Paper Boat")
     await tab.until(`$(".pane-preview iframe[data-shown]")`)
@@ -1893,9 +1908,8 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
     const OLD = "drafts/harbor-demo-2023/tide-clock/index.md"
     put("project/drafts/harbor-demo-2023/event.yaml", "name: Harbor Demo 2023\nkind: competition\n")
     put(`project/${OLD}`, "---\ntitle: Tide Clock\ncategory: crypto\ndraft: true\n---\n\nwind it back an hour ^^\n")
-    await tab.goto(link())
+    await signBack(tab)
     await tab.size(1366, 768)
-    await tab.until(`$(".home") || $("#main")`)
     const before = Number(await total(tab))
     await shot(tab, "archive-1-dashboard-before")
     await open(tab, "competitions", ".records")
@@ -1999,9 +2013,8 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
   put(`project/${OWN}`, "---\ntitle: Kite String\ncategory: crypto\ndraft: true\n---\n\nlet it out slowly.\n")
   // earlier steps leave other tabs in front, and a tab behind them delivers no close events
   await tab.ask("Page.bringToFront")
-  await tab.goto(link())
+  await signBack(tab)
   await tab.size(1366, 768)
-  await tab.until(`$(".home") || $("#main")`)
   await open(tab, "", ".home")
   await tab.until(`!$("#create").hidden`)
 
@@ -2141,9 +2154,8 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
   const closed = () => tab.until(`!$("dialog[open]")`)
   const theme = (name: string) => tab.run(`void (document.documentElement.dataset.theme = "${name}")`)
   await tab.ask("Page.bringToFront")
-  await tab.goto(link())
+  await signBack(tab)
   await tab.size(1366, 768)
-  await tab.until(`$(".home") || $("#main")`)
   const before = Number(await total(tab))
 
   put("reef/reef-knot.md", "---\ntitle: Reef Knot\ncategory: crypto\n---\n\nleft over right, then right over left.\n")
@@ -2352,6 +2364,102 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
   ok(existsSync(join(work, "src/content/writeups/demo-ctf-2026/tin-drum/index.md")), "it could not be published again")
   ok(!tab.problems.length, tab.problems.join("\n"))
   site.server.stop(true)
+}], ["first time: the welcome, the guides, phone tools, the write-up menu, keys, backup warnings and a new picture", async () => {
+  // an empty place is greeted, one with records is not
+  const bare = join(base, "welcome")
+  cpSync(join(root, "src"), join(bare, "src"), { recursive: true, filter: (from) => !/content[\\/](writeups|projects)/.test(from) })
+  writeFileSync(join(bare, ".gitignore"), "/drafts/\n/.studio/\ndata/activity/private/\n")
+  const empty = startStudio({ root: bare, backupDir: join(base, "backups-welcome"), port: 0, now: () => HOME_NOW, build: async () => ({ ok: true, log: "" }) })
+  const tab = await signIn(empty.link)
+  await tab.ask("Page.bringToFront")
+  await tab.until(`$(".welcome .welcome-steps a")`)
+  ok((await tab.run(`$$(".welcome .welcome-steps a").length`)) === 5, "the welcome should show five things to do")
+  await shot(tab, "13f-welcome-home")
+  await tab.run(`void $(".welcome > .btn").click()`)
+  ok(!(await tab.run(`!!$(".welcome")`)), "the welcome did not go")
+  await open(tab, "writeups", "#main h1")
+  await open(tab, "", ".home-page")
+  ok(!(await tab.run(`!!$(".welcome")`)), "a welcome put away came back")
+  await open(tab, "help", ".help-center")
+  await tab.click("#show-welcome")
+  await tab.until(`$(".welcome-panel .welcome-steps")`)
+  await shot(tab, "13f-welcome-again")
+  await tab.run(`void $(".welcome-panel").close()`)
+  await tab.run(`void localStorage.removeItem("studio-welcomed")`)
+  empty.server.stop(true)
+
+  const work = join(base, "polish")
+  cpSync(join(root, "src"), join(work, "src"), { recursive: true, filter: (from) => !/content[\\/](writeups|projects)/.test(from) })
+  homeProject(work, join(base, "backups-polish"))
+  // studio copies your work by itself each day, so the warning is seen when it cannot: a file where the folder should be
+  writeFileSync(join(base, "no-backups-here"), "in the way")
+  const studio = startStudio({ root: work, backupDir: join(base, "no-backups-here"), port: 0, now: () => HOME_NOW, build: async () => ({ ok: true, log: "" }) })
+  await tab.goto(studio.link())
+  await tab.until(`$(".home-page .heat i")`)
+  ok(!(await tab.run(`!!$(".welcome")`)), "a place with records was greeted")
+  ok(await tab.run(`/nothing is backed up yet|the last backup is \\d+ days old/.test($("#main").textContent)`), "an old backup is not said")
+  await shot(tab, "13f-old-backup")
+
+  // the menu of a write-up: each choice goes somewhere
+  await open(tab, "writeups", ".shelf .menu")
+  const pick = async (label: string, ready: string) => {
+    await open(tab, "writeups", ".shelf .menu")
+    await tab.run(`(() => { const li = $$(".shelf li").find((l) => l.querySelector(".title").textContent === "Moth Light"); li.querySelector("summary").click(); [...li.querySelectorAll(".menu-items button")].find((b) => b.textContent === ${JSON.stringify(label)}).click() })()`)
+    await tab.until(ready)
+  }
+  await pick("edit", `$(".pane-edit .cm-content")`)
+  await pick("review & publish", `location.hash.startsWith("#/review/") && $("#main h1")`)
+  await pick("history", `location.hash.startsWith("#/history/")`)
+  await pick("duplicate", `location.hash.startsWith("#/edit/") && !location.hash.endsWith("/moth-light") && $(".pane-edit .cm-content")`)
+  await pick("delete draft…", `$("dialog button[type=submit]")`)
+  await tab.run(`void [...document.querySelectorAll("dialog[open]")].forEach((d) => (d.leave ? d.leave(null) : d.close()))`)
+
+  // the keys dialog
+  await open(tab, "edit/lantern-ctf-2026/moth-light", ".toolbar")
+  await tab.run(`void $(".toolbar [aria-label*='keyboard']").click()`)
+  await tab.until(`$("dialog[open] table")?.textContent.includes("ctrl+s")`)
+  await tab.run(`void [...document.querySelectorAll("dialog[open]")].forEach((d) => (d.leave ? d.leave(null) : d.close()))`)
+
+  // a phone: few tools first, all of them one press away, help in the same row
+  await tab.size(390, 844)
+  await open(tab, "edit/lantern-ctf-2026/moth-light", ".toolbar")
+  const tools = () => tab.run(`$$(".toolbar .tool").filter((b) => b.offsetParent).length`) as Promise<number>
+  const few = await tools()
+  ok((await tab.run(`$(".toolbar").scrollWidth <= $(".toolbar").clientWidth`)), "the tools scroll sideways")
+  // help shares a row with other buttons, and covers none of them
+  for (const width of [320, 390]) {
+    await tab.size(width, 844)
+    await Bun.sleep(150)
+    ok(await tab.run(`(() => { const h = $("#page-help").getBoundingClientRect(); const rest = $$(".editor-top :is(button, a, summary)").filter((e) => e.id !== "page-help" && e.offsetParent).map((e) => e.getBoundingClientRect()).filter((r) => r.width)
+      return rest.some((r) => r.top < h.bottom - 8 && r.bottom > h.top + 8) && !rest.some((r) => r.left < h.right - 1 && r.right > h.left + 1 && r.top < h.bottom - 1 && r.bottom > h.top + 1) })()`), `help in the editor at ${width}px: alone on a row, or on top of a button`)
+  }
+  await shot(tab, "13f-phone-tools")
+  await tab.run(`void $(".toolbar .more").click()`)
+  ok((await tools()) > few + 8 && (await tab.run(`$(".toolbar .more").getAttribute("aria-expanded")`)) === "true", "more did not show the rest")
+  await shot(tab, "13f-phone-tools-all")
+  await open(tab, "writeups", ".shelf")
+  ok(await tab.run(`!$(".more-filters").open && $(".more-filters summary").offsetParent`), "the filters should be folded on a phone")
+  await open(tab, "", ".home-page .heat i")
+  ok(await tab.run(`!$(".lately").open && $("#main").textContent.includes("the last 18 weeks")`), "home on a phone")
+  await tab.size(1366, 768)
+
+  // a picture, chosen from the create menu. the chooser is put on the page so a file can be handed to it
+  const png = join(base, "chosen.png")
+  await sharp({ create: { width: 24, height: 24, channels: 3, background: "#c4a8ec" } }).png().toFile(png)
+  await open(tab, "", ".home-page")
+  await tab.run(`void (window.__click = HTMLInputElement.prototype.click, HTMLInputElement.prototype.click = function () { if (this.type === "file" && !this.isConnected) return document.body.append(this); return window.__click.call(this) })`)
+  await tab.click("#create")
+  await tab.click('[data-create="media"]')
+  await tab.until(`$(".assist h2")?.textContent === "which write-up is it for?" && $(".assist [data-create]")`)
+  await tab.run(`void $(".assist [data-create]").click()`)
+  await tab.upload("body > input[type=file]", png)
+  await tab.until(`$("dialog[open] input")`)
+  await shot(tab, "13f-add-media")
+  await tab.run(`void $$("dialog[open] button").find((b) => b.textContent === "add").click()`)
+  await tab.until(`location.hash.startsWith("#/edit/") && $("#main .notice, .notice")?.textContent.includes("saved next to this write-up")`)
+  await tab.run(`void (HTMLInputElement.prototype.click = window.__click)`)
+  ok(!tab.problems.length, tab.problems.join("\n"))
+  studio.server.stop(true)
 }])
 let failed = 0
 const main = await signIn()

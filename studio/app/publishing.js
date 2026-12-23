@@ -55,15 +55,22 @@ export async function publishingPage() {
     notice(left ? `${count(marked, "file")} marked. ${left} changed meanwhile and still wait.` : "noted. next: check the live site in a few minutes.")
   }) }, "i pushed these")
 
+  const heldBack = data.held.length > 0 && el("p", { class: "hint" }, `left out, because it says it is a draft: ${data.held.join(", ")}`)
   const waiting = data.pending.length
     ? el("section", { id: "to-push" }, el("h2", {}, "waiting for you to push", el("small", {}, count(data.pending.length, "file"))),
         el("p", { class: "soft" }, "written on this computer. run these in PowerShell, in the project folder, one at a time."),
         el("ol", { class: "commands" }, data.commands.map(copyable)),
-        el("p", { class: "hint" }, "read what “git status” says first: commit would also take anything you had staged before."),
+        el("p", { class: "hint" }, "the commit names these files only, so other things you had staged stay staged. “git push” sends every commit you have not pushed yet, older ones too."),
+        el("details", {}, el("summary", {}, "if a command fails"), el("ul", { class: "can" },
+          el("li", {}, "“did not match any files”: that file was never committed and is gone now. take its name out of both commands."),
+          el("li", {}, "“rejected” on push: github has something you do not. run “git pull” first, then push again."),
+          el("li", {}, "not sure what a file is: open “git status” and leave out what you do not want yet."))),
+        heldBack,
         el("details", {}, el("summary", {}, `the ${count(data.pending.length, "file")}`),
           el("ul", { class: "files" }, data.pending.map((p) => el("li", {}, el("span", { class: "pill" }, p.change === "add" ? "new" : p.change), el("code", { class: "grow" }, p.path))))),
-        el("div", { class: "actions" }, pushed))
-    : el("section", { id: "to-push" }, el("h2", {}, "waiting for you to push"), el("p", { class: "all-good" }, "nothing changed in the public files ^^"))
+        el("div", { class: "actions" }, pushed),
+        el("p", { class: "hint" }, "“i pushed these” is your own note. studio does not check git or the website when you press it."))
+    : el("section", { id: "to-push" }, el("h2", {}, "waiting for you to push"), el("p", { class: "all-good" }, "nothing changed in the public files ^^"), heldBack)
 
   const row = (a) => el("li", {},
     el("div", { class: "grow" },
@@ -90,7 +97,9 @@ export async function publishingPage() {
   $("#main").replaceChildren(el("div", { class: "page publishing" },
     el("header", {}, el("h1", {}, "publishing"),
       el("p", { class: "soft" }, "private on this computer → published here → you push → live. studio never runs git.")),
-    el("p", { class: "hint" }, `studio has watched the public files since ${when(data.since)}${data.lastPushed ? `, and you last said you pushed ${ago(data.lastPushed)}` : ""}. changes from before that are not listed: “git status” always knows.`),
+    el("p", { class: "hint" }, `this list starts at ${when(data.since)}, when studio first looked${data.lastPushed ? `. you last said you pushed ${ago(data.lastPushed)}` : ""}.`),
+    el("details", { class: "how" }, el("summary", {}, "what this list can miss"),
+      el("p", { class: "hint" }, "studio never reads git. it remembers what your public files looked like and shows what differs. something changed before it first looked, and not pushed then, is not here. “git status” shows everything.")),
     waiting,
     changes.length > 0 && el("section", {}, el("h2", {}, "changes not published", el("small", {}, String(changes.length))),
       el("p", { class: "soft" }, "kept apart from the published article until you apply them."),

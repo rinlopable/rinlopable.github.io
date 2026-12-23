@@ -25,7 +25,7 @@
 a.title:hover { color: var(--lav); text-decoration: underline }
 .when { font-size: 13px; color: var(--soft) }
 .badges { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; font-size: 12px }
-.badge { padding: 0 8px; border: 1px solid var(--line); border-radius: 20px; font-size: 11px; color: var(--soft) }
+.badge { padding: 0 8px; border: 1px solid var(--line); border-radius: 20px; font-size: 12px; color: var(--soft) }
 .badge[data-kind="live"] { border-color: var(--ok); color: var(--ok) }
 .badge[data-kind="upcoming"], .badge[data-kind="news"] { border-color: var(--lav); color: var(--lav) }
 .badge[data-kind="soon"], .badge[data-kind="clash"], .badge[data-kind="cancelled"], .badge[data-kind="postponed"] { border-color: var(--warn); color: var(--warn) }
@@ -48,20 +48,20 @@ a.title:hover { color: var(--lav); text-decoration: underline }
 .agenda li { align-items: flex-start; gap: 14px; padding: 10px 0 }
 .agenda time { display: grid; justify-items: center; width: 34px; flex: none; line-height: 1.25 }
 .agenda time b { font-size: 17px; font-weight: 600 }
-.agenda time span { font-size: 11px; color: var(--faint) }
+.agenda time span { font-size: 12px; color: var(--faint) }
 .agenda li:not([data-kind="event"]) .title { font-weight: 400; color: var(--warn) }
 
 .month-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px }
 .month-bar h2 { margin: 0; min-width: min(150px, 100%); text-align: center }
 .up-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line) }
-.up-month .weekday { padding: 3px 8px; font-size: 11px; color: var(--faint); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line) }
+.up-month .weekday { padding: 3px 8px; font-size: 12px; color: var(--faint); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line) }
 .up-month .day { display: flex; flex-direction: column; gap: 3px; min-height: 92px; min-width: 0; padding: 4px 0 6px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line) }
 .up-month .day[data-out] { background: var(--panel) }
 .up-month .day[data-out] .n { color: var(--faint) }
 .up-month .day[data-today] .n { background: var(--lav); color: var(--bg); border-radius: 20px; padding: 0 7px }
 .up-month .day[data-clash] { outline: 1px dashed var(--warn); outline-offset: -3px }
 .up-month .n { align-self: flex-start; margin-left: 6px; font-size: 12px }
-.chip { display: block; margin: 0 4px; padding: 1px 6px; border-radius: 5px; font-size: 11px; line-height: 1.5; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text) }
+.chip { display: block; margin: 0 4px; padding: 1px 6px; border-radius: 5px; font-size: 12px; line-height: 1.5; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text) }
 .chip[data-kind="event"] { background: var(--lav-bg) }
 /* a competition of several days reads as one bar */
 .chip[data-kind="event"]:not([data-first]) { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0 }

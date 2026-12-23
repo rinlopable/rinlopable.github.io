@@ -13,7 +13,7 @@
   --line: light-dark(#e2dfe8, #2a2a2e);
   --text: light-dark(#202020, #eeeeee);
   --soft: light-dark(#5b5862, #b4b4b4);
-  --faint: light-dark(#6f6c76, #918e98);
+  --faint: light-dark(#66636d, #9d9aa4);
   --lav: light-dark(#7956a5, #c4a8ec);
   --lav-bg: light-dark(#efe8f9, #2a2338);
   --warn: light-dark(#8a5a00, #e9c783);
@@ -39,7 +39,7 @@ a { color: var(--lav); text-underline-offset: 3px }
 #side { position: sticky; top: 0; height: 100vh; width: 216px; flex: none; display: flex; flex-direction: column; gap: 14px; padding: 16px 10px; border-right: 1px solid var(--line); background: var(--panel); overflow: hidden }
 .brand { display: flex; align-items: center; gap: 8px; padding: 0 8px; min-height: 30px }
 .logo { font: italic 20px PlexMono, monospace }
-.logo sup { font-size: 11px; font-style: normal; color: var(--lav) }
+.logo sup { font-size: 12px; font-style: normal; color: var(--lav) }
 /* notices about other pages, folded so they do not take over this one */
 .lost-lists > summary { color: var(--faint); cursor: pointer }
 .lost-lists[open] > summary { margin-bottom: 8px }
@@ -61,7 +61,7 @@ nav, .side-foot { display: flex; flex-direction: column; gap: 2px }
 .nav[aria-current] { background: var(--lav-bg); color: var(--text) }
 .nav:disabled { color: var(--faint) }
 .nav:disabled .icon { opacity: .55 }
-.tag { margin-left: auto; font-size: 10.5px; color: var(--faint) }
+.tag { margin-left: auto; font-size: 12px; color: var(--faint) }
 .icon, .glyph { width: 18px; height: 18px; flex: none; display: grid; place-items: center }
 .icon svg { width: 16px; height: 16px }
 .collapsed #side { width: 58px }
@@ -96,7 +96,7 @@ nav, .side-foot { display: flex; flex-direction: column; gap: 2px }
   .filters.archive-filters :is(input, select) { width: 100%; min-height: 44px }
   #dock { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; inset: auto 0 0; z-index: 20; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line) }
   #dock:empty { display: none }
-  #dock .nav { flex-direction: column; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 2px; font-size: 11px }
+  #dock .nav { flex-direction: column; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 2px; font-size: 12px }
   #dock .nav .label { overflow: hidden; max-width: 100%; text-overflow: ellipsis }
   /* a write-up or an import on the desk needs the whole screen, as before */
   body.editing #dock, .focus #dock { display: none }
@@ -128,7 +128,7 @@ li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6
 li .grow { flex: 1; min-width: 0; overflow-wrap: anywhere }
 li .meta { color: var(--faint); font-size: 12px; text-align: right; white-space: nowrap }
 li b { font-weight: 500; font-variant-numeric: tabular-nums }
-.pill { font-size: 11px; padding: 0 8px; border: 1px solid var(--line); border-radius: 20px; color: var(--soft); white-space: nowrap }
+.pill { font-size: 12px; padding: 0 8px; border: 1px solid var(--line); border-radius: 20px; color: var(--soft); white-space: nowrap }
 .pill.draft { color: var(--warn) }
 .empty { padding: 10px 0; color: var(--faint); font-style: italic }
 .total { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 8px }
@@ -218,7 +218,7 @@ body.editing main { padding: 0; display: flex; min-width: 0; height: 100vh }
 .editor-top .spacer { flex: 1 }
 .doc-title { overflow: hidden; text-overflow: ellipsis; font-weight: 500; min-width: 40px; max-width: 34ch }
 .words { font-size: 12px; overflow: hidden }
-.status { font-size: 11.5px; padding: 0 9px; border-radius: 20px; border: 1px solid var(--line); color: var(--soft) }
+.status { font-size: 12px; padding: 0 9px; border-radius: 20px; border: 1px solid var(--line); color: var(--soft) }
 .status[data-status="saved"] { color: var(--ok) }
 .status[data-status="unsaved"], .status[data-status="saving"] { color: var(--lav) }
 .status[data-status="error"], .status[data-status="conflict"], .status[data-status="locked"] { color: var(--warn); border-color: var(--warn) }
@@ -297,7 +297,7 @@ iframe[src="/preview.html"]:not([data-shown]) { visibility: hidden }
 .checks.error { border: 1px solid var(--warn); border-radius: 8px; padding: 4px 12px }
 .checks li:last-child { border-bottom: 0 }
 .checks li { align-items: baseline; min-height: 0; padding: 6px 0; font-size: 13px }
-.line { flex: none; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; font: 11.5px/1.7 PlexMono, monospace; color: var(--lav) }
+.line { flex: none; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; font: 12px/1.7 PlexMono, monospace; color: var(--lav) }
 .line:hover { background: var(--lav-bg); border-color: var(--lav) }
 .solve-pick { border: 1px solid var(--warn); border-radius: 8px; padding: 6px 12px 10px }
 .solve-pick:has(:checked) { border-color: var(--line) }
@@ -347,7 +347,7 @@ iframe[src="/preview.html"]:not([data-shown]) { visibility: hidden }
 #create { justify-content: center; gap: 8px; width: 100% }
 #find { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--faint); font-size: 13px }
 #find:hover { border-color: var(--lav) }
-kbd { font: 11px PlexMono, monospace }
+kbd { font: 12px PlexMono, monospace }
 .collapsed #create, .collapsed #find { justify-content: center; padding: 4px }
 .collapsed #find kbd { display: none }
 .collapsed #find::after { content: "⌕"; font-size: 17px }
@@ -369,7 +369,7 @@ dialog.assist .actions { margin-top: 14px; align-items: center }
 dialog.assist.search-panel { margin-top: 9vh; width: min(600px, calc(100vw - 24px)); padding: 8px; max-height: 80vh }
 .search-panel > input[type="search"] { width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 10px 12px; min-height: 44px }
 .search-panel > input[type="search"]:focus-visible { outline: none; border-bottom-color: var(--lav) }
-.hit-group h3 { margin: 10px 12px 2px !important; font-size: 11.5px !important; color: var(--soft) }
+.hit-group h3 { margin: 10px 12px 2px !important; font-size: 12px !important; color: var(--soft) }
 .hit-row { display: block; width: 100%; padding: 6px 12px; border-radius: 8px; text-align: left; overflow-wrap: anywhere }
 .hit-row b { display: block; font-weight: 500 }
 .hit-row small { color: var(--faint); font-size: 12px }
@@ -529,7 +529,7 @@ a.resume .arrow { color: var(--lav); font-size: 22px }
 .og p { overflow-wrap: anywhere }
 
 /* the editor's top bar and details */
-.editor-top .where { font-size: 11px }
+.editor-top .where { font-size: 12px }
 .editor-top .menu > summary { border: 0; min-height: 28px; padding: 2px 8px; font-size: 12.5px; background: none }
 .editor-top .menu-items { white-space: nowrap }
 .editor-top .menu-items .tool[aria-pressed="true"] { background: var(--lav-bg); color: var(--lav) }
@@ -541,3 +541,79 @@ a.resume .arrow { color: var(--lav); font-size: 22px }
 .inspector .hint { margin-top: 3px; font-size: 12px }
 @media (max-width: 700px) { .editor-top .menu > summary { min-height: 40px } }
 .editor-top a.where { text-decoration: none }
+
+/* ── 13f ─────────────────────────────────────────────────────────── */
+
+.toolbar .more { display: none }
+.more-filters { display: contents }
+.more-filters > summary { display: none }
+.more-filters::details-content { display: contents }
+.more-filters > .choices-row { display: flex; flex-wrap: wrap; gap: 8px }
+.phone-only { display: none }
+/* said in full where there is room. the title and the name say the rest */
+@media (max-width: 700px) { .wide-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap } }
+/* a wide table of rows scrolls in its own box, never the page */
+.solve-table { overflow-x: auto; max-width: 100% }
+#main small, #side small, dialog small { font-size: max(12px, .85em) }
+.welcome { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 16px; display: grid; gap: 10px; justify-items: start }
+.welcome-steps { display: grid; gap: 10px; justify-self: stretch }
+.welcome-steps li { display: block }
+.welcome .choices { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)) }
+.welcome-steps .choices a { display: flex; gap: 12px; align-items: flex-start; height: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--text); text-decoration: none }
+.welcome-steps .choices a:hover { border-color: var(--lav) }
+.welcome-steps .choices small { display: block; color: var(--soft); font-size: 12.5px }
+.answers section { margin-bottom: 14px }
+.answers h3 { font-size: 12.5px; color: var(--faint); margin: 0 0 4px }
+.answer li { margin-bottom: 3px }
+.lately > summary { display: none }
+.uncategorised { margin-top: 10px; font-size: 12.5px; color: var(--faint) }
+.uncategorised [aria-pressed="true"] { color: var(--lav) }
+
+/* a short window: the sidebar gives up air before it gives up pages */
+@media (min-width: 701px) and (max-height: 700px) {
+  #side { gap: 4px; padding-block: 6px }
+  #nav { gap: 0 }
+  #nav .nav, #side .nav { min-height: 25px; padding-block: 1px; font-size: 13px }
+  #nav .group-head { padding-block: 0; min-height: 0 }
+  #side .side-foot { flex-direction: row; gap: 4px; padding-top: 4px }
+  #side .side-foot .nav { flex: 1; min-width: 0; gap: 4px; padding-inline: 4px; white-space: nowrap }
+}
+
+@media (max-width: 700px) {
+  .phone-only { display: inline }
+  .more-filters { display: block; width: 100% }
+  .more-filters > summary { display: inline-flex; align-items: center; cursor: pointer }
+  .more-filters::details-content { display: block }
+  .more-filters:not([open])::details-content { display: none }
+  .more-filters > .choices-row { display: grid; grid-template-columns: 1fr 1fr; padding-top: 8px }
+  .more-filters select { width: 100%; min-width: 0 }
+  .lately > summary { display: list-item; cursor: pointer; color: var(--soft); padding: 8px 0 }
+
+  /* the editor: help sits at the end of the first row, not on a row of its own */
+  /* bottom right: the last row has room there, the first one does not */
+  .editor-top { position: relative; gap: 6px; padding-inline: 8px }
+  .editor-top > .help-dot { position: absolute; bottom: 6px; right: 8px }
+  .toolbar { flex-wrap: wrap; overflow: visible; gap: 2px 0; padding: 4px 8px }
+  .toolbar .tool { padding-inline: 6px }
+  .toolbar .tool-group { gap: 0 }
+  .toolbar { align-items: center }
+  .toolbar:not(.all) .extra { display: none }
+  .toolbar .more { display: inline-flex }
+  .toolbar .tool-group { flex-wrap: wrap }
+}
+
+/* fingers: everything that is pressed is big enough, and nothing needs a pointer resting on it */
+@media (max-width: 700px), (pointer: coarse) {
+  .btn, .btn.small, .btn.toggle, .toolbar .tool, .editor-top .tool, .editor-top .publish, .segments button, button.pill, summary, select, input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) { min-height: 40px }
+  .toolbar .tool { min-width: 34px }
+  button.back, a.back, button.section-name, .editor-top a.where, .needs a, .shelf a.title, .home-page li > a, .home-page .safety a, .publishing a.title, a.grow.title { display: inline-flex; align-items: center; min-height: 40px }
+  .shelf a.title { min-height: 32px }
+  summary { padding-block: 9px }
+  .help-dot.corner, .editor-top .help-dot { width: 40px; height: 40px }
+  /* over the page's own sheets, which size their controls more tightly */
+  #main :is(.btn.small, select.small, input.small) { min-height: 40px !important }
+  #main :is(.segments button, button.toggle, .btn.toggle, select, button.tool) { min-height: 40px }
+  #main :is(nav a, td a, .mini-actions a) { display: inline-flex; align-items: center; min-height: 40px }
+  .editor-top > .help-dot { bottom: 4px; right: 6px }
+  .editor-top a.where { min-height: 30px }
+}
