@@ -13,6 +13,7 @@ import { createSafeFs, type SafeFs } from "../server/safe-fs"
 import { sha256, writeAtomic } from "../server/store"
 import { type Get, onlyTo } from "./sync/net"
 import { Invalid } from "./backup"
+import { readBody } from "./checks"
 import { statistics } from "./dashboard"
 import { listWriteups, PUBLISHED, solveList } from "./writeups"
 
@@ -45,12 +46,14 @@ const save = (root: string, state: State) => writeAtomic(join(root, STATE), `${J
 /** the first time, what is there counts as where watching began, and studio says so */
 export function publishingState(root: string, now: Date): State {
   if (existsSync(join(root, STATE))) {
+    let kept: State | undefined
     try {
-      const kept = JSON.parse(readFileSync(join(root, STATE), "utf8")) as State
-      if (kept.base && kept.since) return { ...kept, pushed: kept.pushed ?? [], checks: kept.checks ?? {} }
-    } catch {
-      throw new Invalid(`${STATE} is not complete json. delete it and studio starts watching again`)
+      kept = JSON.parse(readFileSync(join(root, STATE), "utf8")) as State
+    } catch {}
+    if (kept && typeof kept.base === "object" && kept.base && typeof kept.since === "string" && Array.isArray(kept.pushed ?? [])) {
+      return { ...kept, pushed: kept.pushed ?? [], checks: kept.checks ?? {} }
     }
+    throw new Invalid(`${STATE} is damaged, and was left as it is. move or delete it and studio starts watching again`)
   }
   const fresh = { since: now.toISOString(), base: current(root), pushed: [], checks: {} }
   save(root, fresh)
@@ -129,7 +132,12 @@ export function publishingView(root: string, now: Date) {
   const changed = articles.filter((a) => a.waiting)
   const message = changed.length === 1 ? `${changed[0].state === "unpublishing" ? "unpublish" : "writeup"}: ${changed[0].title.toLowerCase()}` : changed.length ? `writeups: ${changed.length} updates` : "site: update content"
 
+  const noted = pending.filter((p) => p.change !== "remove" && p.path.startsWith("src/content/") && /\.mdx?$/.test(p.path))
+    .filter((p) => readBody(readFileSync(join(root, p.path), "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---/, "")).comments.length > 0)
+    .map((p) => p.path)
+
   return {
+    noted,
     since: state.since,
     lastPushed: state.pushed.at(-1)?.at ?? null,
     pending: pending.map((p) => ({ ...p, article: articles.find((a) => a.waiting && (p.path.startsWith(`${PUBLISHED}/${a.id}/`) || p.path === `${PUBLISHED}/${a.id}.md`))?.title })),

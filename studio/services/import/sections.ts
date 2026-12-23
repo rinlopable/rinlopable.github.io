@@ -288,7 +288,21 @@ export function picturesIn(text: string) {
   for (const m of text.matchAll(IMAGE())) {
     if (!found.has(m[2])) found.set(m[2], { name: m[2], alt: plain(m[1]), from: m.index, to: m.index + m[0].length })
   }
-  return [...found.values()]
+  for (const { name, alt, from, to } of referenced(text)) if (!found.has(name)) found.set(name, { name, alt: plain(alt), from, to })
+  return [...found.values()].sort((a, b) => a.from - b.from)
+}
+
+/** pictures written as ![alt][label] (or ![label]), where another line says `[label]: ./assets/name` */
+function referenced(text: string) {
+  const key = (label: string) => label.trim().replace(/\s+/g, " ").toLowerCase()
+  const lines = new Map(
+    [...text.matchAll(/^ {0,3}\[((?:\\.|[^\]\\\n])+)\]:[ \t]*<?\.\/assets\/([\w.-]+)>?(?:[ \t]+"[^"\n]*")?[ \t]*(?:\n|$)/gm)]
+      .map((m) => [key(m[1]), { label: m[1], name: m[2], line: [m.index, m.index + m[0].length] as const }]),
+  )
+  return [...text.matchAll(/!\[((?:\\.|[^\]\\\n])*)\](?:\[((?:\\.|[^\]\\\n])*)\]|(?![([]))/g)].flatMap((m) => {
+    const defined = lines.get(key(m[2] || m[1]))
+    return defined ? [{ ...defined, alt: m[1], from: m.index, to: m.index + m[0].length }] : []
+  })
 }
 
 /** what a draft gets in place of a picture you did not decide on */
@@ -306,10 +320,20 @@ export function leftOut(work: Work, section: Section, doc: Document) {
 
 export function removePicture(text: string, name: string): Edit | undefined {
   const m = IMAGE(exact(name)).exec(text)
-  if (!m) return undefined
+  if (!m) return removeReferenced(text, name)
   const [from, to] = [m.index, m.index + m[0].length]
   const alone = (text[from - 1] ?? "\n") === "\n" && (text[to] ?? "\n") === "\n"
   return alone ? removal(text, from, to) : { from, to, insert: "" }
+}
+
+/** the picture and the line that says where it is leave together */
+function removeReferenced(text: string, name: string): Edit | undefined {
+  const uses = referenced(text).filter((p) => p.name === name)
+  if (!uses.length) return undefined
+  const cuts = [...uses.map((p) => [p.from, p.to] as const), uses[0].line].sort((a, b) => a[0] - b[0])
+  const [from, to] = [cuts[0][0], Math.max(...cuts.map((c) => c[1]))]
+  const insert = cuts.map(([, end], i) => text.slice(end, cuts[i + 1]?.[0] ?? end)).join("")
+  return { from, to, insert }
 }
 
 const altText = (alt: string) => alt.trim().replace(/\s+/g, " ").replace(/[[\]\\]/g, "")
@@ -317,7 +341,9 @@ export const imageMarkdown = (name: string, alt: string) => `![${altText(alt)}](
 
 export function setAlt(text: string, name: string, alt: string): Edit | undefined {
   const m = IMAGE(exact(name)).exec(text)
-  return m ? { from: m.index + 2, to: m.index + 2 + m[1].length, insert: altText(alt) } : undefined
+  if (m) return { from: m.index + 2, to: m.index + 2 + m[1].length, insert: altText(alt) }
+  const use = referenced(text).find((p) => p.name === name)
+  return use && { from: use.from, to: use.to, insert: `![${altText(alt)}][${use.label}]` }
 }
 
 /** a line in italics right under the picture, the way studio writes captions */

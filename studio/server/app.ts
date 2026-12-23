@@ -478,8 +478,8 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       return handle(request)
         .catch((error: Error) => {
           const status = error instanceof Conflict ? 409 : error instanceof NotAllowed ? 403 : error instanceof Invalid ? 400 : 500
-          const { detail } = error as { detail?: string }
-          return reply(status, { error: error.message, ...(error instanceof Invalid && detail && { detail }) })
+          const { detail, backups } = error as { detail?: string; backups?: true }
+          return reply(status, { error: error.message, ...(error instanceof Invalid && detail && { detail }), ...(backups && { backups }) })
         })
         .finally(() => (writing -= writes))
     },

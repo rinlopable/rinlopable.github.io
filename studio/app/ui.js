@@ -111,7 +111,7 @@ export async function api(path, options = {}) {
     signOut()
     locked()
   }
-  throw Object.assign(new Error(body.error ?? response.statusText), { status: response.status, detail: body.detail })
+  throw Object.assign(new Error(body.error ?? response.statusText), { status: response.status, detail: body.detail, backups: body.backups })
 }
 
 export const send = (path, body) =>
@@ -128,11 +128,13 @@ export const sendFiles = (path, files) => {
   return api(path, { method: "POST", headers: { "x-studio-csrf": session?.csrf ?? "" }, body: form })
 }
 
-export function notice(text, problem) {
+export function notice(text, problem, backups) {
   $("#main .notice")?.remove()
   const host = $("#main .page") ?? $("#main .editor-banners")
-  host?.prepend(el("p", { class: problem ? "notice problem" : "notice", role: "status" }, text))
+  host?.prepend(el("p", { class: problem ? "notice problem" : "notice", role: "status" }, text, backups && backupsLink()))
 }
+
+export const backupsLink = () => el("a", { href: "#/backups", class: "go-backups" }, " open backups →")
 
 /** one button press: no double clicks, and errors are shown */
 export async function act(button, busy, task) {
@@ -142,7 +144,7 @@ export async function act(button, busy, task) {
   try {
     await task()
   } catch (error) {
-    notice(error.message, true)
+    notice(error.message, true, error.backups)
   }
   button.disabled = false
   if (busy) button.replaceChildren(...label)

@@ -11,7 +11,7 @@
 */
 import { existsSync, readFileSync } from "node:fs"
 import { basename, dirname, extname, join } from "node:path"
-import { Conflict, createStore, sha256, writeAtomic } from "../../server/store"
+import { Conflict, createStore, setAside, sha256, writeAtomic } from "../../server/store"
 import { createBackup, Invalid, pendingRecovery, requireIgnored, resolveBackupDir } from "../backup"
 import { filesIn, MAX_IMAGE, WORKING } from "../writeups"
 import { type Changes, createJournal, type Op as JournalOp, requireQuiet } from "../journal"
@@ -48,7 +48,14 @@ export type Preview = {
 type Past = { id: string; at: string; what: string; before: Record<string, string>; after: Record<string, string | null>; undone?: true }
 
 const LOG = ".studio/media/log.json"
-const readLog = (root: string): Past[] => (existsSync(join(root, LOG)) ? (JSON.parse(readFileSync(join(root, LOG), "utf8")) as Past[]) : [])
+function readLog(root: string): Past[] {
+  try {
+    const log: unknown = existsSync(join(root, LOG)) ? JSON.parse(readFileSync(join(root, LOG), "utf8")) : []
+    return Array.isArray(log) ? (log as Past[]) : []
+  } catch {
+    return []
+  }
+}
 const text = (value: unknown, max = 500) => {
   if (typeof value !== "string" || value.length > max) throw new Invalid("something is missing in that request")
   return value
@@ -396,6 +403,7 @@ export function saveMedia({ root, backupDir, op, token, hold, now, onWrite }: Sa
   const id = sha256(`${now.toISOString()}${token}`).slice(0, 12)
   const log = readLog(root).map((p) => (op.type === "undo" && p.id === op.id ? { ...p, undone: true as const } : p))
   const past: Past = { id, at: now.toISOString(), what: work.what, before, after: Object.fromEntries(work.files.map((f) => [f.path, f.after])) }
+  setAside(join(root, LOG), Array.isArray)
   writeAtomic(join(root, LOG), JSON.stringify([...(op.type === "undo" ? [] : [past]), ...log].slice(0, 40), null, 2))
   journals.clear()
   return { items: work.preview.items, done: work.done, what: work.what, ...(op.type !== "undo" && { undo: id }) }

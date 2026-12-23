@@ -6,6 +6,7 @@ import { frontmatter } from "../../scripts/writeups"
 import { collect, dayIn, parseEntries, type Entry, type WriteupSource } from "../../src/lib/activity"
 import { competitions } from "../../src/lib/competitions"
 import type { PublicEvent } from "../../src/lib/ctfd"
+import { shapeProblem } from "../../src/lib/shapes"
 import type { Stats } from "../../src/lib/solved"
 import { isDateOnly } from "../../src/lib/time"
 import { siteZone } from "./settings/connections"
@@ -87,7 +88,12 @@ export function statistics(fs: SafeFs, now: Date) {
     }
   }
   const json = <T>(scope: "activity" | "solved" | "competitions" | "practice", path: string, fallback: T, shape: (data: unknown) => T) =>
-    fs.list(scope).includes(path) ? safely(path, fallback, () => shape(JSON.parse(fs.read(scope, path)))) : fallback
+    fs.list(scope).includes(path) ? safely(path, fallback, () => {
+      const data: unknown = JSON.parse(fs.read(scope, path).replace(/^\uFEFF/, ""))
+      const problem = shapeProblem(path, data)
+      if (problem) throw new Error(problem)
+      return shape(data)
+    }) : fallback
 
   const all = readWriteups(fs)
   const published = all.filter((w) => !w.draft)

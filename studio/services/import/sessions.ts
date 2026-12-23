@@ -85,11 +85,13 @@ function requireHidden(root: string) {
   if (!lines.includes("/.studio/")) throw new Invalid('add "/.studio/" to .gitignore first; nothing was imported')
 }
 
-function kindOf(bytes: Uint8Array) {
+function kindOf(bytes: Uint8Array, name: string) {
   const start = Buffer.from(bytes.subarray(0, 8)).toString("latin1")
   if (start.startsWith("%PDF-")) return "pdf" as const
   if (start.startsWith("PK\x03\x04")) return "docx" as const
   if (start.startsWith("\xd0\xcf\x11\xe0")) throw new Invalid("this is an old .doc file, or a word file with a password. save it as .docx without a password first")
+  const named = name.match(/\.(docx|pdf)$/i)?.[1].toLowerCase()
+  if (named) throw new Invalid(`this .${named} file is damaged, or is something else with that name: it does not start like a ${named === "pdf" ? "pdf" : "word document"}. open it where you made it and save it again`)
   throw new Invalid("only .pdf and .docx files can be imported")
 }
 
@@ -210,7 +212,7 @@ export function createImports(root: string, now: () => Date) {
       if (running.size) throw new Conflict("studio reads one document at a time. wait for the other one, or cancel it")
       if (!bytes.length) throw new Invalid("this file is empty")
       if (bytes.length > MAX_FILE) throw new Invalid("files can be 100 MB at most")
-      const kind = kindOf(bytes)
+      const kind = kindOf(bytes, name)
       const id = randomBytes(8).toString("hex")
       const time = now().toISOString()
       mkdirSync(folderOf(root, id), { recursive: true })
@@ -340,7 +342,7 @@ export function createImports(root: string, now: () => Date) {
     async attach(id: string, name: string, bytes: Uint8Array) {
       if (readSession(root, id).phase !== "ready") throw new Invalid("this document has not been read yet")
       if (bytes.length > MAX_FILE) throw new Invalid("files can be 100 MB at most")
-      if (!bytes.length || kindOf(bytes) !== "pdf") throw new Invalid("that is not a pdf")
+      if (!bytes.length || kindOf(bytes, name) !== "pdf") throw new Invalid("that is not a pdf")
       const folder = folderOf(root, id)
       const waiting = join(folder, "reference.new")
       writeAtomic(waiting, bytes)

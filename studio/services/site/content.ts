@@ -11,7 +11,7 @@
 import { existsSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { check, ESSENTIAL, PAGES, type Content, type Problem } from "../../../src/lib/site-schema"
-import { Conflict, createStore, sha256, writeAtomic } from "../../server/store"
+import { Conflict, createStore, setAside, sha256, writeAtomic } from "../../server/store"
 import { Invalid } from "../backup"
 import { listWriteups } from "../writeups"
 import { fieldName } from "./names"
@@ -54,12 +54,14 @@ export function readApplied(root: string): { content?: Content; problems: Proble
 const draftText = (root: string) => (existsSync(join(root, DRAFT)) ? readFileSync(join(root, DRAFT), "utf8") : "")
 const revOf = (text: string) => (text ? sha256(text) : "")
 
+const isDraft = (draft: unknown) => isObject(draft) && isObject(draft.base) && isObject(draft.content)
+
 function readDraft(root: string): Draft | undefined {
   const text = draftText(root)
   if (!text) return undefined
   try {
     const draft = JSON.parse(text) as Draft
-    if (isObject(draft?.base) && isObject(draft?.content)) return draft
+    if (isDraft(draft)) return draft
   } catch {
     // a half written draft is not worth more than the applied words
   }
@@ -181,6 +183,8 @@ export function saveDraft(root: string, content: unknown, rev: string) {
   const next = current && old ? (merge(old.base, current, content) as Content) : (content as Content)
   const text = JSON.stringify({ base, content: next }, null, 2)
   if (text.length > MAX) throw new Invalid("that is more text than the site page takes")
+  // an unreadable draft is not shown, and not lost either
+  setAside(join(root, DRAFT), isDraft)
   if (current && same(next, current)) rmSync(join(root, DRAFT), { force: true })
   else writeAtomic(join(root, DRAFT), text)
   return siteState(root)
@@ -200,6 +204,7 @@ export function useVersion(root: string, name: string, rev: string) {
   if (!content) throw new Invalid("that version does not fit today's rules, so studio cannot open it")
   if (revOf(draftText(root)) !== rev) throw new Conflict("the draft was changed in another tab. reload this page before you go on")
   const current = readApplied(root).content
+  setAside(join(root, DRAFT), isDraft)
   writeAtomic(join(root, DRAFT), JSON.stringify({ base: current ?? content, content }, null, 2))
   return siteState(root)
 }

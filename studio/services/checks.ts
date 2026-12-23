@@ -43,6 +43,10 @@ export function readBody(body: string) {
     return low + 1
   }
   const unescape = (text: string) => text.replace(/\\([!-/:-@[-`{-~])/g, "$1")
+  /* ![alt][name] has its address on another line: which names are pictures, and which line defines which */
+  const name = (label: string) => label.replace(/^\[|\]$/g, "").trim().replace(/\s+/g, " ").toLowerCase()
+  const pictured = new Map<string, string>()
+  const defined: [Reference, string][] = []
 
   // a real Markdown parser: brackets in prose, code and maths are not links
   markdownLanguage.parser.parse(body).iterate({
@@ -57,6 +61,9 @@ export function readBody(body: string) {
         const marks = node.node.getChildren("LinkMark")
         const label = marks.length > 1 ? body.slice(marks[0].to, marks[1].from) : ""
         const image = node.name === "Image"
+        const given = node.node.getChild("LinkLabel")
+        const ref = given && body.slice(given.from, given.to)
+        if (image && !url) pictured.set(name(ref && ref !== "[]" ? ref : label), unescape(label))
         // [text][ref] and plain [brackets] have no address of their own
         if (url || (marks.length > 2 && /\]\(\s*\)$/.test(text()))) {
           references.push({
@@ -66,6 +73,7 @@ export function readBody(body: string) {
             ...(url && { at: [url.from, url.to] as [number, number] }),
             ...(marks.length > 1 && { altAt: [marks[0].to, marks[1].from] as [number, number] }),
           })
+          if (node.name === "LinkReference" && ref) defined.push([references.at(-1)!, name(ref)])
         }
       }
       if (node.name === "HTMLBlock" || node.name === "HTMLTag") {
@@ -82,12 +90,19 @@ export function readBody(body: string) {
       }
     },
   })
+  for (const [reference, label] of defined) {
+    if (pictured.has(label)) Object.assign(reference, { image: true, alt: pictured.get(label), kind: "image" })
+  }
   const cover = (text: string) => text.replace(/[^\n]/g, " ")
   let prose = body
   for (const [from, to] of blank) prose = prose.slice(0, from) + cover(prose.slice(from, to)) + prose.slice(to)
   const maths = (text: string) => text.replace(/\$\$[\s\S]*?\$\$/g, cover).replace(/(?<![\\$])\$(?![\s$])[^$\n]*?[^\s\\$]\$(?!\d)/g, cover)
-  return { references, prose: maths(prose), withoutMaths: maths(body) }
+  // `<!-- -->` outside code: hidden on the page, there in its source
+  const comments = [...prose.matchAll(/(?<!\\)<!--/g)].map((m) => lineAt(m.index))
+  return { references, prose: maths(prose), withoutMaths: maths(body), comments }
 }
+
+export const COMMENT = "an html comment: it does not show on the page, but anyone can read it in the page source. take it out first if it is a private note"
 
 export const references = (body: string) => readBody(body).references
 
@@ -145,7 +160,7 @@ export type Subject = {
 export function checkArticle({ meta, body, has, assets, published, draftTitles, privateNames }: Subject) {
   const found: Check[] = []
   const add = (level: Check["level"], message: string, line?: number, personal?: true) => found.push({ level, message, ...(line && { line }), ...(personal && { personal }) })
-  const { references, prose, withoutMaths } = readBody(body)
+  const { references, prose, withoutMaths, comments } = readBody(body)
 
   for (const key of META) {
     try {
@@ -210,6 +225,7 @@ export function checkArticle({ meta, body, has, assets, published, draftTitles, 
       if (title.length > 3 && text.toLowerCase().includes(title.toLowerCase())) say(`mentions "${title}", a challenge that is still a draft`)
     }
   }
+  for (const line of comments) add("warning", COMMENT, line, true)
   for (const { line, name, role } of peopleLines(prose)) add("warning", `names a person: ${name} (${role})`, line, true)
   if (/:spoiler\[|^:::spoiler/m.test(body)) {
     add("warning", "a spoiler does not make anything private: it only blurs text on screen, and anyone can read it in the page source")

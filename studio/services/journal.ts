@@ -46,6 +46,7 @@ export function createJournal<Note extends object>(root: string, name: string) {
 
     /** `files` say which version each change was worked out from */
     start(files: Op[], changes: Changes, note: Note, now: Date): Entry {
+      for (const { path } of files) createStore(root).sound(path)
       clear()
       mkdirSync(dir, { recursive: true })
       const store = createStore(root)

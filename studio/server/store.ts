@@ -8,6 +8,8 @@
 import { createHash, randomBytes } from "node:crypto"
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
+import { damaged, hasShape, textProblem } from "../../src/lib/shapes"
+import { Damaged } from "../services/backup"
 import { isContent, linked, NotAllowed } from "./paths"
 
 export class Conflict extends Error {}
@@ -44,6 +46,18 @@ export function writeAtomic(target: string, data: string | Uint8Array) {
   }
 }
 
+/**
+ * Studio's own notes (not your content) may be started over when damaged, but
+ * what was there is kept beside it first. Does nothing while `fine` can read it.
+ */
+export function setAside(file: string, fine: (data: unknown) => boolean) {
+  if (!existsSync(file)) return
+  try {
+    if (fine(JSON.parse(readFileSync(file, "utf8")))) return
+  } catch {}
+  rename(file, `${file}.damaged-${new Date().toISOString().replaceAll(/[:.]/g, "")}`)
+}
+
 export function createStore(root: string) {
   const base = resolve(root)
 
@@ -64,15 +78,25 @@ export function createStore(root: string) {
     }
   }
 
+  /** refuses to go on while a data file is damaged: writing would lose what is in it */
+  function sound(path: string) {
+    const at = locate(path)
+    if (!hasShape(path) || !existsSync(at)) return
+    const problem = textProblem(path, readFileSync(at, "utf8"))
+    if (problem) throw new Damaged(damaged(path, problem))
+  }
+
   const inStudio = (...parts: string[]) => join(base, ".studio", ...parts)
 
   return {
     hash,
+    sound,
     read: (path: string) => readFileSync(locate(path)),
 
     /** `expect` is the hash you read, or null for a file that must not exist yet */
-    write(path: string, data: string | Uint8Array, { expect }: { expect: string | null }) {
+    write(path: string, data: string | Uint8Array, { expect, repair }: { expect: string | null; repair?: boolean }) {
       expectVersion(path, expect)
+      if (!repair) sound(path)
       writeAtomic(locate(path), data)
       return sha256(data)
     },
@@ -84,8 +108,9 @@ export function createStore(root: string) {
     },
 
     /** moves a file to .studio/trash and returns what `untrash` needs */
-    trash(path: string, expect: string) {
+    trash(path: string, expect: string, { repair }: { repair?: boolean } = {}) {
       expectVersion(path, expect)
+      if (!repair) sound(path)
       const id = `${Date.now()}-${randomBytes(4).toString("hex")}`
       mkdirSync(inStudio("trash", id), { recursive: true })
       writeFileSync(inStudio("trash", id, "path.txt"), path)

@@ -59,6 +59,7 @@ export async function publishingPage() {
   const waiting = data.pending.length
     ? el("section", { id: "to-push" }, el("h2", {}, "waiting for you to push", el("small", {}, count(data.pending.length, "file"))),
         el("p", { class: "soft" }, "written on this computer. run these in PowerShell, in the project folder, one at a time."),
+        data.noted.length > 0 && el("p", { class: "notice problem" }, `an html comment is in ${data.noted.join(", ")}. it does not show on the page, but anyone can read it in the page source. if it is a private note, take it out before you commit.`),
         el("ol", { class: "commands" }, data.commands.map(copyable)),
         el("p", { class: "hint" }, "the commit names these files only, so other things you had staged stay staged. “git push” sends every commit you have not pushed yet, older ones too."),
         el("details", {}, el("summary", {}, "if a command fails"), el("ul", { class: "can" },

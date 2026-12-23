@@ -10,6 +10,7 @@ import { join } from "node:path"
 import { isDay } from "../../../src/lib/activity"
 import { eventSlug } from "../../../src/lib/activity"
 import { eventId } from "../../../src/lib/ctfd"
+import { shapeProblem } from "../../../src/lib/shapes"
 import { TIME_ZONE } from "../../../src/lib/time"
 import { Conflict, createStore, sha256, writeAtomic } from "../../server/store"
 import { Invalid, requireIgnored } from "../backup"
@@ -46,8 +47,8 @@ export function readUpcoming(root: string): { data: File; hash: string; problem?
   const hash = sha256(text)
   try {
     const data: unknown = JSON.parse(text.replace(/^\uFEFF/, ""))
-    if (isObject(data) && Array.isArray(data.events) && data.events.every((e) => isObject(e) && typeof e.id === "string" && typeof e.name === "string")) {
-      return { data: { ...data, events: data.events as Saved[], done: isObject(data.done) ? (data.done as Record<string, string>) : {} }, hash }
+    if (isObject(data) && !shapeProblem(UPCOMING, data)) {
+      return { data: { ...data, events: data.events as Saved[], done: (data.done ?? {}) as Record<string, string> }, hash }
     }
   } catch {}
   return { data: empty, hash, problem: `${UPCOMING} is damaged, so nothing is shown or changed. restore it from a backup, or fix it by hand` }

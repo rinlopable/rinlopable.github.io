@@ -1,7 +1,7 @@
 // The shell: sidebar, routes, the dashboard and the backup screens.
 import { watchPages } from "./motion.js"
 import {
-  act, ago, api, art, confirmation, count, drawing, el, $, go, guard, notice, onLocked, remember, rows, section, send, signedIn, signIn, signOut, size, when,
+  act, ago, api, art, backupsLink, confirmation, count, drawing, el, $, go, guard, notice, onLocked, remember, rows, section, send, signedIn, signIn, signOut, size, when,
 } from "./ui.js"
 import { openEditor } from "./editor.js"
 import { newWriteup, writeupsPage } from "./writeups.js"
@@ -230,7 +230,7 @@ async function showDashboard() {
   if (broken && route === "#/") $("#main .page").prepend(broken)
 }
 
-const message = (text) => $("#main").replaceChildren(el("p", { class: "soft state" }, text))
+const message = (text, backups) => $("#main").replaceChildren(el("p", { class: "soft state" }, text, backups && backupsLink()))
 const LOCKED = document.documentElement.dataset.desktop === undefined
   ? "studio is locked. press enter in the terminal for a new link."
   : "studio is locked. close this window, then open rinverse Studio again."
@@ -309,7 +309,7 @@ async function show() {
     waiting = null
     if (next?.to === route) await next.run()
   } catch (error) {
-    if (error.status !== 401) message(`something went wrong: ${error.message}`)
+    if (error.status !== 401) message(`something went wrong: ${error.message}`, error.backups)
   }
 }
 
@@ -370,7 +370,7 @@ async function open() {
     lookForUpdates().catch(() => {})
   } catch (error) {
     if (error.status === 401) message(LOCKED)
-    else message(`something went wrong: ${error.message}`)
+    else message(`something went wrong: ${error.message}`, error.backups)
   }
 }
 

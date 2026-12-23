@@ -7,7 +7,7 @@
 */
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { writeAtomic } from "../../server/store"
+import { setAside, writeAtomic } from "../../server/store"
 import { requireIgnored } from "../backup"
 
 const FILE = ".studio/sync.json"
@@ -55,6 +55,7 @@ export function readSync(root: string): State {
 }
 function change(root: string, edit: (state: State) => void) {
   requireIgnored(root, [FILE])
+  setAside(join(root, FILE), (s) => Array.isArray((s as State | null)?.history) && typeof (s as State).platforms === "object")
   const state = readSync(root)
   edit(state)
   writeAtomic(join(root, FILE), `${JSON.stringify(state, null, 2)}\n`)

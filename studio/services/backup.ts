@@ -16,6 +16,10 @@ import { Conflict, createStore, rename, sha256, writeAtomic } from "../server/st
 import { readSettings } from "./settings/store"
 
 export class Invalid extends Error {}
+/** one of your files is damaged: the answer points at backups */
+export class Damaged extends Invalid {
+  backups = true
+}
 
 export type Kind = "manual" | "auto" | "before-restore" | "before-delete" | "before-publish" | "before-competitions" | "before-practice" | "before-media" | "before-site"
 export type Manifest = {
@@ -249,7 +253,7 @@ export function restore({ root, dir, id, token, now, onFile }: Restore) {
   const store = createStore(root)
   try {
     for (const path of paths) {
-      store.write(path, readFileSync(join(dir, id, "files", path)), { expect: before.get(path) ?? null })
+      store.write(path, readFileSync(join(dir, id, "files", path)), { expect: before.get(path) ?? null, repair: true })
       onFile?.(path)
     }
   } catch (error) {
@@ -277,8 +281,8 @@ export function recover(root: string, dir: string, action: "finish" | "undo") {
     if (current === target) continue
     // neither side of the restore wrote this: someone edited it, so it stays
     if (current !== (other.get(path) ?? null)) skipped.push(path)
-    else if (target === null) store.trash(path, current!)
-    else store.write(path, readFileSync(join(dir, source, "files", path)), { expect: current })
+    else if (target === null) store.trash(path, current!, { repair: true })
+    else store.write(path, readFileSync(join(dir, source, "files", path)), { expect: current, repair: true })
   }
   rmSync(journalFile(root))
   return { action, skipped, safety: journal.safety }

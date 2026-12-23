@@ -14,7 +14,8 @@ import { dayIn, eventSlug, parseEntries } from "../../src/lib/activity"
 import { competitions } from "../../src/lib/competitions"
 import { eventId, folderFor, lostEvent, publicFiles, type CtfEvent, type PublicEvent } from "../../src/lib/ctfd"
 import { Conflict, createStore, sha256 } from "../server/store"
-import { createBackup, Invalid, requireIgnored, resolveBackupDir } from "./backup"
+import { damaged, textProblem } from "../../src/lib/shapes"
+import { createBackup, Damaged, Invalid, requireIgnored, resolveBackupDir } from "./backup"
 import { checkArticle, localPath, references, relativeLink, type Check } from "./checks"
 import { readAliases } from "./import/aliases"
 import { explain } from "./failure"
@@ -91,11 +92,10 @@ function competitionFiles(root: string, changes: Changes, renamed: [string, stri
 /** whether the public files know solves this list does not: then nothing may be built on it */
 export function lostFrom(root: string, events: CtfEvent[]) {
   let published: PublicEvent[]
-  try {
-    published = JSON.parse(textOf(root, SOLVES) ?? "[]") as PublicEvent[]
-  } catch {
-    throw new Invalid(`${SOLVES} is not complete json. fix it in your editor, or bring it back from a backup`)
-  }
+  const content = textOf(root, SOLVES) ?? "[]"
+  const problem = textProblem(SOLVES, content)
+  if (problem) throw new Damaged(damaged(SOLVES, problem))
+  published = JSON.parse(content.replace(/^\uFEFF/, "")) as PublicEvent[]
   return lostEvent(events, published)
 }
 

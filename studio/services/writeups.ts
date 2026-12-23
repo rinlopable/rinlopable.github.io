@@ -11,7 +11,8 @@ import { type CtfEvent, eventId, folderFor, isTime } from "../../src/lib/ctfd"
 import { NotAllowed, safePath } from "../server/paths"
 import { createSafeFs, type SafeFs } from "../server/safe-fs"
 import { Conflict, createStore, sha256, writeAtomic } from "../server/store"
-import { createBackup, Invalid, requireIgnored, resolveBackupDir } from "./backup"
+import { damaged, textProblem } from "../../src/lib/shapes"
+import { createBackup, Damaged, Invalid, requireIgnored, resolveBackupDir } from "./backup"
 import { joinDocument, patchFrontmatter, readHead, splitDocument } from "./frontmatter"
 
 export const PUBLISHED = "src/content/writeups"
@@ -109,11 +110,10 @@ export function placeOf(found: ReturnType<typeof listWriteups>[number]) {
 export function ctfEvents(root: string): CtfEvent[] {
   const file = join(root, "data/activity/private/ctfd.json")
   if (!existsSync(file)) return []
-  try {
-    return JSON.parse(readFileSync(file, "utf8")) as CtfEvent[]
-  } catch {
-    throw new Invalid("data/activity/private/ctfd.json is not complete json. fix it in your editor, or bring it back from a backup")
-  }
+  const content = readFileSync(file, "utf8")
+  const problem = textProblem("data/activity/private/ctfd.json", content)
+  if (problem) throw new Damaged(damaged("data/activity/private/ctfd.json", problem))
+  return JSON.parse(content.replace(/^\uFEFF/, "")) as CtfEvent[]
 }
 
 /** every event a write-up can go in: the folders there are, and competitions that have none yet */

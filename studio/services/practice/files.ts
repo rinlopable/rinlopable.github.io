@@ -8,8 +8,9 @@
 */
 import { type Entry, parseEntries } from "../../../src/lib/activity"
 import { calendarEntries, LEVELS, linkOf, type SolvedPlatform } from "../../../src/lib/solved"
+import { damaged } from "../../../src/lib/shapes"
 import { createStore } from "../../server/store"
-import { Invalid } from "../backup"
+import { Damaged } from "../backup"
 import type { Changes } from "../journal"
 import { publicArchive } from "./archive"
 import type { Item, Own } from "./service"
@@ -33,10 +34,11 @@ export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.strin
 export function readFile<T>(root: string, path: string, fallback: T): T {
   const store = createStore(root)
   if (store.hash(path) === null) return fallback
+  store.sound(path)
   try {
-    return JSON.parse(store.read(path).toString("utf8")) as T
+    return JSON.parse(store.read(path).toString("utf8").replace(/^\uFEFF/, "")) as T
   } catch {
-    throw new Invalid(`${path} is not complete json. fix it in your editor, or bring it back from a backup`)
+    throw new Damaged(damaged(path, "it is not complete json"))
   }
 }
 

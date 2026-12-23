@@ -1643,7 +1643,8 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await tab.run(`void (${html}.motion = "reduce")`)
     await open(tab, "statistics/categories", ".stats .detail")
     await open(tab, "statistics", ".stats .radar")
-    ok(await tab.run(`document.getAnimations().filter((a) => a.effect?.target?.closest?.(".stats")).length`) === 0, "movement although you asked for less")
+    // less motion cuts a transition to .01ms, and one that short is still listed until the next frame
+    ok(await tab.run(`document.getAnimations().filter((a) => a.effect?.target?.closest?.(".stats") && a.effect.getTiming().duration > 1).length`) === 0, "movement although you asked for less")
     ok(!tab.problems.length, tab.problems.join("\n"))
 
     const blank = await signIn(seventh.link)
@@ -2460,6 +2461,22 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
   await tab.run(`void (HTMLInputElement.prototype.click = window.__click)`)
   ok(!tab.problems.length, tab.problems.join("\n"))
   studio.server.stop(true)
+}])
+steps.push(["a damaged data file: said in words, with the way to backups, and left as it was", async (tab) => {
+  const list = join(root, "data/activity/private/ctfd.json")
+  const good = readFileSync(list)
+  writeFileSync(list, `{"not":"a list"}`)
+  try {
+    await open(tab, "competitions", "#main a.go-backups")
+    ok(await tab.run(`$("#main").textContent.includes("is not what studio expects") && $("#main").textContent.includes("left exactly as it is")`), "the reason is not said")
+    await shot(tab, "damaged-data")
+    await tab.click("#main a.go-backups")
+    await tab.until(`location.hash === "#/backups" && $("#main h1")`)
+    ok(readFileSync(list, "utf8") === `{"not":"a list"}`, "the damaged file was written over")
+    tab.problems.length = 0 // the refused request is the point
+  } finally {
+    writeFileSync(list, good)
+  }
 }])
 let failed = 0
 const main = await signIn()

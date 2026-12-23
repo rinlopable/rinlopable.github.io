@@ -156,11 +156,30 @@ export function readMarkdown(uploads: Upload[]): Read {
         return `![${alt}](./assets/${picture(path)}${title === undefined ? "" : ` "${title.replaceAll('"', "'")}"`})`
       },
     )
+    // ![alt][name], ![name][] and ![name]: the picture is on the line that says [name]: file.png
+    const inCode = codeIn(body)
+    const label = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase()
+    const pictured = new Set(
+      [...body.matchAll(/!\[((?:\\.|[^\]\\\n])*)\](?:\[((?:\\.|[^\]\\\n])*)\]|(?![([]))/g)]
+        .filter((m) => !inCode(m.index))
+        .map((m) => label(m[2] || m[1])),
+    )
+    const defined = new Set<string>()
+    body = body.replace(
+      /^( {0,3}(?:>[ \t]*)*\[((?:\\.|[^\]\\\n])+)\]:[ \t]*\n?[ \t]*)(<[^>\n]*>|\S+)/gm,
+      (all, start: string, called: string, target: string, at: number) => {
+        if (inCode(at) || !pictured.has(label(called))) return all
+        defined.add(label(called))
+        const path = target.replace(/^<|>$/g, "")
+        return local(path) ? `${start}./assets/${picture(path)}` : all
+      },
+    )
     const after = codeIn(body)
-    for (const m of body.matchAll(/!\[\[[^\]\n]+\]\]|<img\b[^>]*\bsrc=["'](?![a-z]+:|\/)[^"']+["']|!\[[^\]\n]*\](?:\[[^\]\n]*\])/gi)) {
-      if (!after(m.index)) unread = true
+    for (const m of body.matchAll(/!\[\[[^\]\n]+\]\]|<img\b[^>]*\bsrc=["'](?![a-z]+:|\/)[^"']+["']|!\[([^\]\n]*)\]\[([^\]\n]*)\]/gi)) {
+      if (after(m.index)) continue
+      if (m[1] === undefined || !defined.has(label(m[2] || m[1]))) unread = true
     }
-    if (unread) notes.push(note("some pictures are written in a way studio cannot copy (![[…]], <img>, or a [reference]). write them as ![what it shows](file.png)"))
+    if (unread) notes.push(note("some pictures are written in a way studio cannot copy (![[…]], <img>, or a [reference] with no line saying which file it is). write them as ![what it shows](file.png)"))
 
     const facts: Fact[] = []
     const dropped: string[] = []
