@@ -708,7 +708,7 @@ small and in one place: `src/styles/motion.css` for the website, `studio/app/mot
 ## temporary folders
 
 tests and previews clear their own temp folders. to see leftovers from older runs, and then
-remove only the ones that can be proved to be rinverse's:
+remove only the ones that carry rinverse's own mark. anything without the mark is kept:
 
 ```powershell
 bun run temp

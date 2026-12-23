@@ -1,7 +1,6 @@
 /* The statistics, on made-up records with answers worked out by hand. */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { dayIn } from "../src/lib/activity"
 import { createApp } from "../studio/server/app"
@@ -9,6 +8,7 @@ import { loadDashboard } from "../studio/services/dashboard"
 import { solvesPerDay, activityOf, ceiling, type Contribution, coverageOf, cumulative, currentStreak, type Dataset, longestStreak, periodOf, previousOf, radarOf, report, type Solve } from "../studio/services/statistics/engine"
 import { filterFrom, statisticsView } from "../studio/services/statistics/routes"
 import { calendarProject, NOW } from "./fixtures/calendar"
+import { makeTemp } from "../studio/services/temp"
 
 const TODAY = "2026-12-22"
 const solve = (key: string, more: Partial<Solve> = {}): Solve => ({ key, group: "practice", platform: "p", platformName: "P", name: key, n: 1, rated: false, public: true, to: "#/platform/p", ...more })
@@ -235,7 +235,7 @@ describe("on a made-up project", () => {
     return i.isDirectory() ? tree(path) : { [path]: readFileSync(join(root, path), "utf8") }
   }))
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "studio-statistics-"))
+    dir = makeTemp("studio-statistics-")
     root = join(dir, "project")
     calendarProject(put)
   })

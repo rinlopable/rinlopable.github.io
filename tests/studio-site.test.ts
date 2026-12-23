@@ -1,7 +1,6 @@
 /* The site page and projects, on a made-up project in a temporary folder. */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { publicCategory, publicStats } from "../src/lib/public-stats"
 import { check, isHref, type Content } from "../src/lib/site-schema"
@@ -10,7 +9,7 @@ import { createApp } from "../studio/server/app"
 import { merge } from "../studio/services/site/content"
 import { assemble, createPreviews } from "../studio/services/site/preview"
 import { calendarProject, NOW } from "./fixtures/calendar"
-import { removeTemp } from "../studio/services/temp"
+import { makeTemp, removeTemp } from "../studio/services/temp"
 import { createProject } from "../studio/services/site/projects"
 import { groupFor } from "../studio/services/statistics/engine"
 import { CATEGORIES } from "../src/lib/categories"
@@ -34,7 +33,7 @@ const read = (path: string) => readFileSync(join(root, path), "utf8")
 const has = (path: string) => existsSync(join(root, path))
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), "rin-site-"))
+  dir = makeTemp("rin-site-")
   root = join(dir, "site")
   builds = true
   online = undefined

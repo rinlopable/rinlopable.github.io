@@ -142,4 +142,43 @@ describe("clearing temporary folders", () => {
     expect(folder).toContain("rin-temp-held-")
     expect(existsSync(folder)).toBe(false)
   })
+
+  test("a folder without a mark is left alone, whatever it looks like", () => {
+    const folder = copy()
+    const mark = readFileSync(join(folder, MARK), "utf8")
+    // as a folder from before the mark: a later run is a different process
+    renameSync(join(folder, MARK), join(folder, "was-mark"))
+    const code = `const { removeTemp } = await import(${JSON.stringify(SOURCE)}); console.log(removeTemp(${JSON.stringify(folder)}))`
+    expect(Bun.spawnSync([process.execPath, "-e", code]).stdout.toString().trim()).toBe("false")
+    expect(readdirSync(folder).sort()).toEqual(["node_modules", "src", "was-mark"])
+    writeFileSync(join(folder, MARK), mark)
+  })
+
+  // in a temporary folder of its own, so the computer's real one is never listed or touched
+  test("what `bun run temp` says can go is exactly what --remove removes", () => {
+    const room = join(makeTemp("rin-temp-room-"), "temp")
+    mkdirSync(room)
+    const dead = Number(Bun.spawnSync([process.execPath, "-e", "console.log(process.pid)"]).stdout.toString().trim())
+    const folder = (name: string, mark: boolean, files: Record<string, string> = {}) => {
+      const at = join(room, name)
+      mkdirSync(at)
+      if (mark) put(at, MARK, JSON.stringify({ tool: "rinverse", pid: dead, owner: "", made: "" }))
+      for (const [path, text] of Object.entries(files)) put(at, path, text)
+    }
+    folder("rin-marked", true, { "a.txt": "a" })
+    folder("rin-modules", true, { "node_modules/pkg/index.js": "real" })
+    folder("rin-checkout", true, { "a/.git/HEAD": "ref" })
+    folder("frontmatter-legacy", false, { "ctf/c0/index.md": "title: T0" })
+    folder("rinverse-preview-legacy", false, { "src/components/CatArt.astro": "a copy" })
+    const run = (...args: string[]) =>
+      Bun.spawnSync([process.execPath, join(import.meta.dir, "../scripts/temp.ts"), "--all", ...args], { env: { ...process.env, TEMP: room, TMP: room, TMPDIR: room } }).stdout.toString()
+    const before = readdirSync(room).sort()
+    const said = run().split("\n").filter((l) => l.startsWith("can go ") && l.includes(" files ")).map((l) => l.match(/files\s+(\S+)/)![1])
+    expect(said).toEqual(["rin-marked"])
+    expect(readdirSync(room).sort()).toEqual(before)
+    expect(run("--remove")).toContain("removed 1 of 1.")
+    expect(before.filter((name) => !existsSync(join(room, name)))).toEqual(said)
+    Bun.spawnSync(process.platform === "win32" ? ["cmd", "/c", "ren", join(room, "rin-modules", "node_modules"), "packages"] : ["mv", join(room, "rin-modules", "node_modules"), join(room, "rin-modules", "packages")])
+    renameSync(join(room, "rin-checkout/a/.git"), join(room, "rin-checkout/a/was-git"))
+  })
 })

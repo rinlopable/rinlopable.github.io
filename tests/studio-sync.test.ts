@@ -1,7 +1,6 @@
 /* Synchronization, against made-up platforms on this computer. No real account and no real site is asked. */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { createApp } from "../studio/server/app"
 import { listBackups } from "../studio/services/backup"
@@ -13,6 +12,7 @@ import { readSync } from "../studio/services/sync/history"
 import { type Choices, planSync } from "../studio/services/sync/plan"
 import { createSync, type Net } from "../studio/services/sync/service"
 import { accounts, ctfdSolve, hack, platforms, pwn, savedHacks, savedPwns, TOKEN, USER } from "./fixtures/platforms"
+import { makeTemp } from "../studio/services/temp"
 
 let now = new Date("2026-11-05T04:00:00Z")
 const HACKS = "data/activity/cryptohack.json"
@@ -66,7 +66,7 @@ function save(op: Op) {
 beforeEach(() => {
   now = new Date("2026-11-05T04:00:00Z")
   sites = platforms()
-  dir = mkdtempSync(join(tmpdir(), "studio-sync-"))
+  dir = makeTemp("studio-sync-")
   root = join(dir, "project")
   put(".gitignore", "/drafts/\n/.studio/\ndata/activity/private/\n")
   put(HACKS, savedHacks(Array.from({ length: 11 }, (_, n) => hack(n))))

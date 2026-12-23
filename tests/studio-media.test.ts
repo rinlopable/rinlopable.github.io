@@ -1,7 +1,6 @@
 // Made-up pictures in temp folders only.
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import sharp from "sharp"
 import { createApp } from "../studio/server/app"
@@ -15,6 +14,7 @@ import { renamed, rewrite, usesIn } from "../studio/services/media/refs"
 import { plan, publish } from "../studio/services/publish"
 import { openWriteup, saveWriteup } from "../studio/services/writeups"
 import { ALPHA, LIVE, mediaProject, photo, screen, withNote } from "./fixtures/media"
+import { makeTemp } from "../studio/services/temp"
 
 const NOW = new Date("2026-12-22T04:00:00Z")
 const made = new Map<string, string | Uint8Array>()
@@ -45,7 +45,7 @@ const W = "drafts/_working/demo-ctf/live"
 
 beforeAll(async () => mediaProject((path, content) => made.set(path, content)))
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "studio-media-"))
+  dir = makeTemp("studio-media-")
   root = join(dir, "project")
   hold = createHold(() => NOW)
   for (const [path, content] of made) put(path, content)

@@ -78,22 +78,42 @@ function unlinkAll(folder: string): boolean {
 const holdsCheckout = (folder: string): boolean =>
   readdirSync(folder).some((name) => name === ".git" || (look(join(folder, name))?.isDirectory() === true && holdsCheckout(join(folder, name))))
 
+/**
+ * why a folder stays, or nothing when it may be removed. the one rule for
+ * removing and for the list `bun run temp` shows before it does
+ */
+export function whyKept(folder: string): string | undefined {
+  const found = look(folder)
+  if (!found?.isDirectory() || found.isSymbolicLink()) return "not a plain folder"
+  if (!sameFolder(dirname(resolve(folder)), tmpdir())) return "not directly in the temporary folder"
+  // a name or what is inside never proves who made it: the mark does
+  const mark = readMark(folder)
+  if (!mark && !live.has(folder)) return "no ownership mark"
+  if (mark && mark.pid !== process.pid && running(mark.pid)) return "in use right now"
+  const modules = look(join(folder, "node_modules"))
+  if (modules && !modules.isSymbolicLink()) return "holds a real node_modules"
+  if (holds(folder, import.meta.path) || holds(folder, process.cwd())) return "this program runs from it"
+  try {
+    if (holdsCheckout(folder)) return "holds a git checkout"
+  } catch {
+    return "could not be read all the way"
+  }
+}
+
 /** removes one folder that sits directly in the temporary folder. false when it is left as it was */
 export function removeTemp(folder: string) {
-  const found = look(folder)
-  if (!found) {
+  if (!look(folder)) {
     live.delete(folder)
     return true
   }
-  if (!found.isDirectory() || found.isSymbolicLink() || !sameFolder(dirname(resolve(folder)), tmpdir())) return false
-  const modules = look(join(folder, "node_modules"))
-  if (modules && !modules.isSymbolicLink()) return false
-  // the folder this very program runs from is never a leftover
-  if (holds(folder, import.meta.path) || holds(folder, process.cwd())) return false
+  // asked before anything is touched, so a folder that is kept is kept whole, links included
+  if (whyKept(folder)) return false
+  const options = { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }
   try {
-    // looked for first, so a folder that is kept is kept whole, links included
-    if (holdsCheckout(folder) || !unlinkAll(folder)) return false
-    rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    if (!unlinkAll(folder)) return false
+    // the mark goes last: a removal that stops halfway can still be finished later
+    for (const name of readdirSync(folder)) if (name !== MARK) rmSync(join(folder, name), options)
+    rmSync(folder, options)
   } catch {
     return false
   }

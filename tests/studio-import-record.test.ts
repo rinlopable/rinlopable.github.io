@@ -4,8 +4,7 @@
   competition with four, and a document that is written here instead of converted.
 */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { listBackups } from "../studio/services/backup"
 import { competitionsOf, planChange, saveChange } from "../studio/services/competitions/service"
@@ -17,6 +16,7 @@ import { checkWork, readWork } from "../studio/services/import/sessions"
 import { plan, publish } from "../studio/services/publish"
 import { eventChoices } from "../studio/services/writeups"
 import { demo } from "./fixtures/fake-converter"
+import { makeTemp } from "../studio/services/temp"
 
 const NOW = new Date("2026-11-05T04:00:00Z")
 const LIST = "data/activity/private/ctfd.json"
@@ -52,7 +52,7 @@ const look = (id = ID) => review(root, id, NOW)
 const make = (more = {}, id = ID) => createDrafts(root, id, { token: look(id).token, now: NOW, backupDir: backupDir(), ...more })
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "studio-record-"))
+  dir = makeTemp("studio-record-")
   root = join(dir, "project")
   put(".gitignore", "/drafts/\n/.studio/\ndata/activity/private/\n")
   put("data/solved/tryhackme.json", JSON.stringify({ total: 124, categories: [["rooms", 124]], difficulty: [] }))

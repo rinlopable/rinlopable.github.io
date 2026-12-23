@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { createApp, startStudio } from "../studio/server/app"
 import { createSafeFs } from "../studio/server/safe-fs"
 import { createBackup } from "../studio/services/backup"
 import { loadDashboard } from "../studio/services/dashboard"
+import { makeTemp } from "../studio/services/temp"
 
 const PORT = 4999
 const HOST = `127.0.0.1:${PORT}`
@@ -26,8 +26,8 @@ const md = (title: string, extra: string) =>
   `---\ntitle: ${title}\ncategory: crypto\n${extra}---\n\nbody-secret CTF{flag-secret}\n`
 
 beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), "studio-root-"))
-  outside = mkdtempSync(join(tmpdir(), "studio-outside-"))
+  root = makeTemp("studio-root-")
+  outside = makeTemp("studio-outside-")
   backups = join(outside, "backups")
   writeFileSync(join(outside, "secret.md"), "outside-secret")
 

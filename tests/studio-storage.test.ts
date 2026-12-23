@@ -1,10 +1,10 @@
 // Everything here runs on made-up projects in temp folders, never on the real one.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { Conflict, createStore } from "../studio/server/store"
 import { backupStatus, createBackup, dailyBackup, listBackups, pendingRecovery, planRestore, recover, restore, resolveBackupDir } from "../studio/services/backup"
+import { makeTemp } from "../studio/services/temp"
 
 let root = ""
 let dir = ""
@@ -23,7 +23,7 @@ const PUBLIC = "data/competitions.json"
 const LIVE = "src/content/writeups/demo/live.md"
 
 beforeEach(() => {
-  base = mkdtempSync(join(tmpdir(), "studio-store-"))
+  base = makeTemp("studio-store-")
   root = join(base, "project")
   dir = join(base, "backups")
   put(".gitignore", "/drafts/\ndata/activity/private/\n")

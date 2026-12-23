@@ -4,8 +4,7 @@
   How well real documents are read is tested next to the converter itself.
 */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { createApp } from "../studio/server/app"
 import { listBackups } from "../studio/services/backup"
@@ -13,6 +12,7 @@ import { createDrafts, pendingImport, recoverImport, review } from "../studio/se
 import { HELD_NOTE, type Work } from "../studio/services/import/sections"
 import { importsDir } from "../studio/services/import/sessions"
 import { openWriteup, saveWriteup } from "../studio/services/writeups"
+import { makeTemp } from "../studio/services/temp"
 
 const PORT = 4997
 const ORIGIN = `http://127.0.0.1:${PORT}`
@@ -77,7 +77,7 @@ async function restart() {
 }
 
 beforeEach(async () => {
-  base = mkdtempSync(join(tmpdir(), "studio-import-"))
+  base = makeTemp("studio-import-")
   root = join(base, "project")
   time = new Date("2026-06-15T04:00:00Z")
   put("project/.gitignore", "/drafts/\ndata/activity/private/\n/.studio/\n")

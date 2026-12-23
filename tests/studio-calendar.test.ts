@@ -1,7 +1,6 @@
 /* The calendar manager, with a made-up year: tests/fixtures/calendar.ts. */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { collect, dayIn, isDay, parseEntries } from "../src/lib/activity"
 import { createApp } from "../studio/server/app"
@@ -12,6 +11,7 @@ import { FRESH, inWords, keyMove, monthDays, moveMonths, pick, sums, yearDays } 
 import { loadDashboard } from "../studio/services/dashboard"
 import { type Op as PracticeOp, planPractice, practiceOf, recoverPractice, savePractice } from "../studio/services/practice/service"
 import { calendarProject, hacks, NOW } from "./fixtures/calendar"
+import { makeTemp } from "../studio/services/temp"
 
 const MANUAL = "data/activity/manual.json"
 let dir = ""
@@ -39,7 +39,7 @@ function save(op: Op, more = {}) {
 const fields = (more = {}) => ({ day: "2026-12-21", source: "rootme", kind: "solve", count: 1, ...more })
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "studio-calendar-"))
+  dir = makeTemp("studio-calendar-")
   root = join(dir, "project")
   calendarProject(put)
 })

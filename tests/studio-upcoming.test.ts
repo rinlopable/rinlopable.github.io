@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { createApp } from "../studio/server/app"
 import { parseFeed, REST_MS } from "../studio/services/upcoming/ctftime"
 import { fromIcs, toIcs } from "../studio/services/upcoming/ics"
 import { changesOf, conflictsOf, daysOf, hoursOf, instantIn, lasting, weekendOf, onWeekend, remindersOf, type Saved, stateOf } from "../studio/services/upcoming/model"
 import { publishingRules, UPCOMING } from "../studio/services/upcoming/service"
+import { makeTemp } from "../studio/services/temp"
 
 const NOW = new Date("2026-12-22T04:00:00Z")
 const at = (text: string) => Date.parse(text)
@@ -151,7 +151,7 @@ describe("in studio", () => {
   let call: (path: string, body?: unknown) => Promise<{ status: number; body: any }>
 
   beforeEach(async () => {
-    root = mkdtempSync(join(tmpdir(), "studio-up-"))
+    root = makeTemp("studio-up-")
     mkdirSync(join(root, "data/activity/private"), { recursive: true })
     writeFileSync(join(root, ".gitignore"), "data/activity/private/\n/drafts/\n/.studio/\n")
     clock = NOW
@@ -289,7 +289,7 @@ describe("in studio", () => {
 })
 
 test("publishing is warned by the hour, the embargo and your own note", () => {
-  const root = mkdtempSync(join(tmpdir(), "studio-rules-"))
+  const root = makeTemp("studio-rules-")
   try {
     mkdirSync(join(root, "data/activity/private"), { recursive: true })
     const save = (...events: Saved[]) => writeFileSync(join(root, UPCOMING), JSON.stringify({ events, done: {} }))

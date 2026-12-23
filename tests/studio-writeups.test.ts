@@ -1,7 +1,6 @@
 // Made-up write-ups in temp folders only.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { Conflict } from "../studio/server/store"
 import { listBackups } from "../studio/services/backup"
@@ -10,6 +9,7 @@ import {
   addImage, createWriteup, duplicateWriteup, listTrash, listWriteups, moveWriteup, openWriteup,
   readAsset, removeImage, removeWriteup, restoreTrash, saveWriteup, solveList,
 } from "../studio/services/writeups"
+import { makeTemp } from "../studio/services/temp"
 
 let root = ""
 let dir = ""
@@ -38,7 +38,7 @@ const TEXT = `---\r\n${HEAD.join("\r\n")}\r\n---\r\n\r\n## Intro\r\n\r\ntext  \r
 const LIVE = "src/content/writeups/demo-ctf/live.md"
 
 beforeEach(() => {
-  base = mkdtempSync(join(tmpdir(), "studio-writeups-"))
+  base = makeTemp("studio-writeups-")
   root = join(base, "project")
   dir = join(base, "backups")
   put(".gitignore", "/drafts/\ndata/activity/private/\n")

@@ -3,8 +3,7 @@
   competition with four. Every number is checked with the site's own counting.
 */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { createApp } from "../studio/server/app"
 import { listBackups } from "../studio/services/backup"
@@ -13,6 +12,7 @@ import { type AddRow, competitionsOf, draftFromSolve, type Op, pendingSave, plan
 import { loadDashboard } from "../studio/services/dashboard"
 import { plan, publish } from "../studio/services/publish"
 import { moveWriteup, openWriteup, saveWriteup } from "../studio/services/writeups"
+import { makeTemp } from "../studio/services/temp"
 
 const NOW = new Date("2026-11-05T04:00:00Z")
 const TODAY = "2026-11-05"
@@ -45,7 +45,7 @@ const DEMO = "demo-ctf-2026"
 const draft = (id: string, title: string, head = "") => put(`drafts/${id}/index.md`, `---\ntitle: ${title}\ncategory: crypto\nsolved: 2026-10-25\n${head}draft: true\n---\n\nabout ${title}\n`)
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "studio-competitions-"))
+  dir = makeTemp("studio-competitions-")
   root = join(dir, "project")
   put(".gitignore", "/drafts/\n/.studio/\ndata/activity/private/\n")
   put("data/solved/tryhackme.json", JSON.stringify({ total: 124, categories: [["rooms", 124]], difficulty: [] }))

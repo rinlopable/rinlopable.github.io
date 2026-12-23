@@ -3,8 +3,7 @@
   platforms, two listed ones, and one competition. 124 practice solves and 4 others.
 */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { createApp } from "../studio/server/app"
 import { listBackups } from "../studio/services/backup"
@@ -14,6 +13,7 @@ import { OWN } from "../studio/services/practice/files"
 import { matchOf, parsePractice, readRow, rowOf } from "../studio/services/practice/rows"
 import { type AddRow, type Op, planPractice, practiceOf, recoverPractice, savePractice } from "../studio/services/practice/service"
 import { plan, publish } from "../studio/services/publish"
+import { makeTemp } from "../studio/services/temp"
 
 const NOW = new Date("2026-11-05T04:00:00Z")
 const TODAY = "2026-11-05"
@@ -59,7 +59,7 @@ const row = (name: string, category = "Cryptography", day = "", more: Partial<Ad
 const own = (name: string, fields = {}) => save({ type: "platform-add", fields: { name, ...fields } }).opened
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "studio-practice-"))
+  dir = makeTemp("studio-practice-")
   root = join(dir, "project")
   put(".gitignore", "/drafts/\n/.studio/\ndata/activity/private/\n")
   put("data/activity/cryptohack.json", Array.from({ length: 11 }, (_, n) => ({ id: `ch-${n}`, day: "2026-03-01", source: "cryptohack", kind: "solve", count: 1, category: "crypto", title: `Hack ${n}`, uid: `cryptohack:general/hack-${n}`, origin: "import" })))

@@ -4,8 +4,7 @@
   all four. Whatever is published, the solves stay the same four.
 */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { collect, eventSlug, parseEntries, type WriteupSource } from "../src/lib/activity"
 import { competitions } from "../src/lib/competitions"
@@ -13,6 +12,7 @@ import { explain } from "../studio/services/failure"
 import { listVersions, restoreVersion } from "../studio/services/history"
 import { plan, publish, type Request as Ask } from "../studio/services/publish"
 import { listWriteups, moveWriteup, openWriteup, saveWriteup } from "../studio/services/writeups"
+import { makeTemp } from "../studio/services/temp"
 
 const EVENT = "Dummy CTF 2026 – Qualifier"
 const DIR = "dummy-ctf-2026-qualifier"
@@ -37,7 +37,7 @@ const list = (event = EVENT) => [{ name: event, showNames: false, solves: SOLVES
 const LIST = "data/activity/private/ctfd.json"
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "studio-identity-"))
+  dir = makeTemp("studio-identity-")
   root = join(dir, "project")
   put(".gitignore", "/drafts/\n/.studio/\ndata/activity/private/\n")
   put(`drafts/${DIR}/event.yaml`, `name: ${EVENT}\nkind: competition\nstart: 2026-10-25\norder: [${SOLVES.map(([, name]) => slug(name)).join(", ")}]\n`)

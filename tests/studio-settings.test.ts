@@ -1,7 +1,6 @@
 /* Settings, on made-up projects with made-up accounts. No real configuration is opened, no real site is asked. */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { dayIn } from "../src/lib/activity"
 import { TIME_ZONE, useTimeZone, zoneLabel } from "../src/lib/time"
@@ -10,6 +9,7 @@ import { createApp } from "../studio/server/app"
 import { monthDays, yearDays } from "../studio/services/calendar/view"
 import { SCHEMA, SECTIONS } from "../studio/services/settings/preferences"
 import { accounts, hack, platforms, pwn, savedHacks, savedPwns, USER } from "./fixtures/platforms"
+import { makeTemp } from "../studio/services/temp"
 
 const SETTINGS = ".studio/settings.json"
 const ACCOUNTS = "data/activity/private/accounts.json"
@@ -56,7 +56,7 @@ const problem = async (id: string) => (await call("sync")).body.platforms.find((
 beforeEach(async () => {
   now = new Date("2026-11-05T04:00:00Z")
   sites = platforms()
-  dir = mkdtempSync(join(tmpdir(), "studio-settings-"))
+  dir = makeTemp("studio-settings-")
   root = join(dir, "project")
   put(".gitignore", "/drafts/\n/.studio/\ndata/activity/private/\n")
   put("data/activity/cryptohack.json", savedHacks(Array.from({ length: 11 }, (_, n) => hack(n))))

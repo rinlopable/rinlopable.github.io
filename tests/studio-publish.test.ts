@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { createApp } from "../studio/server/app"
 import { checkArticle } from "../studio/services/checks"
 import { listVersions, readVersion, restoreVersion } from "../studio/services/history"
 import { pendingPublish, plan, publish, recoverPublish, type Build, type Request as Ask } from "../studio/services/publish"
 import { openWriteup, saveWriteup } from "../studio/services/writeups"
+import { makeTemp } from "../studio/services/temp"
 
 const NOW = new Date("2026-06-15T17:00:00Z") // already the 16th in Makassar
 const PUB = "src/content/writeups/demo"
@@ -27,7 +27,7 @@ const article = (title: string, extra = "", body = "![shot](./assets/a.png)\n\nw
   `---\ntitle: ${title}\ncategory: crypto\n${extra}draft: true\n---\n\n${body}`
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "studio-publish-"))
+  dir = makeTemp("studio-publish-")
   root = join(dir, "project")
   put(".gitignore", "/drafts/\n/.studio/\ndata/activity/private/\n")
   put("drafts/demo/event.yaml", "name: Demo\nkind: competition\nstart: 2026-06-01\nteam: hidden-team\norder: [one, two, three]\n")
