@@ -63,7 +63,8 @@ const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
 /** the calendar calls an article solve:<address> or published:<address> */
 const bare = (id: string) => id.replace(/^(solve|published):/, "")
 const topicOf = (text?: string) => (!text ? undefined : Object.hasOwn(CATEGORIES, text) ? (text as Category) : categoryNamed(text))
-const sameName = (a?: string, b?: string) => Boolean(a && b) && a!.trim().toLowerCase() === b!.trim().toLowerCase()
+/** what two records must share to be the same solve written twice. looked up, so thousands stay quick */
+const nameKey = (r: { platform?: string; name?: string }) => `${r.platform}\n${r.name?.trim().toLowerCase()}`
 
 /** every file a day is worked out from. another tab or program changing one makes a plan stale */
 export function baseOf(root: string) {
@@ -291,8 +292,9 @@ export function calendarOf(root: string, now: Date) {
     ...rows.filter((r) => r.name && r.kind !== "published" && r.kind !== "draft").map((r) => ({ id: r.id, name: r.name, platform: r.platform, day: r.day as string | undefined, to: r.link })),
     ...undated.flatMap((g) => g.items.map((i) => ({ id: `${g.id}/${i.name}`, name: i.name, platform: g.group === "competition" ? "ctf" : g.id, day: undefined, to: { to: g.to, label: `open ${g.label}` } }))),
   ]
-  for (const r of loose) for (const o of others) {
-    if (o.id === r.id || o.platform !== r.platform || !sameName(o.name, r.name)) continue
+  const named = Map.groupBy(others, nameKey)
+  for (const r of loose) for (const o of named.get(nameKey(r)) ?? []) {
+    if (o.id === r.id) continue
     const pair = [r.id, o.id].sort().join()
     if (paired.has(pair)) continue
     paired.add(pair)

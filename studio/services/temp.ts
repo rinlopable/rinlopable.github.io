@@ -5,7 +5,7 @@
 */
 import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, join, resolve } from "node:path"
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 
 /** says who made a folder, so it is never guessed from its name */
 export const MARK = ".rinverse-temp.json"
@@ -30,6 +30,19 @@ const look = (path: string) => {
   } catch {
     return undefined
   }
+}
+
+const real = (path: string) => {
+  try {
+    return realpathSync.native(path)
+  } catch {
+    return resolve(path)
+  }
+}
+/** is that path the folder itself, or somewhere under it */
+const holds = (folder: string, path: string) => {
+  const way = relative(real(folder), real(path))
+  return way !== ".." && !way.startsWith(`..${sep}`) && !isAbsolute(way)
 }
 
 /** takes a link away and leaves what it points to. anything that is not a link is left alone */
@@ -71,6 +84,8 @@ export function removeTemp(folder: string) {
   if (!found.isDirectory() || found.isSymbolicLink() || !sameFolder(dirname(resolve(folder)), tmpdir())) return false
   const modules = look(join(folder, "node_modules"))
   if (modules && !modules.isSymbolicLink()) return false
+  // a checkout, or the folder this very program runs from, is never a leftover
+  if (look(join(folder, ".git")) || holds(folder, import.meta.path) || holds(folder, process.cwd())) return false
   try {
     if (!unlinkAll(folder)) return false
     rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })

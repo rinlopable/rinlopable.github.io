@@ -715,6 +715,11 @@ bun run temp
 bun run temp --remove
 ```
 
+## releasing
+
+`docs/release-checklist.md` lists what only a person can check: the git privacy review, google
+calendar files, real platform syncs, a phone and a screen reader.
+
 ## roadmap
 
 - activity calendar, later: maybe a scheduled sync with github actions

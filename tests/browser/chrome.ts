@@ -48,8 +48,15 @@ export async function openBrowser(profile: string) {
       m.error ? w?.reject(new Error(m.error.message)) : w?.resolve(m.result)
     } else listeners.get(m.sessionId)?.(m.method, m.params)
   }
+  // a browser that dies answers nothing more. without this the run would wait for ever
+  socket.onclose = () => {
+    closed = true
+    for (const w of waiting.values()) w.reject(new Error("the browser is gone"))
+    waiting.clear()
+  }
   const send = (method: string, params = {}, sessionId?: string) =>
     new Promise<any>((resolve, reject) => {
+      if (socket.readyState !== WebSocket.OPEN) return reject(new Error("the browser is gone"))
       waiting.set(++last, { resolve, reject })
       socket.send(JSON.stringify({ id: last, method, params, sessionId }))
     })

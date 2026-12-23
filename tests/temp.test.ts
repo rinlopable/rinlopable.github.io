@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { MARK, makeTemp, measure, readMark, removeTemp, sweepTemp, unlinkOnly } from "../studio/services/temp"
 
@@ -63,8 +63,27 @@ describe("clearing temporary folders", () => {
 
   test("nothing outside the temporary folder itself is removed", () => {
     expect(removeTemp(join(project, "node_modules"))).toBe(false)
-    expect(removeTemp(join(import.meta.dir, ".."))).toBe(false)
     expect(dependency()).toBe("original")
+  })
+
+  // a checkout can itself sit in the temporary folder, such as one unpacked there to try it
+  test("a folder that is a checkout, or holds the program doing the clearing, is left alone", () => {
+    const checkout = makeTemp("rin-temp-checkout-", project)
+    made.push(checkout)
+    put(checkout, ".git/HEAD", "ref")
+    put(checkout, "src/page.txt", "work")
+    expect(removeTemp(checkout)).toBe(false)
+    expect(readFileSync(join(checkout, "src/page.txt"), "utf8")).toBe("work")
+
+    const running = makeTemp("rin-temp-running-", project)
+    made.push(running)
+    put(running, "temp.ts", readFileSync(SOURCE, "utf8"))
+    const code = `const { removeTemp } = await import(${JSON.stringify(join(running, "temp.ts"))}); console.log(removeTemp(${JSON.stringify(running)}))`
+    expect(Bun.spawnSync([process.execPath, "-e", code]).stdout.toString().trim()).toBe("false")
+    expect(existsSync(join(running, "temp.ts"))).toBe(true)
+
+    // so that the cleanup after this test can take them away
+    renameSync(join(checkout, ".git"), join(checkout, "was-git"))
   })
 
   test("sizes never count what is behind a link", () => {

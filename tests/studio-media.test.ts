@@ -140,6 +140,14 @@ describe("the library", () => {
   })
 })
 
+// every draft was once found again by reading all of them: 500 drafts took over a minute
+test("a large library is read in one pass", () => {
+  for (let n = 0; n < 300; n++) put(`drafts/many/c-${n}/index.md`, `---\ntitle: Made up ${n}\ncategory: crypto\ndraft: true\n---\n\nwords.\n`)
+  const start = performance.now()
+  expect(readLibrary(root).docs.length).toBeGreaterThanOrEqual(300)
+  expect(performance.now() - start).toBeLessThan(8000)
+}, 120_000)
+
 describe("new pictures", () => {
   test("a held picture is written nowhere, until it is added to a private draft", async () => {
     const before = tree()

@@ -85,6 +85,12 @@ export function listWriteups(root: string) {
 export function find(root: string, id: string) {
   const found = listWriteups(root).find((w) => w.id === id)
   if (!found) throw new Invalid(`no write-up "${id}"`)
+  return placeOf(found)
+}
+
+/** where one from the list is read and written. whoever already has the list uses this: find() reads every write-up */
+export function placeOf(found: ReturnType<typeof listWriteups>[number]) {
+  const { id } = found
   const inPlace = found.path.startsWith("drafts/")
   const folder = found.path.endsWith("/index.md") ? dirname(found.path).replaceAll("\\", "/") : null
   return {
@@ -101,7 +107,12 @@ export function find(root: string, id: string) {
 
 export function ctfEvents(root: string): CtfEvent[] {
   const file = join(root, "data/activity/private/ctfd.json")
-  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as CtfEvent[]) : []
+  if (!existsSync(file)) return []
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as CtfEvent[]
+  } catch {
+    throw new Invalid("data/activity/private/ctfd.json is not complete json. fix it in your editor, or bring it back from a backup")
+  }
 }
 
 /** every event a write-up can go in: the folders there are, and competitions that have none yet */

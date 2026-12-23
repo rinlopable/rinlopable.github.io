@@ -6,7 +6,7 @@ import { existsSync, readFileSync, statSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { createStore, sha256 } from "../../server/store"
 import { splitDocument } from "../frontmatter"
-import { filesIn, find, listWriteups, PUBLISHED, WORKING } from "../writeups"
+import { filesIn, listWriteups, placeOf, PUBLISHED, WORKING } from "../writeups"
 import { type Look, look } from "./image"
 import { pathOf, rest, type Use, usesIn } from "./refs"
 
@@ -60,7 +60,7 @@ export const imagePaths = (root: string) => ["drafts", PUBLISHED].flatMap((top) 
 
 export function readDocs(root: string) {
   const docs: Doc[] = listWriteups(root).map((w) => {
-    const f = find(root, w.id)
+    const f = placeOf(w)
     return { id: w.id, title: w.title, group: w.group.name, status: w.status, inPlace: f.inPlace, working: w.working, folder: f.folder, path: w.path, current: f.current, dated: w.status === "draft" && Boolean(datedOf(readFileSync(join(root, w.path), "utf8"))) }
   })
   const texts: Text[] = []

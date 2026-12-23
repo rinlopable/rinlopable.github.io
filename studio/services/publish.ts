@@ -88,7 +88,15 @@ function competitionFiles(root: string, changes: Changes, renamed: [string, stri
 }
 
 /** whether the public files know solves this list does not: then nothing may be built on it */
-export const lostFrom = (root: string, events: CtfEvent[]) => lostEvent(events, JSON.parse(textOf(root, SOLVES) ?? "[]") as PublicEvent[])
+export function lostFrom(root: string, events: CtfEvent[]) {
+  let published: PublicEvent[]
+  try {
+    published = JSON.parse(textOf(root, SOLVES) ?? "[]") as PublicEvent[]
+  } catch {
+    throw new Invalid(`${SOLVES} is not complete json. fix it in your editor, or bring it back from a backup`)
+  }
+  return lostEvent(events, published)
+}
 
 /** what the website gets from this list, with the write-ups as they will be. `before` is the list it came from */
 export function publicLists(root: string, changes: Changes, events: CtfEvent[], checks: Check[], before = events) {
