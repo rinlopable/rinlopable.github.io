@@ -570,7 +570,7 @@ export async function openDesk(id) {
   const facts = [doc.pages && count(doc.pages, "page"), "read on this computer"].filter(Boolean).join(" · ")
   const root = el("div", { class: "editor desk" },
     el("header", { class: "editor-top" },
-      button("←", "back to the import center", () => (cover ? closeCover() : go("#/import"))),
+      button("←", "back to import", () => (cover ? closeCover() : go("#/import"))),
       el("span", { class: "doc-title" }, data.session.name), chip, el("span", { class: "faint words" }, facts),
       el("span", { class: "spacer" }),
       progress,

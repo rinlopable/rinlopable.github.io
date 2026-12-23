@@ -36,14 +36,23 @@ a { color: var(--lav); text-underline-offset: 3px }
 .faint { color: var(--faint) }
 
 /* sidebar */
-#side { position: sticky; top: 0; height: 100vh; width: 216px; flex: none; display: flex; flex-direction: column; gap: 14px; padding: 16px 10px; border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto }
+#side { position: sticky; top: 0; height: 100vh; width: 216px; flex: none; display: flex; flex-direction: column; gap: 14px; padding: 16px 10px; border-right: 1px solid var(--line); background: var(--panel); overflow: hidden }
 .brand { display: flex; align-items: center; gap: 8px; padding: 0 8px; min-height: 30px }
 .logo { font: italic 20px PlexMono, monospace }
 .logo sup { font-size: 11px; font-style: normal; color: var(--lav) }
 .quiet { margin-left: auto; width: 26px; height: 26px; border-radius: 6px; color: var(--faint) }
 .quiet:hover { background: var(--raise) }
 nav, .side-foot { display: flex; flex-direction: column; gap: 2px }
-.side-foot { margin-top: auto }
+/* the places scroll on their own, so the brand and lock stay on screen */
+#side > :not(#nav) { flex: none }
+#nav { flex: 1; min-height: 0; overflow: hidden auto; gap: 10px }
+.side-foot { padding-top: 10px; border-top: 1px solid var(--line) }
+.group-items { display: flex; flex-direction: column; gap: 2px }
+.group-head { display: flex; justify-content: space-between; width: 100%; padding: 3px 9px; border-radius: 6px; font-size: 11.5px; color: var(--faint) }
+.group-head:hover { color: var(--text); background: var(--raise) }
+.chev::before { content: "▾" }
+.folded .chev::before { content: "▸" }
+.folded .nav:not([aria-current]) { display: none }
 .nav { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 6px 9px; border-radius: 7px; color: var(--soft); text-align: left; white-space: nowrap }
 .nav:hover:not(:disabled) { background: var(--raise) }
 .nav[aria-current] { background: var(--lav-bg); color: var(--text) }
@@ -57,6 +66,37 @@ nav, .side-foot { display: flex; flex-direction: column; gap: 2px }
 .collapsed .brand { justify-content: center; padding: 0 }
 .collapsed .quiet { margin: 0 }
 .collapsed .nav { justify-content: center; padding: 6px }
+/* a narrow rail has no names to fold by: it shows every icon, with a line between the groups */
+.collapsed .group-head { height: 1px; padding: 0; margin: 2px 4px 6px; background: var(--line); pointer-events: none; visibility: visible }
+.collapsed .group-head > * { display: none }
+.collapsed #side .folded .nav { display: flex }
+
+/* phone: the sidebar makes way for a bar along the bottom */
+#dock { display: none }
+#sheet { margin: auto 0 0; width: 100%; max-width: 100%; max-height: 85vh; overflow: auto; padding: 16px 14px 20px; background: var(--bg); color: var(--text); border: 0; border-top: 1px solid var(--line); border-radius: 16px 16px 0 0 }
+#sheet::backdrop { background: #0009 }
+.sheet-head { display: flex; align-items: center; justify-content: space-between }
+.sheet-head h2 { font-size: 17px }
+#sheet nav { gap: 12px; margin-top: 10px }
+#sheet h3 { font-size: 11.5px; font-weight: 400; color: var(--faint); padding: 0 9px 4px }
+#sheet .group-items { display: grid; grid-template-columns: 1fr 1fr }
+#sheet .nav { min-height: 44px; justify-content: flex-start; padding: 6px 9px }
+.sheet-foot { display: flex; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line) }
+.sheet-foot .btn { flex: 1; justify-content: center; min-height: 44px }
+@media (max-width: 700px) {
+  #side { display: none }
+  main { padding-bottom: 96px }
+  #dock { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; inset: auto 0 0; z-index: 20; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line) }
+  #dock:empty { display: none }
+  #dock .nav { flex-direction: column; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 2px; font-size: 11px }
+  #dock .nav .label { overflow: hidden; max-width: 100%; text-overflow: ellipsis }
+  /* a write-up or an import on the desk needs the whole screen, as before */
+  body.editing #dock, .focus #dock { display: none }
+  body.editing main { padding-bottom: 0 }
+  #dock .nav[aria-current]::before { left: 14px; right: 14px; top: 0; bottom: auto; width: auto; height: 2px }
+  /* what sticks to the bottom of a page sits on top of the bar */
+  body:not(.editing) :is(.publish-bar, .save-bar[data-dirty]) { bottom: calc(61px + env(safe-area-inset-bottom)) }
+}
 
 /* page */
 main { flex: 1; min-width: 0; padding: 34px clamp(18px, 4vw, 56px) 56px }
@@ -237,7 +277,6 @@ iframe[src="/preview.html"]:not([data-shown]) { visibility: hidden }
 
 /* a phone-width window has room for the words or the sidebar, not both */
 @media (max-width: 700px) {
-  body:is(.editing, .reviewing) #side { display: none }
   .toolbar { flex-wrap: nowrap; overflow-x: auto }
   .tool-group { flex-shrink: 0 }
 }

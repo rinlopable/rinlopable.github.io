@@ -662,7 +662,7 @@ export async function upcomingPage() {
     const body = tab === "e" ? detail(id) : tab === "discover" ? discover() : tab === "schedule" ? schedule() : watchlist()
     $("#main").replaceChildren(el("div", { class: "page up" },
       el("header", { class: "bar" },
-        el("div", {}, el("h1", {}, "calendar"), el("p", { class: "soft" }, "what is coming up. private, and none of it counts as activity.")),
+        el("div", {}, el("h1", {}, "upcoming"), el("p", { class: "soft" }, "what is coming up. private, and none of it counts as activity.")),
         !data.problem && el("button", { class: "btn solid", type: "button", onclick: () => editForm() }, "add a competition")),
       calendarSwitch(true),
       data.problem && el("p", { class: "banner problem", role: "alert" }, data.problem),

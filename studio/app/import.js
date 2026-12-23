@@ -130,7 +130,7 @@ export async function importPage(makeCat) {
 
   $("#main").replaceChildren(el("div", { class: "page" },
     el("header", { class: "hero" },
-      el("div", {}, el("h1", {}, "import center"), el("p", { class: "soft" }, "bring an old writeup home. you pick the parts that are yours, and they become private drafts.")),
+      el("div", {}, el("h1", {}, "import"), el("p", { class: "soft" }, "bring an old writeup home. you pick the parts that are yours, and they become private drafts.")),
       cat?.()),
     pending && interrupted(pending),
     top,
@@ -175,7 +175,7 @@ export async function openImport(id, opened) {
 
   function draw() {
     tell()
-    const head = el("header", {}, el("button", { class: "back", type: "button", onclick: () => go("#/import") }, "← import center"), el("h1", { class: "file-name" }, now.name), facts)
+    const head = el("header", {}, el("button", { class: "back", type: "button", onclick: () => go("#/import") }, "← import"), el("h1", { class: "file-name" }, now.name), facts)
     const discard = el("button", { class: "btn", type: "button", onclick: (e) => act(e.target, "", async () => {
       await send("/api/import/discard", { id, confirm: true })
       go("#/import")

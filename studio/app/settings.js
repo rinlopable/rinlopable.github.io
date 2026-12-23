@@ -130,7 +130,7 @@ function general(data) {
         pick("clock", "times", "", [["24", "14:05"], ["12", "2:05 pm"]]),
         pick("weekStart", "a week starts on", "only in studio. the calendar on the website starts on sunday.", [["sunday", "sunday"], ["monday", "monday"]]),
         pick("calendarView", "the calendar opens as", "", [["last", "what you used last"], ["year", "year"], ["month", "month"], ["timeline", "timeline"]]),
-        pick("startPage", "studio opens on", "with a new link from the terminal.", [["dashboard", "dashboard"], ["writeups", "writeups"], ["import", "import center"], ["competitions", "competitions"], ["practice", "practice"], ["calendar", "calendar"], ["media", "media"]]),
+        pick("startPage", "studio opens on", "with a new link from the terminal.", [["dashboard", "home"], ["writeups", "write-ups"], ["import", "import"], ["competitions", "competitions"], ["practice", "practice"], ["calendar", "activity"], ["media", "media"]]),
       ]
     })),
     section("where solves are counted", "public",

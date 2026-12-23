@@ -137,12 +137,12 @@ function done({ drafts, kept, leftover, solves, competition }, event) {
   $("#main").replaceChildren(el("div", { class: "page narrow" },
     el("header", {}, el("h1", { tabindex: "-1" }, drafts.length === 1 ? "one more writeup came home ^^" : `${drafts.length} writeups came home ^^`),
       solves > 0 && el("p", { class: "notice" }, `${count(solves, "solve")} added to your competitions. `, el("button", { class: "back", type: "button", onclick: () => go(`#/competition/${competition}`) }, "have a look")),
-      el("p", { class: "soft" }, `private drafts, ready to be polished. ${kept ? "the import is still open in the import center." : leftover ? "studio's copies of the document are still in use, and go when you start studio again." : "studio's copies of the document are gone."}`)),
+      el("p", { class: "soft" }, `private drafts, ready to be polished. ${kept ? "the import is still open under import." : leftover ? "studio's copies of the document are still in use, and go when you start studio again." : "studio's copies of the document are gone."}`)),
     el("ul", {}, drafts.map((d) => el("li", {}, el("span", { class: "grow" }, d.title, el("br"), el("span", { class: "path small" }, `drafts/${d.id}/`)),
       el("button", { class: "btn lav", type: "button", onclick: () => go(`#/edit/${d.id}`) }, "open editor")))),
     el("div", { class: "actions" },
       el("button", { class: "btn solid", type: "button", onclick: () => go("#/writeups") }, "view all writeups"),
-      el("button", { class: "btn", type: "button", onclick: () => go("#/import") }, kept ? "back to the import center" : "import another")),
+      el("button", { class: "btn", type: "button", onclick: () => go("#/import") }, kept ? "back to import" : "import another")),
     event && el("p", { class: "hint" }, `“${event.name}” is not in your competitions yet. `, el("button", { class: "back", type: "button", onclick: () => { sessionStorage.setItem("studio-new-competition", JSON.stringify(event)); go("#/competitions/new") } }, "add it there, without any solves"))))
   $("#main h1").focus({ preventScroll: true })
 }

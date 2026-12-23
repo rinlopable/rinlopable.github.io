@@ -748,7 +748,7 @@ export async function sitePage() {
   }
 
   $("#main").replaceChildren(el("div", { class: "page site" },
-    el("header", {}, el("h1", {}, "site"), el("p", { class: "soft" }, "your website's words, links and projects, without opening the code.")),
+    el("header", {}, el("h1", {}, tab === "projects" ? "projects" : "site editor"), el("p", { class: "soft" }, "your website's words, links and projects, without opening the code.")),
     ...banners,
     el("div", { class: "draft-bar" }, chip, el("span", { class: "grow" }), live,
       el("button", { class: "back", type: "button", onclick: (e) => act(e.target, "looking…", async () => {

@@ -21,6 +21,7 @@ import { lookForUpdates, syncPage, syncReviewPage } from "./sync.js"
 import { settingsPage } from "./settings.js"
 import { sitePage } from "./site.js"
 import { prefs, take, weekStart } from "./prefs.js"
+import { foldedFrom, GROUPS, pageOf, PHONE } from "./nav.js"
 
 const root = document.documentElement
 /** the open editor: it survives a lock, and is asked before you leave it */
@@ -28,31 +29,70 @@ let editor = null
 let desk = false
 let route = location.hash.startsWith("#/") ? location.hash : "#/"
 
-const SECTIONS = [
-  ["dashboard", "trophy", "#/"],
-  ["writeups", "notes", "#/writeups"],
-  ["import center", "misc", "#/import"],
-  ["competitions", "pwn", "#/competitions"],
-  ["practice", "crypto", "#/practice"],
-  ["calendar", "rev", "#/calendar"],
-  ["media", "forensics", "#/media"],
-  ["statistics", "chart", "#/statistics"],
-  ["site", "window", "#/site"],
-  ["settings", "web", "#/settings"],
-]
+const FOLDED = "studio-groups"
+let folded = foldedFrom(localStorage.getItem(FOLDED))
+const ITEMS = GROUPS.flatMap(([, items]) => items)
+
+const navItem = ([name, icon, to], here, label = name) =>
+  el(
+    "button",
+    { class: "nav", type: "button", title: name, "aria-current": name === here ? "page" : undefined, onclick: () => (closeSheet(), go(to)) },
+    drawing("icon", art.icons[icon]),
+    el("span", { class: "label" }, label),
+  )
+
+/** a folded group still shows the page you are on */
+function navGroup([group, items], here) {
+  const list = el("div", { class: "group-items", id: `group-${group}` }, items.map((item) => navItem(item, here)))
+  const head = el("button", { class: "group-head", type: "button", "aria-controls": list.id }, el("span", { class: "label" }, group), el("span", { class: "chev", "aria-hidden": "true" }))
+  const box = el("div", { class: "group", "data-group": group }, head, list)
+  const paint = () => {
+    box.classList.toggle("folded", folded.has(group))
+    head.setAttribute("aria-expanded", String(!folded.has(group)))
+  }
+  head.addEventListener("click", () => {
+    if (!folded.delete(group)) folded.add(group)
+    localStorage.setItem(FOLDED, JSON.stringify([...folded]))
+    paint()
+  })
+  paint()
+  return box
+}
 
 function sidebar() {
-  const here = /^#\/(writeups|new|edit|history|review|unpublish)/.test(route) ? "writeups" : route.startsWith("#/import") ? "import center" : route.startsWith("#/competition") ? "competitions" : /^#\/(practice|platform)/.test(route) ? "practice" : route.startsWith("#/calendar") ? "calendar" : route.startsWith("#/media") ? "media" : route.startsWith("#/statistics") ? "statistics" : route.startsWith("#/site") ? "site" : /^#\/(settings|backups)/.test(route) ? "settings" : "dashboard"
-  $("#nav").replaceChildren(
-    ...SECTIONS.map(([name, icon, to]) =>
-      el(
-        "button",
-        { class: "nav", type: "button", title: name, "aria-current": name === here ? "page" : undefined, onclick: () => go(to) },
-        drawing("icon", art.icons[icon]),
-        el("span", { class: "label" }, name),
-      ),
-    ),
+  const here = pageOf(route)
+  $("#nav").replaceChildren(...GROUPS.map((group) => navGroup(group, here)))
+  const quick = PHONE.map((name) => ITEMS.find(([n]) => n === name))
+  $("#dock").replaceChildren(
+    ...quick.map((item) => navItem(item, here, item[0] === "competitions" ? "compete" : item[0])),
+    el("button", { class: "nav", type: "button", "aria-haspopup": "dialog", "aria-current": PHONE.includes(here) ? undefined : "true", onclick: openSheet }, drawing("icon", art.icons.window), el("span", { class: "label" }, "all")),
   )
+}
+
+/* everything, on a phone: the same groups, and the two things at the foot of the sidebar */
+const closeSheet = () => $("#sheet")?.remove()
+function openSheet() {
+  closeSheet()
+  const here = pageOf(route)
+  const sheet = el(
+    "dialog",
+    { id: "sheet", "aria-label": "all pages" },
+    el("div", { class: "sheet-head" }, el("h2", {}, "everything"), el("button", { class: "quiet", type: "button", "aria-label": "close", onclick: closeSheet }, "✕")),
+    el("nav", { "aria-label": "all pages" }, GROUPS.map(([group, items]) => el("div", { class: "group" }, el("h3", {}, group), el("div", { class: "group-items" }, items.map((item) => navItem(item, here)))))),
+    el("div", { class: "sheet-foot" },
+      el("button", { class: "btn", type: "button", onclick: theme }, "◐ theme"),
+      el("button", { class: "btn", type: "button", onclick: () => (closeSheet(), askToLock()) }, "⏻ lock studio")),
+  )
+  sheet.addEventListener("click", (e) => e.target === sheet && closeSheet())
+  sheet.addEventListener("close", () => sheet.remove())
+  document.body.append(sheet)
+  sheet.showModal()
+}
+/** nothing to go to while locked */
+function clearNav() {
+  closeSheet()
+  $("#nav").replaceChildren()
+  $("#dock").replaceChildren()
 }
 
 const writeupRow = (w) =>
@@ -151,10 +191,10 @@ async function showBackups() {
     el(
       "div",
       { class: "page" },
-      el("header", {}, el("button", { class: "back", type: "button", onclick: () => go("#/settings/backup") }, "← settings"), el("h1", {}, "backups"),
+      el("header", {}, el("h1", {}, "backups"),
         el("p", { class: "soft" }, "copies of your drafts, writeups and solve data, kept outside the project.")),
       broken && interrupted(),
-      el("div", { class: "actions" }, backupButton("back up now", showBackups)),
+      el("div", { class: "actions" }, backupButton("back up now", showBackups), el("a", { class: "btn", href: "#/settings/backup" }, "backup settings")),
       el("div", { class: "columns" },
         el("div", { class: "stack" },
           section("saved backups", backups.length, rows(backups.map((b) =>
@@ -312,7 +352,7 @@ function closeEditor() {
 onLocked(() => {
   // with a write-up open, the text stays on screen
   if (editor) return editor.locked()
-  $("#nav").replaceChildren()
+  clearNav()
   message(LOCKED)
 })
 
@@ -431,16 +471,18 @@ $("#collapse").addEventListener("click", () => {
   collapse(on)
   if (!desk) localStorage.setItem("studio-sidebar", on ? "collapsed" : "expanded")
 })
-$("#theme").addEventListener("click", () => {
+function theme() {
   const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches
   root.dataset.theme = dark ? "light" : "dark"
   localStorage.setItem("studio-theme", root.dataset.theme)
   editor?.theme()
-})
-$("#lock").addEventListener("click", async () => {
+}
+async function askToLock() {
   if (!(await mayLeave())) return
   await lock()
-})
+}
+$("#theme").addEventListener("click", theme)
+$("#lock").addEventListener("click", askToLock)
 
 /* nobody here for a while: saved, locked, and off the screen */
 
@@ -493,7 +535,7 @@ async function lock() {
   signOut()
   closeEditor()
   guard.dirty = () => false
-  $("#nav").replaceChildren()
+  clearNav()
   message(LOCKED)
 }
 // pick up changes made in your editor or the commands

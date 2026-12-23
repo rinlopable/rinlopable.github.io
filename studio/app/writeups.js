@@ -90,7 +90,7 @@ export async function writeupsPage() {
     el(
       "div",
       { class: "page" },
-      el("header", { class: "bar" }, el("h1", {}, "writeups"), el("button", { class: "btn solid", type: "button", onclick: () => go("#/new") }, "new writeup")),
+      el("header", { class: "bar" }, el("h1", {}, "write-ups"), el("button", { class: "btn solid", type: "button", onclick: () => go("#/new") }, "new writeup")),
       el(
         "div",
         { class: "filters" },
@@ -132,7 +132,7 @@ export async function newWriteup() {
     el(
       "div",
       { class: "page narrow" },
-      el("header", {}, el("button", { class: "back", type: "button", onclick: () => go("#/writeups") }, "← writeups"), el("h1", {}, "new writeup"),
+      el("header", {}, el("button", { class: "back", type: "button", onclick: () => go("#/writeups") }, "← write-ups"), el("h1", {}, "new writeup"),
         el("p", { class: "soft" }, "only a title, event and category. dates stay empty until you know them. it is a private draft until you publish it.")),
       el(
         "form",

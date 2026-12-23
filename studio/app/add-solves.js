@@ -141,7 +141,7 @@ export async function addSolvesPage(id, connect = false) {
       people.replaceChildren(el("div", { class: "solve-pick" },
         el("p", {}, team ? `${source} has solves of several people. which ones are yours?` : found[0].name ? "are these your own solves?" : `${source} does not say who solved these. are they yours?`),
         el("p", { class: "hint" }, "a team's solves are not all yours, so studio never decides this. whatever you take, you can still remove rows."),
-        team && !data.aliases.length && el("p", { class: "hint" }, "add your names in the import center (“which ones are yours?”), and studio points at you here."),
+        team && !data.aliases.length && el("p", { class: "hint" }, "add your names on the import page (“which ones are yours?”), and studio points at you here."),
         el("ul", {}, found.map((p) => el("li", {}, el("span", { class: "grow" }, p.name ?? "nobody named", " ", team && you(p) && el("span", { class: "pill" }, "maybe you"), " ", el("span", { class: "faint" }, `· ${count(p.solves.length, "solve")}: ${p.solves.slice(0, 3).map((s) => s.name).join(", ")}${p.solves.length > 3 ? "…" : ""}`)),
           el("button", { class: "btn small lav", type: "button", onclick: () => {
             people.replaceChildren()

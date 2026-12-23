@@ -483,7 +483,7 @@ export async function calendarPage() {
   $("#main").replaceChildren(el("div", { class: "page cal" },
     interrupted(data, calendarPage, "calendar"),
     el("header", { class: "bar" },
-      el("div", {}, el("h1", {}, "calendar"), el("p", { class: "soft" }, "what is on which day, and why it counts.")),
+      el("div", {}, el("h1", {}, "activity"), el("p", { class: "soft" }, "what is on which day, and why it counts.")),
       !data.pending && el("button", { class: "btn solid", type: "button", onclick: (e) => act(e.currentTarget, "", () => logForm(null, state.day)) }, "log something")),
     calendarSwitch(false),
     el("nav", { class: "tabs", "aria-label": "activity" }, [["", "calendar"], ["look", `worth a look${data.looks.length ? ` · ${data.looks.length}` : ""}`], ["undated", `without a day${undated ? ` · ${undated}` : ""}`]].map(([to, label]) => el("a", { href: to ? `#/calendar/${to}` : "#/calendar", "aria-current": tab === to ? "page" : undefined }, label))),

@@ -61,7 +61,26 @@ const WINDOW = [
   "................",
   "................",
 ]
+/* and a calendar, for activity */
+const CALENDAR = [
+  "................",
+  "...oo......oo...",
+  ".oooooooooooooo.",
+  ".ommmmmmmmmmmmo.",
+  ".ommmmmmmmmmmmo.",
+  ".oooooooooooooo.",
+  ".ohhhhhhhhhhhho.",
+  ".ohmmhmmhmmhhho.",
+  ".ohhhhhhhhhhhho.",
+  ".ohmmhmmhmmhhho.",
+  ".ohhhhhhhhhhhho.",
+  ".ohmmhmmhhhhhho.",
+  ".ohhhhhhhhhhhho.",
+  ".oooooooooooooo.",
+  "................",
+  "................",
+]
 export const loadArt = (fs: SafeFs) => ({
   cat: fs.read("art", "src/components/CatArt.astro").match(/<svg[\s\S]*<\/svg>/)?.[0] ?? "",
-  icons: Object.fromEntries([...(Object.keys(SET_A) as IconName[]).map((name) => [name, icon(name)]), ["chart", drawn(CHART)], ["window", drawn(WINDOW)]]),
+  icons: Object.fromEntries([...(Object.keys(SET_A) as IconName[]).map((name) => [name, icon(name)]), ["chart", drawn(CHART)], ["window", drawn(WINDOW)], ["calendar", drawn(CALENDAR)]]),
 })
