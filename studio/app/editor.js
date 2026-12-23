@@ -9,7 +9,7 @@ import * as md from "./commands.js"
 import { button, formattingToolbar, group, sourceEditing } from "./source.js"
 import { importPictures, markdownFor, pictureFiles, picturePicker, reviewMedia } from "./media-tools.js"
 import { prefs as chosen } from "./prefs.js"
-import { act, ago, api, art, confirmation, count, dialog, drawing, el, $, go, menu, notice, remember, send, size } from "./ui.js"
+import { act, ago, api, art, confirmation, count, dialog, drawing, el, $, go, menu, newLink, notice, remember, send, size } from "./ui.js"
 import { stateOf } from "./publishing.js"
 import { dateInput, previewTheme, ogCard } from "./parts.js"
 import { categoryPicker, slugOf } from "./writeups.js"
@@ -238,7 +238,7 @@ export async function openEditor(id) {
   function locked() {
     setStatus("locked", "the session ended")
     mirror()
-    banner("locked", "your session ended. the text is still here and kept in this browser. press enter in the terminal and open the new link in this tab to carry on saving.")
+    banner("locked", `your session ended. the text is still here and kept in this browser. ${newLink()} to carry on saving.`)
   }
 
   async function resume() {

@@ -16,7 +16,7 @@ import { createViewer } from "./desk-viewer.js"
 import { discardImport } from "./import.js"
 import { previewTheme } from "./parts.js"
 import { button, formattingToolbar, group, sourceEditing } from "./source.js"
-import { act, api, confirmation, count, el, $, go, remember, send, sendFile } from "./ui.js"
+import { act, api, confirmation, count, el, $, go, newLink, remember, send, sendFile } from "./ui.js"
 import { overview } from "./desk-overview.js"
 import { setupStep } from "./desk-setup.js"
 import { cleanup } from "./desk-cleanup.js"
@@ -467,7 +467,7 @@ export async function openDesk(id) {
   function locked() {
     setStatus("locked", "the session ended")
     mirror()
-    banner("locked", "your session ended. everything is still here. press enter in the terminal and open the new link in this tab to carry on.")
+    banner("locked", `your session ended. everything is still here. ${newLink()} to carry on.`)
   }
 
   /* ---- rendered preview ---- */

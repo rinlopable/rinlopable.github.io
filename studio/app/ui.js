@@ -23,6 +23,10 @@ export const drawing = (className, svg) => {
   return node
 }
 
+/** how to get a fresh link: the desktop window has no terminal to press enter in */
+export const inWindow = () => document.documentElement.dataset.desktop !== undefined
+export const newLink = () => (inWindow() ? "close this window, then open rinverse Studio again" : "press enter in the terminal and open the new link in this tab")
+
 export const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`
 
 export function ago(iso) {

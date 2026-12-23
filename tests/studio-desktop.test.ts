@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { createApp } from "../studio/server/app"
 import { runLauncher } from "../studio/desktop/launcher"
@@ -98,6 +98,14 @@ async function signIn(link: URL) {
   const code = link.hash.slice("#code=".length)
   return fetch(`${link.origin}/api/session`, { method: "POST", headers: { origin: link.origin }, body: JSON.stringify({ code }) })
 }
+
+describe("what the pages say in that window", () => {
+  test("only the two places that check for it mention pressing enter in a terminal", () => {
+    const app = join(import.meta.dirname, "../studio/app")
+    const saying = readdirSync(app).filter((f) => f.endsWith(".js") && f !== "help-text.js" && readFileSync(join(app, f), "utf8").includes("press enter in the terminal"))
+    expect(saying.sort()).toEqual(["app.js", "ui.js"])
+  })
+})
 
 describe("desktop launcher", () => {
   test("puts the one-time link in a file, never in what it says, and removes it once used", async () => {

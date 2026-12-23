@@ -128,6 +128,12 @@ describe("waiting to be pushed", () => {
     expect(commit).toStartWith('git --literal-pathspecs commit -m "site: update content" -- ')
   })
 
+  test("files you put in public/ are suggested too", () => {
+    view()
+    put("public/static/card.png", "picture")
+    expect(view().pending.map((p) => p.path)).toEqual(["public/static/card.png"])
+  })
+
   test("temporary files and drafts are never suggested", () => {
     put("public/notes.bak", "old")
     put("data/x.json.studio-tmp", "half")

@@ -1,6 +1,6 @@
 /* The site page and projects, on a made-up project in a temporary folder. */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { publicCategory, publicStats } from "../src/lib/public-stats"
 import { check, isHref, type Content } from "../src/lib/site-schema"
@@ -193,6 +193,21 @@ describe("draft, review, apply", () => {
     expect((await call("/api/site/online", {})).body.state).toBe("different")
     online = undefined
     expect((await call("/api/site/online", {})).body.state).toBe("unknown")
+  })
+
+  test("a chosen social picture can be applied, and is kept and suggested like the rest", async () => {
+    await call("/api/publishing") // studio starts watching here
+    const card = await call("/api/site/card-picture", PNG, { "x-file-name": "card.png" })
+    const path = card.body.path as string
+    await change((content) => (content.social.image = path))
+    const result = await apply()
+    expect({ status: result.status, ok: result.body.ok, error: result.body.error }).toEqual({ status: 200, ok: true, error: undefined })
+    expect(readFileSync(join(root, path))).toEqual(PNG)
+    const view = (await call("/api/publishing")).body
+    expect(view.pending.map((p: { path: string }) => p.path)).toContain(path)
+    expect((await call("/api/backups", {})).status).toBe(200)
+    const [backup] = readdirSync(join(dir, "backups")).sort().reverse()
+    expect(existsSync(join(dir, "backups", backup, "files", path))).toBe(true)
   })
 
   test("changes need the session's token", async () => {

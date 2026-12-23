@@ -44,6 +44,9 @@ export const PRIVATE_DIR = "data/activity/private/"
 export const CONTENT_ROOTS = ["drafts", "src/content/writeups", "src/content/projects", "data"]
 
 const TEMPORARY = /~$|\.(tmp|swp|bak|studio-tmp)$|^(thumbs\.db|desktop\.ini)$/i
+/** the one kind of picture kept in data/: your social card */
+const SITE_PICTURE = /^data\/site-media\/[a-z0-9-]+\.(png|jpg|webp)$/
+export const isTemporary = (name: string) => TEMPORARY.test(name)
 // only inside the private folder: a challenge file may well be called secret.py
 const CREDENTIAL = /\.(har|pem|key)$|token|cookie|credential|password|secret/i
 
@@ -60,7 +63,7 @@ export function isContent(path: string) {
     return path.startsWith(PRIVATE_DIR) && !/^raw\//i.test(inside) && !CREDENTIAL.test(inside)
   }
   const root = CONTENT_ROOTS.find((r) => path.startsWith(`${r}/`))
-  return root === "data" ? path.endsWith(".json") : root !== undefined
+  return root === "data" ? path.endsWith(".json") || SITE_PICTURE.test(path) : root !== undefined
 }
 
 export const exists = existsSync

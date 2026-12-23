@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import config from "../../astro.config"
 import { writeupVersion } from "../../src/lib/writeup-version"
-import { isContent, PRIVATE_DIR } from "../server/paths"
+import { isContent, isTemporary, PRIVATE_DIR } from "../server/paths"
 import { createSafeFs, type SafeFs } from "../server/safe-fs"
 import { sha256, writeAtomic } from "../server/store"
 import { type Get, onlyTo } from "./sync/net"
@@ -33,7 +33,8 @@ function files(root: string, folder: string): string[] {
     if (item.name.startsWith(".") || path.toLowerCase().startsWith(PRIVATE_DIR.slice(0, -1))) return []
     if (item.isDirectory()) return files(root, path)
     // backups, temporary files and half-written ones are nobody's to commit
-    return item.isFile() && isContent(path) ? [path] : []
+    // public/ is yours to fill, so anything finished in it counts
+    return item.isFile() && (folder === "public" || folder.startsWith("public/") ? !isTemporary(item.name) : isContent(path)) ? [path] : []
   })
 }
 
@@ -124,7 +125,7 @@ export function publishingView(root: string, now: Date) {
   })
 
   const others = pending.filter((p) => !taken.has(p.path))
-  const kind = (path: string) => (path.startsWith("src/content/projects/") ? "projects" : path.startsWith("src/content/writeups/") ? "write-up folders" : path === "data/site-content.json" ? "website words" : path.startsWith("data/") ? "solves and activity" : path.startsWith("public/") ? "website files" : "other content")
+  const kind = (path: string) => (path.startsWith("src/content/projects/") ? "projects" : path.startsWith("src/content/writeups/") ? "write-up folders" : path === "data/site-content.json" || path.startsWith("data/site-media/") ? "website words" : path.startsWith("data/") ? "solves and activity" : path.startsWith("public/") ? "website files" : "other content")
   const changed = articles.filter((a) => a.waiting)
   const message = changed.length === 1 ? `${changed[0].state === "unpublishing" ? "unpublish" : "writeup"}: ${changed[0].title.toLowerCase()}` : changed.length ? `writeups: ${changed.length} updates` : "site: update content"
 

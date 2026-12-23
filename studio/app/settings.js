@@ -1,5 +1,5 @@
 // Settings: what you choose is looked at by the server, saved once you say so, and can be undone.
-import { act, ago, api, confirmation, count, el, $, guard, mark, notice, remember, rows, section, send, size, when } from "./ui.js"
+import { act, ago, api, confirmation, count, el, $, guard, inWindow, mark, newLink, notice, remember, rows, section, send, size, when } from "./ui.js"
 import { CATEGORIES } from "../../src/lib/categories.ts"
 import { isTimeZone, zoneLabel } from "../../src/lib/time.ts"
 import { DEFAULTS, sameValue } from "../services/settings/preferences.ts"
@@ -130,7 +130,7 @@ function general(data) {
         pick("clock", "times", "", [["24", "14:05"], ["12", "2:05 pm"]]),
         pick("weekStart", "a week starts on", "only in studio. the calendar on the website starts on sunday.", [["sunday", "sunday"], ["monday", "monday"]]),
         pick("calendarView", "the calendar opens as", "", [["last", "what you used last"], ["year", "year"], ["month", "month"], ["timeline", "timeline"]]),
-        pick("startPage", "studio opens on", "with a new link from the terminal.", [["dashboard", "home"], ["writeups", "write-ups"], ["import", "import"], ["competitions", "competitions"], ["practice", "practice"], ["calendar", "activity"], ["media", "media"]]),
+        pick("startPage", "studio opens on", inWindow() ? "each time the app opens." : "with a new link from the terminal.", [["dashboard", "home"], ["writeups", "write-ups"], ["import", "import"], ["competitions", "competitions"], ["practice", "practice"], ["calendar", "activity"], ["media", "media"]]),
       ]
     })),
     section("where solves are counted", "public",
@@ -338,7 +338,7 @@ function privacy(data) {
   })
   return [
     section("your choices", "this computer", form("privacy", (tools) => [
-      tools.pick("lockMinutes", "lock when nothing happens for", "studio saves the open text first, then clears the screen. a new link comes from the terminal. 12 hours is the most in any case.", [["15", "15 minutes"], ["30", "30 minutes"], ["60", "1 hour"], ["120", "2 hours"], ["240", "4 hours"]]),
+      tools.pick("lockMinutes", "lock when nothing happens for", `studio saves the open text first, then clears the screen. to get back in, ${newLink()}. 12 hours is the most in any case.`, [["15", "15 minutes"], ["30", "30 minutes"], ["60", "1 hour"], ["120", "2 hours"], ["240", "4 hours"]]),
       tools.check("practicePublic", "a new platform starts public", "only fills in the form when you add one. platforms you have stay as they are."),
       checklist(tools),
     ])),
