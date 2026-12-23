@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { publishedWriteups } from "../scripts/writeups"
+import { makeTemp } from "../studio/services/temp"
 
 let dir = ""
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "frontmatter-"))
+  dir = makeTemp("frontmatter-")
 })
 
 const put = (path: string, head: string, body = "text") => {

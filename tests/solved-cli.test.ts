@@ -1,13 +1,13 @@
 import { beforeEach, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync,readFileSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { makeTemp } from "../studio/services/temp"
 
 let dir = ""
 const json = (name: string) => JSON.parse(readFileSync(join(dir, name), "utf8"))
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "solved-cli-"))
+  dir = makeTemp("solved-cli-")
   mkdirSync(join(dir, "private"))
   writeFileSync(
     join(dir, "private/picoctf-solved.json"),

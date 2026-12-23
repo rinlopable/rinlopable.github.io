@@ -2,18 +2,10 @@
 import MetaPage from "@/components/MetaPage.astro"
 import ProjectCard from "@/components/ProjectCard.astro"
 import Layout from "@/layouts/Layout.astro"
+import { getProjects } from "@/lib/projects"
 import content from "@/lib/site-content"
-import { getCollection } from "astro:content"
 
-// your own order first, then featured ones, then the newest
-const chosen = content.projects.order
-const at = (id: string) => (chosen.includes(id) ? chosen.indexOf(id) : chosen.length)
-const projects = (await getCollection("projects")).sort(
-  (a, b) =>
-    at(a.id) - at(b.id) ||
-    Number(b.data.featured ?? false) - Number(a.data.featured ?? false) ||
-    (b.data.startDate?.getTime() ?? 0) - (a.data.startDate?.getTime() ?? 0),
-)
+const projects = await getProjects()
 ---
 
 <Layout>

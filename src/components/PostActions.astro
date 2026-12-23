@@ -9,13 +9,13 @@ const { prev, next } = Astro.props
   <nav class="post-nav" aria-label="More from this event">
     {prev && (
       <a href={prev.href} rel="prev">
-        <span class="direction">← previous</span>
+        <span class="direction"><span class="arrow back" aria-hidden="true">←</span> previous</span>
         <span>{prev.title}</span>
       </a>
     )}
     {next && (
       <a href={next.href} rel="next" class="next">
-        <span class="direction">next →</span>
+        <span class="direction">next <span class="arrow" aria-hidden="true">→</span></span>
         <span>{next.title}</span>
       </a>
     )}

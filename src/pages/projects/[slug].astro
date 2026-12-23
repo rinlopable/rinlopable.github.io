@@ -1,0 +1,185 @@
+---
+import Breadcrumbs from "@/components/Breadcrumbs.astro"
+import MetaPage from "@/components/MetaPage.astro"
+import ProseExtras from "@/components/ProseExtras.astro"
+import ScrollToTop from "@/components/ScrollToTop.astro"
+import Layout from "@/layouts/Layout.astro"
+import { galleryOf, getProjects, projectHref, type Project } from "@/lib/projects"
+import { formatDate } from "@/lib/utils"
+import { Image } from "astro:assets"
+import { render } from "astro:content"
+
+export async function getStaticPaths() {
+  return (await getProjects()).map((project) => ({ params: { slug: project.id }, props: { project } }))
+}
+
+type Props = { project: Project }
+
+const { project } = Astro.props
+const { name, description, status, startDate, endDate, image, github, demo, link, stack, team, role, contributions, tags } = project.data
+const { Content } = await render(project)
+const story = (project.body ?? "").trim() !== ""
+const gallery = galleryOf(project)
+const actions = [
+  github && { href: github, label: "github" },
+  demo && { href: demo, label: "live demo" },
+  link && link !== github && link !== demo && { href: link, label: new URL(link).hostname },
+].filter((a) => !!a)
+---
+
+<Layout>
+  <MetaPage slot="head" title={name} description={description} card={`projects/${project.id}`} />
+  <ScrollToTop />
+  <article class="project">
+    <Breadcrumbs trail={[{ href: "/projects", label: "projects" }, { label: name, href: projectHref(project) }]} />
+    <header>
+      <h1>{name}</h1>
+      <project-meta>
+        {status && <span>{status}</span>}
+        {startDate && (
+          <span>
+            <time datetime={startDate.toISOString()}>{formatDate(startDate)}</time>
+            {" → "}
+            {endDate ? <time datetime={endDate.toISOString()}>{formatDate(endDate)}</time> : "present"}
+          </span>
+        )}
+        <span>{team ? "team project" : "individual project"}</span>
+      </project-meta>
+      <p>{description}</p>
+    </header>
+    {image && <Image class="cover" src={image} alt={`cover of ${name}`} width={1200} priority />}
+    {actions.length > 0 && (
+      <ul class="project-actions">
+        {actions.map((a) => <li><a href={a.href} target="_blank" rel="noopener noreferrer">{a.label} ↗</a></li>)}
+      </ul>
+    )}
+    {((stack?.length ?? 0) > 0 || role || (tags?.length ?? 0) > 0) && (
+      <dl>
+        {stack?.length ? <><dt>built with</dt><dd class="chips">{stack.map((s) => <span>{s}</span>)}</dd></> : null}
+        {role && <><dt>my role</dt><dd>{role}</dd></>}
+        {tags?.length ? <><dt>tags</dt><dd class="chips">{tags.map((t) => <span>{t}</span>)}</dd></> : null}
+      </dl>
+    )}
+    {contributions && (
+      <section>
+        <h2>what i did</h2>
+        <p class="did">{contributions}</p>
+      </section>
+    )}
+    {story && (
+      <prose-content>
+        <Content />
+      </prose-content>
+    )}
+    {gallery.length > 0 && (
+      <section>
+        <h2>screenshots</h2>
+        <ul class="gallery">
+          {gallery.map((picture, i) => <li><Image src={picture} alt={`screenshot ${i + 1} of ${name}`} width={720} /></li>)}
+        </ul>
+      </section>
+    )}
+    <p class="all-projects"><a href="/projects"><span class="arrow back" aria-hidden="true">←</span> all projects</a></p>
+  </article>
+  <ProseExtras />
+</Layout>
+
+<style>
+  .project {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-m);
+    overflow-wrap: anywhere;
+  }
+
+  h1 {
+    font-size: var(--step-3);
+    line-height: 1.3;
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    color: var(--foreground);
+  }
+
+  h2 {
+    font-size: var(--step-1);
+    margin-block-end: var(--space-2xs);
+  }
+
+  project-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3xs);
+    margin-block-start: var(--space-3xs);
+    font-size: var(--step--1);
+    color: var(--muted-foreground);
+
+    > :not(:last-child)::after {
+      content: "·";
+      content: "·" / "";
+      margin-inline-start: var(--space-3xs);
+    }
+  }
+
+  header p {
+    margin-block-start: var(--space-2xs);
+    color: var(--muted-foreground);
+  }
+
+  .cover {
+    inline-size: 100%;
+    block-size: auto;
+  }
+
+  .project-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-s);
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: var(--space-3xs) var(--space-s);
+    font-size: var(--step--1);
+
+    dt {
+      color: var(--muted-foreground);
+    }
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3xs);
+
+    span {
+      padding-inline: var(--space-2xs);
+      color: var(--muted-foreground);
+      background-color: color-mix(in oklab, var(--muted) 50%, transparent);
+      border-radius: var(--radius-full);
+    }
+  }
+
+  .did {
+    white-space: pre-line;
+  }
+
+  .gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+    gap: var(--space-2xs);
+
+    :global(img) {
+      inline-size: 100%;
+      block-size: auto;
+    }
+
+    :global(.zoomable) {
+      width: 100%;
+    }
+  }
+
+  .all-projects {
+    font-size: var(--step--1);
+  }
+</style>

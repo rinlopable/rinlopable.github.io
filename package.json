@@ -13,6 +13,7 @@
     "format": "biome format --write .",
     "format:check": "biome format .",
     "test": "bun test",
+    "temp": "bun scripts/temp.ts",
     "studio": "bun studio/server/main.ts",
     "check:studio": "bun tests/browser/check.ts",
     "typecheck:studio": "tsc -p studio/tsconfig.json",

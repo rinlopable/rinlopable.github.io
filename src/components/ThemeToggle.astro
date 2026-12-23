@@ -45,6 +45,7 @@ import SunIcon from "@/assets/icons/sun.svg"
 </style>
 
 <script>
+  let running: ViewTransition | undefined
   const toggleTheme = () => {
     const root = document.documentElement
     const dark =
@@ -52,8 +53,16 @@ import SunIcon from "@/assets/icons/sun.svg"
       (!root.dataset.theme &&
         matchMedia("(prefers-color-scheme: dark)").matches)
     const theme = dark ? "light" : "dark"
-    root.dataset.theme = theme
     localStorage.theme = theme
+    const apply = () => { root.dataset.theme = theme }
+    // the colours cross-fade where the browser can, and change at once where it cannot
+    if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return apply()
+    root.dataset.theming = ""
+    const change = document.startViewTransition(apply)
+    // pressed again before the fade was over: the newest one says when it is done
+    running = change
+    change.ready.catch(() => {})
+    change.finished.finally(() => running === change && delete root.dataset.theming)
   }
 
   const button = document.getElementById("theme-toggle")

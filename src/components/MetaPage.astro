@@ -11,9 +11,11 @@ type Props = {
   noindex?: boolean
   /** nothing to show yet: stays out of the sitemap */
   empty?: boolean
+  /** which drawn social card, when the page has its own */
+  card?: string
 }
 
-const { title, description = SITE.description, noindex = false, empty = false } = Astro.props
+const { title, description = SITE.description, noindex = false, empty = false, card = "default" } = Astro.props
 
 const base = Astro.site ?? new URL(Astro.url.origin)
 // the home page may have its own words for a shared link
@@ -48,6 +50,6 @@ const canonical = new URL(Astro.url.pathname, base)
 <meta property="og:type" content="website">
 <meta property="og:site_name" content={SITE.title}>
 <meta property="og:locale" content={SITE.locale.replace("-", "_")}>
-<MetaImage slug="default" alt={`${SITE.title}: ${content.social.tagline}`} />
+<MetaImage slug={card} alt={card === "default" ? `${SITE.title}: ${content.social.tagline}` : `${title}: ${description}`} />
 <meta name="twitter:title" content={ogTitle}>
 <meta name="twitter:description" content={ogDescription}>

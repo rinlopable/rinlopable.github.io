@@ -11,6 +11,7 @@ import { imageBytes } from "../media/library"
 import { onlyTo, type Get } from "../sync/net"
 import type { Build } from "../publish"
 import { applied, discardDraft, keepPicture, pictureBytes, plannedChanges, readApplied, saveDraft, siteState, useVersion } from "./content"
+import { fieldName } from "./names"
 import { createPreviews, type Overlay, type Which } from "./preview"
 import { addPicture, createProject, duplicateProject, openProject, pictureOf, planProject, PUBLISHED, removeDraft, saveProject, type ProjectAction } from "./projects"
 import { applyChanges, pendingSite, recoverSite } from "./transaction"
@@ -71,6 +72,10 @@ export function siteRoutes({ root, backupDir, now, reply, hold, build, previewBu
     }
     return overlay
   }
+
+  /** how many unpublished projects a preview built with drafts would show */
+  const privateIn = (overlay: Overlay) =>
+    siteState(root).projects.filter((p) => p.state !== "published" && overlay.has(`${PUBLISHED}/${p.slug}/index.md`)).length
 
   const previewState = (drafts: boolean) => {
     const current = previews.status("current", new Map())
@@ -155,7 +160,7 @@ export function siteRoutes({ root, backupDir, now, reply, hold, build, previewBu
       }
       case "/api/site/card": {
         const { content, problems } = check(input.content)
-        if (!content) throw new Invalid(`fix these first: ${problems.map((p) => `${p.path}: ${p.message}`).join("; ")}`)
+        if (!content) throw new Invalid(`fix these first: ${problems.map((p) => `${fieldName(p.path)}: ${p.message}`).join("; ")}`)
         const png = await renderOg({ kind: "home", title: content.site.title, tagline: content.social.tagline }, new URL(config.site!).host)
         return reply(200, { png: png.toString("base64"), fit: await fitTitle(content.site.title, "") })
       }
@@ -186,7 +191,8 @@ export function siteRoutes({ root, backupDir, now, reply, hold, build, previewBu
       case "/api/site/preview/build": {
         const drafts = input.drafts === true
         previews.start("current", new Map())
-        previews.start("proposed", overlayOf("proposed", drafts))
+        const overlay = overlayOf("proposed", drafts)
+        previews.start("proposed", overlay, drafts ? privateIn(overlay) : 0)
         return reply(200, previewState(drafts))
       }
       case "/api/site/online":

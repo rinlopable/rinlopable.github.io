@@ -151,6 +151,8 @@ function writeDraft(root: string, path: string, data: string | Uint8Array, expec
 
 export function createProject(root: string, name: string, slug: string) {
   must(slug)
+  // /projects/index is the list itself
+  if (slug === "index") throw new Invalid("that address is taken by the projects page. choose another")
   if (!name.trim()) throw new Invalid("the project needs a name")
   if (slugsIn(root, DRAFTS).includes(slug) || slugsIn(root, PUBLISHED).includes(slug) || existsSync(join(root, PUBLISHED, `${slug}.md`))) {
     throw new Invalid(`there is already a project at ${slug}`)
@@ -244,10 +246,8 @@ export function planProject(root: string, slug: string, action: ProjectAction) {
     const { meta, body } = open
     if (!meta.name.trim()) errors.push("give the project a name")
     if (!meta.description.trim()) errors.push("write the short description: it is what the card says")
-    if (!meta.demo && !meta.github) errors.push("add a github or live demo address: the card links there")
     if (meta.startDate && meta.endDate && meta.endDate < meta.startDate) errors.push("it ends before it starts")
     if (/(flag|ctf)\{[^}]+\}/i.test(`${body} ${meta.description} ${meta.contributions}`)) warnings.push("something in the text looks like a flag")
-    if (body.trim()) warnings.push("the long description, gallery and role are saved with the project but not shown yet: the project page is still to be designed")
     const keep = used(meta, body, open.pictures)
     for (const name of keep) changes.set(`${PUBLISHED}/${slug}/${name}`, store.read(`${DRAFTS}/${slug}/${name}`))
     changes.set(textPath(PUBLISHED, slug), store.read(textPath(DRAFTS, slug)))

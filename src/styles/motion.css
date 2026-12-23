@@ -1,0 +1,99 @@
+/*
+  Small movement, in one place. Ease-out, a few pixels at most, never in the way
+  of a click. Studio keeps the same numbers in studio/app/motion.css.
+  Colour changes are for everyone; whatever moves is only switched on when motion
+  is welcome, and a hover effect only where there is something that can hover.
+*/
+:root {
+  --motion-press: 100ms;
+  --motion-fast: 140ms;
+  --motion: 190ms;
+  --motion-page: 220ms;
+  --motion-chart: 320ms;
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+}
+
+/* links and rows: the line and the tint fade in instead of snapping */
+.rinverse-footer a, prose-content a, .writeup-list a, .project-actions a, .project-link, li .name, nav[aria-label="Breadcrumb"] a, .post-nav a {
+  transition: color var(--motion-fast) ease, text-decoration-color var(--motion) var(--ease-out);
+}
+.writeup-list li {
+  border-radius: 2px;
+  transition: background-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+}
+.writeup-list li:focus-within {
+  --row: color-mix(in oklab, var(--muted) 35%, transparent);
+  background: var(--row);
+  box-shadow: -.45rem 0 0 var(--row), .45rem 0 0 var(--row);
+}
+activity-calendar button.day { transition: outline-color var(--motion-fast) ease; }
+
+@media (hover: hover) {
+  .writeup-list li:hover {
+    --row: color-mix(in oklab, var(--muted) 35%, transparent);
+    background: var(--row);
+    box-shadow: -.45rem 0 0 var(--row), .45rem 0 0 var(--row);
+  }
+  activity-calendar button.day[aria-expanded="false"]:hover { outline: 1px solid var(--muted-foreground); outline-offset: 1px; }
+}
+
+/* the pictures that lead somewhere or open large */
+li > .cover, .zoomable { overflow: hidden; }
+li > .cover img, .zoomable img { transition: scale var(--motion) var(--ease-out); }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* one page fades into the next. the browser does it, so nothing waits and back still works */
+  @view-transition { navigation: auto; }
+  .rinverse-header { view-transition-name: site-header; }
+  ::view-transition-old(root) { animation: rin-out var(--motion-press) ease both; }
+  ::view-transition-new(root) { animation: rin-enter var(--motion-page) var(--ease-out) both; }
+  /* changing the theme is a change of colour: nothing moves */
+  :root[data-theming]::view-transition-old(root) { animation: rin-out var(--motion) ease both; }
+  :root[data-theming]::view-transition-new(root) { animation: rin-fade var(--motion) ease both; }
+
+  .rinverse-logo sup { display: inline-block; position: relative; transition: translate var(--motion) var(--ease-out); }
+  .arrow { display: inline-block; transition: translate var(--motion-fast) var(--ease-out); }
+  a:focus-visible .arrow { translate: 3px 0; }
+  a:focus-visible .arrow.back { translate: -3px 0; }
+
+  /* where you are in a long page */
+  page-toc nav ul a { display: inline-block; transition: color var(--motion) ease, translate var(--motion) var(--ease-out); }
+  page-toc nav ul a[data-active] { translate: 3px 0; }
+
+  [data-scroll-top][data-icon-button] {
+    transition: opacity var(--motion) var(--ease-out), translate var(--motion) var(--ease-out), transform var(--motion-press) var(--ease-out), visibility var(--motion);
+  }
+  [data-scroll-top][data-icon-button]:not([data-visible]) { translate: 0 6px; }
+
+  .lightbox[open] .picture { animation: rin-grow var(--motion) var(--ease-out); }
+
+  /* charts draw once, when they are first seen. opacity only for the radar: its shape never changes */
+  .public-stats[data-seen] .public-bars .track i { transform-origin: left; animation: rin-bar var(--motion-chart) var(--ease-out); }
+  .public-stats[data-seen] .public-radar :is(.shape, .dot) { animation: rin-fade var(--motion-chart) ease; }
+
+  @supports (interpolate-size: allow-keywords) {
+    :root { interpolate-size: allow-keywords; }
+    :is(.definition, .public-bars, .public-radar)  details::details-content,
+    details.definition::details-content {
+      block-size: 0;
+      overflow-y: clip;
+      transition: block-size var(--motion) var(--ease-out), content-visibility var(--motion) allow-discrete;
+    }
+    :is(.definition, .public-bars, .public-radar) details[open]::details-content,
+    details.definition[open]::details-content { block-size: auto; }
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .rinverse-logo:hover sup { translate: 0 -2px; }
+  a:hover .arrow { translate: 3px 0; }
+  a:hover .arrow.back { translate: -3px 0; }
+  li:has(> .cover):hover > .cover img { scale: 1.03; }
+  .zoomable:hover img { scale: 1.02; }
+}
+
+@keyframes rin-out { to { opacity: 0; } }
+@keyframes rin-fade { from { opacity: 0; } }
+@keyframes rin-enter { from { opacity: 0; translate: 0 4px; } }
+@keyframes rin-grow { from { scale: .97; opacity: 0; } }
+@keyframes rin-bar { from { scale: 0 1; } }

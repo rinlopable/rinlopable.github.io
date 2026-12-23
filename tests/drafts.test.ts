@@ -1,10 +1,10 @@
 // Real production builds of a throwaway copy of the site with made-up write-ups,
 // then every output file is opened: nothing belonging to a draft may be in it.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import sharp from "sharp"
+import { makeTemp, removeTemp } from "../studio/services/temp"
 
 const ROOT = join(import.meta.dir, "..")
 const RASTER = /\.(png|jpe?g|webp|avif|gif)$/i
@@ -113,14 +113,20 @@ async function check(published: Name[]) {
   expect(LOCAL_MARKS.filter((mark) => out.text.toLowerCase().includes(mark))).toEqual([])
   const sitemap = readFileSync(join(site, "dist/sitemap-0.xml"), "utf8")
   expect(sitemap.includes("/writeups/</loc>")).toBe(published.length > 0)
-  expect(sitemap).not.toContain("/projects/")
+  // a published project has its page and its place in the sitemap. a draft one has neither
+  expect(sitemap).toContain("/projects/fixture-tool/</loc>")
+  expect(readFileSync(join(site, "dist/projects/fixture-tool/index.html"), "utf8")).toContain("fixture-story")
+  expect(existsSync(join(site, "dist/og/projects/fixture-tool.png"))).toBe(true)
+  expect(out.text).not.toContain("local-project-mark")
+  // studio asks this to know whether changes are online. it says one short hash and nothing else
+  expect(readFileSync(join(site, "dist/site-version.json"), "utf8")).toMatch(/^\{"content":"[0-9a-f]{16}"\}$/)
 
   // attachments are never copied, published or not
   expect(out.files.filter((f) => f.endsWith(".py"))).toEqual([])
 }
 
 beforeAll(async () => {
-  site = mkdtempSync(join(tmpdir(), "rinverse-drafts-"))
+  site = makeTemp("rinverse-drafts-")
   for (const path of ["src", "public", "data", "studio", "astro.config.ts", "tsconfig.json", "package.json"]) {
     cpSync(join(ROOT, path), join(site, path), {
       recursive: true,
@@ -145,6 +151,8 @@ export default { ...base, cacheDir: "./.cache", vite: { ...base.vite, cacheDir: 
     }
     put(`${dir}/${marks(name)[6]}.py`, `# ${marks(name)[6]}\n`)
   }
+  put("src/content/projects/fixture-tool/index.md", '---\nname: "Fixture Tool"\ndescription: "made for this test"\n---\n\nfixture-story\n')
+  put("drafts/_projects/hidden-tool/index.md", '---\nname: "local-project-mark"\ndescription: "private"\n---\n')
   put(".studio/history/notes.md", "studio-state-mark\n")
   put("drafts/local-event/event.yaml", "name: local-event-mark\n")
   put(
@@ -156,9 +164,8 @@ export default { ...base, cacheDir: "./.cache", vite: { ...base.vite, cacheDir: 
 }, 60_000)
 
 afterAll(() => {
-  // the link first, so removing the copy can never reach the real node_modules
-  rmSync(join(site, "node_modules"), { force: true, recursive: false })
-  rmSync(site, { recursive: true, force: true })
+  // takes the link to node_modules off before anything is removed
+  removeTemp(site)
 })
 
 describe("production build", () => {

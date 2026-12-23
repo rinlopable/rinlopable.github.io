@@ -354,7 +354,7 @@ export async function openEditor(id) {
       const fresh = Object.fromEntries(result.assets.filter((ref) => assets.has(ref) && !sent.has(ref)).map((ref) => [ref, assets.get(ref)]))
       Object.keys(fresh).forEach((ref) => sent.add(ref))
       const keys = md.blocks(view.state.doc).map((b) => b.key)
-      frame.contentWindow.postMessage({ type: "show", html: result.html, images: fresh, theme: effectiveTheme(), blocks: keys }, "*")
+      frame.contentWindow.postMessage({ type: "show", html: result.html, images: fresh, theme: effectiveTheme(), still: document.documentElement.dataset.motion === "reduce", blocks: keys }, "*")
       dismiss("preview")
     } catch (error) {
       if (error.status !== 401) banner("preview", `the preview could not be made: ${error.message}`)
@@ -726,7 +726,7 @@ export async function openEditor(id) {
     locked,
     resume,
     check: () => check().catch(() => {}),
-    theme: () => frame.contentWindow?.postMessage({ type: "theme", theme: effectiveTheme() }, "*"),
+    theme: () => frame.contentWindow?.postMessage({ type: "theme", theme: effectiveTheme(), still: document.documentElement.dataset.motion === "reduce" }, "*"),
     async leave() {
       if (!dirty()) return true
       if (status !== "conflict" && status !== "locked" && (await save())) return true

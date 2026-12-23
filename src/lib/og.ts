@@ -13,6 +13,7 @@ import content from "./site-content"
 export type OgCard =
   | { kind: "home"; title?: string; tagline?: string }
   | { kind: "post"; title: string; category: Category; event: string }
+  | { kind: "project"; title: string; event: string }
 
 const color = { bg: "#111111", fg: "#eeeeee", dim: "#b4b4b4", lav: "#c4a8ec", line: "#4a3f60" }
 
@@ -185,8 +186,7 @@ async function column(card: OgCard) {
         fontSize: 32,
         color: color.lav,
       },
-      icon(card.category),
-      box({ marginLeft: 14 }, CATEGORIES[card.category]),
+      ...(card.kind === "post" ? [icon(card.category), box({ marginLeft: 14 }, CATEGORIES[card.category])] : [box({ marginLeft: 10 }, "project")]),
     ),
     box({ ...eventStyle, display: "block", lineClamp: 2, marginTop: GAP }, card.event),
   )
@@ -201,7 +201,7 @@ export async function renderOg(card: OgCard, domain: string) {
       background: color.bg,
       fontFamily: "Plex, PlexExt",
     },
-    brand(card.kind === "post"),
+    brand(card.kind !== "home"),
     await column(card),
     dashes(),
     box({ position: "absolute", left: 72, top: 564, fontFamily: "PlexMono", fontSize: 24, color: color.dim }, domain),

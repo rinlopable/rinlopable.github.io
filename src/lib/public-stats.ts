@@ -7,7 +7,7 @@ import { CATEGORIES, categoryNamed, parentOf, type Category } from "./categories
 import { AXES, type Axis } from "./radar"
 
 export type PublicRow = { label: string; total: number; groups: { label: string; count: number }[] }
-export type Count = { label: string; n: number }
+export type Count = { label: string; n: number; topics?: { label: string; n: number }[] }
 
 /** the category of one group of a platform, only where that is certain */
 export function publicCategory(platform: string, group: string): Category | undefined {
@@ -20,6 +20,8 @@ const most = (map: Map<string, number>): Count[] => [...map].map(([label, n]) =>
 
 export function publicStats(platforms: PublicRow[], competitions: PublicRow[]) {
   const spread = new Map<string, number>()
+  /** the names a platform itself uses, kept under the category they are counted in */
+  const within = new Map<string, Map<string, number>>()
   const axes = Object.fromEntries(AXES.map(([key]) => [key, 0])) as Record<Axis, number>
   for (const [rows, competition] of [[platforms, false], [competitions, true]] as const) {
     for (const row of rows) {
@@ -28,6 +30,9 @@ export function publicStats(platforms: PublicRow[], competitions: PublicRow[]) {
         const key = publicCategory(competition ? "ctf" : row.label, group.label)
         const label = key ? CATEGORIES[key] : group.label.toLowerCase()
         spread.set(label, (spread.get(label) ?? 0) + group.count)
+        const topics = within.get(label) ?? new Map<string, number>()
+        const topic = group.label.toLowerCase()
+        within.set(label, topics.set(topic, (topics.get(topic) ?? 0) + group.count))
         if (key && key in axes) axes[key as Axis] += group.count
         listed += group.count
       }
@@ -38,7 +43,11 @@ export function publicStats(platforms: PublicRow[], competitions: PublicRow[]) {
   return {
     total,
     axes: AXES.map(([key, name]) => ({ key, name, n: axes[key] })),
-    categories: most(spread),
+    // topics only where they say more than the category's own name
+    categories: most(spread).map((c): Count => {
+      const topics = most(within.get(c.label) ?? new Map())
+      return topics.some((t) => t.label !== c.label && categoryNamed(t.label) !== categoryNamed(c.label)) ? { ...c, topics } : c
+    }),
     platforms: platforms.map((p) => ({ label: p.label, n: p.total })).sort((a, b) => b.n - a.n),
     competitions: competitions.map((c) => ({ label: c.label, n: c.total })),
   }

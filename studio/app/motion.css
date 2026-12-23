@@ -1,18 +1,21 @@
 /*
-  Small movement, in one place. Used by the upcoming pages for now.
-  Short, ease-out, a few pixels at most, never in the way of a click. The reduce
-  motion rules elsewhere make every duration nothing; what moves something is also
-  only switched on when motion is welcome.
+  Small movement, in one place, for every page. Short, ease-out, a few pixels at
+  most, never in the way of a click or of typing. The website keeps the same
+  numbers in src/styles/motion.css. The reduce motion rules elsewhere make every
+  duration nothing; what moves something is also only switched on when motion is
+  welcome.
 */
 :root {
-  --motion-fast: 120ms;
-  --motion: 180ms;
+  --motion-press: 100ms;
+  --motion-fast: 140ms;
+  --motion: 190ms;
   --motion-slow: 240ms;
+  --motion-chart: 320ms;
   --ease-out: cubic-bezier(.23, 1, .32, 1);
 }
 
 /* colour and line changes are fine for everyone who has not asked for less */
-:is(.page.up, .coming) :is(.btn, .toggle, .bookmark, .switch a, .segments button, .tabs a, .chip, .badge, .day) {
+:is(.page, .coming) :is(.btn, .toggle, .bookmark, .switch a, .segments button, .tabs a, .chip, .badge, .day) {
   transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, transform var(--motion-fast) var(--ease-out), box-shadow var(--motion) var(--ease-out);
 }
 :is(.page.up, .coming) a:not(.btn, .chip, .badge, .tabs a, .switch a) {
@@ -23,39 +26,74 @@
 }
 :is(.page.up, .coming) a:not(.btn, .chip, .badge, .tabs a, .switch a):is(:hover, :focus-visible) { text-decoration-color: currentColor }
 
+.page a:not(.btn, .chip, .badge) { transition: text-decoration-color var(--motion) var(--ease-out), color var(--motion-fast) ease }
+
 /* a hover is never needed to do anything: what it shows, focus shows too */
-.page.up :is(.toggle, .switch a, .segments button):is(:hover, :focus-visible) { color: var(--lav) }
-.page.up .chip:is(:hover, :focus-visible) { box-shadow: inset 0 0 0 1px var(--lav) }
-.page.up .up-month .day:is(:hover, :focus-within) { background: var(--lav-bg) }
+.page :is(.toggle, .switch a, .segments button):is(:hover, :focus-visible) { color: var(--lav) }
+.page .chip:is(:hover, :focus-visible) { box-shadow: inset 0 0 0 1px var(--lav) }
+.up-month .day:is(:hover, :focus-within) { background: var(--lav-bg) }
 
 /* the line under the tabs, moved by the page from the tab you came from */
-.page.up .tabs a[aria-current] { position: relative; border-color: transparent }
-.page.up .tabs .indicator { position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: var(--lav); border-radius: 2px; transform-origin: left }
+.tabs.slides a[aria-current] { position: relative; border-color: transparent }
+.tabs.slides .indicator { position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: var(--lav); border-radius: 2px; transform-origin: left }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="reduce"]) :is(.page.up, .coming) :is(.btn, .toggle):not(:disabled):active { transform: scale(.97) }
-  :root:not([data-motion="reduce"]) :is(.page.up, .coming) .bookmark:active { transform: scale(.9) }
+  :root:not([data-motion="reduce"]) :is(.page, .coming) :is(.btn, .toggle):not(:disabled):active { transform: scale(.98) }
+  :root:not([data-motion="reduce"]) :is(.page, .coming) .bookmark:active { transform: scale(.9) }
   :root:not([data-motion="reduce"]) .page.up .view.enter { animation: view-in var(--motion) var(--ease-out) }
-  :root:not([data-motion="reduce"]) .page.up .bookmark.just span { animation: saved var(--motion-slow) var(--ease-out) }
+  :root:not([data-motion="reduce"]) .page .bookmark.just span { animation: saved var(--motion-slow) var(--ease-out) }
   @keyframes view-in { from { opacity: 0; transform: translateY(4px) } }
   @keyframes saved { 50% { transform: scale(1.3) } }
 
   /* things that appear: a question, a note, a menu */
-  :root:not([data-motion="reduce"]) body:has(.page.up) dialog.ask[open] {
+  :root:not([data-motion="reduce"]) dialog.ask[open] {
     transition: opacity var(--motion) var(--ease-out), transform var(--motion) var(--ease-out);
-    @starting-style { opacity: 0; transform: scale(.97) }
+    @starting-style { opacity: 0; transform: scale(.98) }
   }
-  :root:not([data-motion="reduce"]) .page.up .notice {
+  :root:not([data-motion="reduce"]) .notice {
     transition: opacity var(--motion) var(--ease-out), transform var(--motion) var(--ease-out);
     @starting-style { opacity: 0; transform: translateY(-4px) }
   }
-  :root:not([data-motion="reduce"]) .page.up .menu[open] .menu-items {
+  :root:not([data-motion="reduce"]) .menu[open] .menu-items {
     transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out);
     @starting-style { opacity: 0; transform: translateY(-3px) }
   }
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="reduce"]) :is(.page.up, .coming) .btn:not(:disabled):hover { transform: translateY(-1px) }
-  :root:not([data-motion="reduce"]) :is(.page.up, .coming) .btn:not(:disabled):active { transform: scale(.97) }
+  :root:not([data-motion="reduce"]) :is(.page, .coming) .btn:not(:disabled):hover { transform: translateY(-1px) }
+  :root:not([data-motion="reduce"]) :is(.page, .coming) .btn:not(:disabled):active { transform: scale(.98) }
 }
+
+/* the rest of studio. colour and lines only here: fine for everyone */
+.page button, .nav, .quiet, .kind-tabs button, .tool { transition: color var(--motion-fast) ease, background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, transform var(--motion-press) var(--ease-out) }
+.nav { position: relative }
+.nav[aria-current]::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--lav) }
+.media-grid .shot { overflow: hidden }
+input:is([type="checkbox"], [type="radio"]) { transition: scale var(--motion-press) var(--ease-out) }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduce"]) .page.enter:not(.up) { animation: view-in var(--motion) var(--ease-out) }
+  :root:not([data-motion="reduce"]) input:is([type="checkbox"], [type="radio"]):active { scale: .85 }
+  :root:not([data-motion="reduce"]) .nav .icon { transition: translate var(--motion-fast) var(--ease-out) }
+  :root:not([data-motion="reduce"]) .nav[aria-current]::before { animation: mark-in var(--motion) var(--ease-out) }
+  :root:not([data-motion="reduce"]) #side { overflow-x: hidden }
+  :root.folding:not([data-motion="reduce"]) #side { transition: width var(--motion) var(--ease-out) }
+  :root:not([data-motion="reduce"]) .media-grid .shot img { transition: scale var(--motion) var(--ease-out) }
+  /* a word that appears or changes: saving, saved, a panel you switched to */
+  :root:not([data-motion="reduce"]) :is([data-status="saved"], [role="tabpanel"], .viewport iframe) { animation: fade-in var(--motion) ease }
+  @keyframes fade-in { from { opacity: 0 } }
+  @keyframes mark-in { from { scale: 1 0 } }
+
+  @supports (interpolate-size: allow-keywords) {
+    :root:not([data-motion="reduce"]) { interpolate-size: allow-keywords }
+    :root:not([data-motion="reduce"]) details:not(.menu)::details-content { block-size: 0; overflow-y: clip; transition: block-size var(--motion) var(--ease-out), content-visibility var(--motion) allow-discrete }
+    :root:not([data-motion="reduce"]) details:not(.menu)[open]::details-content { block-size: auto }
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduce"]) .nav:hover:not(:disabled) .icon { translate: 2px 0 }
+  :root:not([data-motion="reduce"]) .media-grid .media-item:hover .shot img { scale: 1.03 }
+}
+.nav:focus-visible .icon { translate: 2px 0 }

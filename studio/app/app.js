@@ -1,4 +1,5 @@
 // The shell: sidebar, routes, the dashboard and the backup screens.
+import { watchPages } from "./motion.js"
 import {
   act, ago, api, art, confirmation, count, drawing, el, $, go, guard, notice, onLocked, remember, rows, section, send, signedIn, signIn, signOut, size, when,
 } from "./ui.js"
@@ -420,6 +421,9 @@ function collapse(on) {
 
 $("#collapse").addEventListener("click", () => {
   const on = !root.classList.contains("collapsed")
+  // the width only slides when you fold it yourself, not on a new page or a smaller window
+  root.classList.add("folding")
+  setTimeout(() => root.classList.remove("folding"), 250)
   collapse(on)
   if (!desk) localStorage.setItem("studio-sidebar", on ? "collapsed" : "expanded")
 })
@@ -506,5 +510,6 @@ setInterval(() => {
   if (route.startsWith("#/calendar/upcoming")) refreshUpcoming().catch(() => {})
 }, 60_000)
 
+watchPages($("#main"))
 collapse(root.classList.contains("collapsed"))
 open()

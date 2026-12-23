@@ -8,6 +8,7 @@ import { modal } from "./save-preview.js"
 import { thumb } from "./media-tools.js"
 import { effectiveTheme } from "./parts.js"
 import { PROJECT_STATUS } from "../../src/lib/project-status.ts"
+import { fieldName } from "../services/site/names.ts"
 
 const TABS = [["general", "general"], ["home", "homepage"], ["links", "navigation"], ["projects", "projects"], ["charts", "public numbers"], ["sharing", "sharing"], ["preview", "preview"], ["review", "review"]]
 const routeOf = (tab) => (tab === "general" ? "#/site" : `#/site/${tab}`)
@@ -85,8 +86,12 @@ function hints() {
     if (reset) reset.hidden = JSON.stringify(get(path)) === JSON.stringify(appliedValue(path))
   }
   const box = $("#site-warnings")
-  if (box) box.replaceChildren(...[...state.problems.map((p) => el("li", { class: "bad" }, `${p.path || "content"}: ${p.message}`)), ...state.warnings.map((w) => el("li", {}, w))])
+  if (box) box.replaceChildren(...[...state.problems.map((p) => el("li", { class: "bad" }, `${fieldName(p.path)}: ${p.message}`, technical([p.path]))), ...state.warnings.map((w) => el("li", {}, w))])
 }
+
+/** the names used in the file, folded away */
+const technical = (paths) => el("details", { class: "technical" }, el("summary", {}, "technical detail"), el("code", {}, paths.filter(Boolean).join(", ") || "the whole file"))
+const names = (paths) => paths.map(fieldName).join(", ")
 
 /* ---- fields ---- */
 
@@ -163,6 +168,33 @@ function links(path) {
 
 /* ---- tabs ---- */
 
+const CARD_NAMES = { me: "about you", school: "school", ctf: "capture the flag", math: "the logo" }
+
+/** the box keeps the {words}. under it, the sentence as a visitor reads it, and a way to put one back */
+function bioField() {
+  const box = field("who you are", "home.bio", { area: 4 })
+  const reads = el("p", { class: "reads" })
+  const missing = el("p", { class: "put-back" })
+  const input = box.querySelector("textarea")
+  const draw = () => {
+    const text = input.value
+    reads.replaceChildren(el("span", { class: "faint" }, "reads as: "), ...text.split(/(\{(?:me|school|ctf|math)\})/).map((part) => {
+      const id = part.match(/^\{(me|school|ctf|math)\}$/)?.[1]
+      return id ? el("span", { class: "token", title: `opens the ${CARD_NAMES[id]} card. written as {${id}}` }, content.home.cards[id].word) : part
+    }))
+    const unused = Object.keys(CARD_NAMES).filter((id) => !text.includes(`{${id}}`))
+    missing.replaceChildren(...(unused.length ? [el("span", { class: "faint" }, "add a card word: "), ...unused.map((id) => el("button", { class: "btn", type: "button", onclick: () => {
+      input.setRangeText(`{${id}}`, input.selectionStart, input.selectionEnd, "end")
+      input.dispatchEvent(new Event("input"))
+      input.focus()
+    } }, CARD_NAMES[id]))] : []))
+  }
+  input.addEventListener("input", draw)
+  box.querySelector(".reset").addEventListener("click", draw)
+  draw()
+  return [box, reads, missing]
+}
+
 const PAGE_NAMES = [["writeups", "write-ups page"], ["projects", "projects page"], ["tags", "tags page"]]
 
 const tabs = {
@@ -191,13 +223,13 @@ const tabs = {
     draw()
     const card = (id, title, ...fields) => el("details", { class: "card-fields" }, el("summary", {}, title), ...fields)
     return [
-      group("introduction", "{me}, {school}, {ctf} and {math} become the words that open a card. a new line in here is only a space on the page.",
-        field("who you are", "home.bio", { area: 4 }), field("the line after it", "home.aside", { area: 2 })),
+      group("introduction", "the coloured words open a card. in the box they are written as {me}, {school}, {ctf} and {math}. a new line in here is only a space on the page.",
+        ...bioField(), field("the line after it", "home.aside", { area: 2 })),
       group("hover cards", null,
-        card("me", "about you ({me})", field("word in the text", "home.cards.me.word"), field("name", "home.cards.me.name"), field("small note", "home.cards.me.note"), field("name for screen readers", "home.cards.me.label")),
-        card("school", "school ({school})", field("word in the text", "home.cards.school.word"), field("title", "home.cards.school.title"), field("line", "home.cards.school.text"), field("link text", "home.cards.school.link.label"), field("link address", "home.cards.school.link.href"), field("name for screen readers", "home.cards.school.label")),
-        card("ctf", "capture the flag ({ctf})", field("word in the text", "home.cards.ctf.word"), field("title", "home.cards.ctf.title"), field("line", "home.cards.ctf.text"), field("link text", "home.cards.ctf.link.label"), field("link address", "home.cards.ctf.link.href"), field("name for screen readers", "home.cards.ctf.label")),
-        card("math", "the logo ({math})", field("word in the text", "home.cards.math.word"), field("title", "home.cards.math.title"), field("line", "home.cards.math.text"),
+        card("me", "about you", field("word in the text", "home.cards.me.word"), field("name", "home.cards.me.name"), field("small note", "home.cards.me.note"), field("name for screen readers", "home.cards.me.label")),
+        card("school", "school", field("word in the text", "home.cards.school.word"), field("title", "home.cards.school.title"), field("line", "home.cards.school.text"), field("link text", "home.cards.school.link.label"), field("link address", "home.cards.school.link.href"), field("name for screen readers", "home.cards.school.label")),
+        card("ctf", "capture the flag", field("word in the text", "home.cards.ctf.word"), field("title", "home.cards.ctf.title"), field("line", "home.cards.ctf.text"), field("link text", "home.cards.ctf.link.label"), field("link address", "home.cards.ctf.link.href"), field("name for screen readers", "home.cards.ctf.label")),
+        card("math", "the logo", field("word in the text", "home.cards.math.word"), field("title", "home.cards.math.title"), field("line", "home.cards.math.text"),
           el("div", { class: "field", "data-path": "home.cards.math.examples" }, el("div", { class: "label-line" }, el("label", { for: "site-examples" }, "examples, one per line")),
             el("textarea", { id: "site-examples", rows: "4", value: content.home.cards.math.examples.join("\n"), oninput: (e) => set("home.cards.math.examples", e.target.value.split("\n").map((l) => l.trim()).filter(Boolean)) }),
             el("p", { class: "field-error", role: "alert" })),
@@ -452,6 +484,12 @@ async function projectEditor(slug) {
     el("button", { class: "btn solid", type: "button", onclick: (e) => act(e.target, "saving…", saveProject) }, "save privately"),
     el("button", { class: "btn lav", type: "button", disabled: doc.state === "published", onclick: (e) => act(e.target, "checking…", () => publish("publish")) }, "publish…"),
     el("button", { class: "btn", type: "button", onclick: (e) => act(e.target, "drawing…", showPreview) }, "preview text"),
+    el("button", { class: "btn", type: "button", onclick: (e) => act(e.target, "saving…", async () => {
+      await saveProject()
+      // the preview opens on this project's own page, with private drafts in it
+      Object.assign(pick, { drafts: doc.state !== "published", page: `/projects/${slug}`, side: "proposed" })
+      go("#/site/preview")
+    }) }, "see the page"),
     doc.state !== "draft" ? el("button", { class: "btn", type: "button", onclick: (e) => act(e.target, "checking…", () => publish("unpublish")) }, "unpublish…") : "",
     el("button", { class: "btn", type: "button", onclick: (e) => act(e.target, "", async () => {
       await saveProject()
@@ -478,10 +516,10 @@ async function projectEditor(slug) {
     const ready = (event) => {
       if (!frame.isConnected) return removeEventListener("message", ready)
       if (event.source !== frame.contentWindow || event.data?.type !== "ready") return
-      frame.contentWindow.postMessage({ type: "show", html: result.html, images, theme: effectiveTheme() }, "*")
+      frame.contentWindow.postMessage({ type: "show", html: result.html, images, theme: effectiveTheme(), still: document.documentElement.dataset.motion === "reduce" }, "*")
     }
     addEventListener("message", ready)
-    preview.replaceChildren(el("p", { class: "hint" }, "how the long description reads. the project page it will sit on is not designed yet."), frame)
+    preview.replaceChildren(el("p", { class: "hint" }, "how the story reads. for the whole page, with cover and gallery, use “see the page”."), frame)
   }
 
   drawPictures()
@@ -491,11 +529,11 @@ async function projectEditor(slug) {
     buttons,
     el("div", { class: "columns" },
       el("div", { class: "stack" },
-        group("the card", "what the projects page shows today", input("name", "title"), input("description", "short description", { area: true }),
-          input("demo", "live demo address", { placeholder: "https://" }), input("github", "github repository", { placeholder: "https://" }, "the card links to the demo, or else to github"),
+        group("the card", "what the projects page shows. it leads to the project's own page.", input("name", "title"), input("description", "short description", { area: true }),
+          input("demo", "live demo address", { placeholder: "https://" }), input("github", "github repository", { placeholder: "https://" }, "shown on the card and on the page. leave both empty when there is nothing to link"),
           listInput(["tags", "tags"]),
           el("div", { class: "field" }, el("label", { for: "project-image" }, "cover picture"), cover)),
-        group("the story", "kept with the project. shown once there is a project page.", el("div", { class: "project-editor" }, toolbar, view.dom), preview)),
+        group("the story", "the long description on the project's own page.", el("div", { class: "project-editor" }, toolbar, view.dom), preview)),
       el("div", { class: "stack" },
         group("details", null,
           el("div", { class: "field" }, el("label", { for: "project-status" }, "status"),
@@ -511,8 +549,9 @@ async function projectEditor(slug) {
 
 /* ---- preview ---- */
 
-const pick = { theme: "", device: "desktop", side: "proposed", page: "/", drafts: false }
+const pick = { theme: "", device: "desktop", side: "proposed", page: "/", drafts: false, together: false }
 
+let following
 function previewTab() {
   const stage = el("div", { class: "stage" })
   const status = el("p", { class: "state-text", role: "status" })
@@ -538,14 +577,30 @@ function previewTab() {
     const node = el("iframe", { title: `preview, ${title}`, sandbox: "allow-scripts allow-same-origin", src: url })
     const holder = el("div", { class: `viewport ${pick.device}` }, node)
     node.style.width = `${width}px`
+    node.addEventListener("load", () => {
+      if (document.documentElement.dataset.motion === "reduce") node.contentWindow.postMessage({ rinStill: true }, new URL(info.url).origin)
+    })
     // a desktop page is shown smaller rather than cut off
     new ResizeObserver(() => {
       const scale = Math.min(1, holder.clientWidth / width)
       node.style.transform = `scale(${scale})`
       node.style.height = `${640 / scale}px`
     }).observe(holder)
-    return el("figure", {}, el("figcaption", {}, title), holder)
+    return el("figure", { "data-which": which }, el("figcaption", {}, title, which === "proposed" && info.private ? el("span", { class: "pill draft private-note" }, `includes ${count(info.private, "private project draft")}`) : ""), holder)
   }
+
+  /** one preview says how far down it is, the other is told to go there */
+  const follow = (event) => {
+    if (!stage.isConnected) return
+    const frames = [...stage.querySelectorAll("iframe")]
+    const from = frames.find((f) => f.contentWindow === event.source)
+    const to = event.data?.rinScroll
+    if (!from || typeof to !== "number" || !pick.together || event.origin !== new URL(from.src).origin) return
+    for (const other of frames) if (other !== from) other.contentWindow.postMessage({ rinScrollTo: to }, new URL(other.src).origin)
+  }
+  removeEventListener("message", following)
+  following = follow
+  addEventListener("message", following)
 
   function show(force) {
     if (!found) return
@@ -581,15 +636,20 @@ function previewTab() {
   pick.theme ||= effectiveTheme()
   theme().then(poll).catch((error) => notice(error.message, true))
 
+  const together = check("scroll both together", pick.together, (v) => (pick.together = v))
+  const onlyBoth = () => (together.hidden = pick.side !== "both")
+  onlyBoth()
+
   return el("section", { class: "site-group preview-tab" },
     el("p", { class: "hint" }, "a real build of your website in a temporary folder, shown only on this computer. your website folder is not touched."),
     el("div", { class: "preview-tools" },
       el("button", { class: "btn solid", type: "button", onclick: (e) => build(e.target) }, "build preview"),
-      segments("side", "which version", [["current", "now"], ["proposed", "proposed"], ["both", "side by side"]]),
+      segments("side", "which version", [["current", "now"], ["proposed", "proposed"], ["both", "side by side"]], () => onlyBoth()),
       segments("device", "screen size", [["desktop", "desktop"], ["mobile", "mobile"]]),
       segments("theme", "theme", [["light", "light"], ["dark", "dark"]], theme),
       el("label", { for: "preview-page" }, "page ", pages),
-      check("include private project drafts", pick.drafts, (v) => { pick.drafts = v; poll() })),
+      check("include private project drafts", pick.drafts, (v) => { pick.drafts = v; poll() }),
+      together),
     status, stage)
 }
 
@@ -602,10 +662,11 @@ function difference({ field, before, after }) {
   const [was, is] = [before.split("\n"), after.split("\n")]
   const removed = was.filter((l) => !is.includes(l))
   const added = is.filter((l) => !was.includes(l))
-  return el("li", { class: "diff" }, el("code", {}, field),
+  return el("li", { class: "diff" }, el("b", { class: "diff-name" }, fieldName(field)),
     ...(!removed.length && !added.length
       ? [el("span", { class: "hint" }, `new order: ${is.join(" · ")}`)]
-      : [...removed.map((l) => el("del", {}, l || "(empty)")), ...added.map((l) => el("ins", {}, l || "(empty)"))]))
+      : [...removed.map((l) => el("del", {}, l || "(empty)")), ...added.map((l) => el("ins", {}, l || "(empty)"))]),
+    technical([field]))
 }
 
 function reviewTab() {
@@ -622,9 +683,9 @@ function reviewTab() {
     const nothing = review.files.length === 0
     const versions = state.versions.slice(0, 8)
     box.replaceChildren(...[
-      state.outside.length ? el("p", { class: "notice" }, `changed outside studio since your draft began: ${state.outside.join(", ")}. what you did not touch is kept.`) : "",
-      review.both.length ? el("p", { class: "notice problem" }, `changed here and outside: ${review.both.join(", ")}. applying uses yours.`) : "",
-      review.errors.length ? el("ul", { class: "says error" }, review.errors.map((m) => el("li", {}, m))) : "",
+      state.outside.length ? el("p", { class: "notice" }, `changed outside studio since your draft began: ${names(state.outside)}. what you did not touch is kept.`) : "",
+      review.both.length ? el("p", { class: "notice problem" }, `changed here and outside: ${names(review.both)}. applying uses yours.`) : "",
+      review.errors.length ? el("div", {}, el("ul", { class: "says error" }, review.errors.map((m) => el("li", {}, m))), technical(review.technical ?? [])) : "",
       review.warnings.length ? el("ul", { class: "says warning" }, review.warnings.map((m) => el("li", {}, m))) : "",
       nothing ? el("p", { class: "empty" }, "nothing to apply.") : "",
       ...Object.entries(AREAS).map(([area, title]) => {
@@ -678,7 +739,7 @@ export async function sitePage() {
       el("button", { class: "btn", type: "button", onclick: fix("finish") }, "finish it"), el("button", { class: "btn", type: "button", onclick: fix("undo") }, "undo it")))
   }
   if (state.broken) {
-    banners.push(el("div", { class: "banner", role: "alert" }, el("span", { class: "grow" }, `data/site-content.json is not right, so the website cannot be built: ${state.broken.problems.slice(0, 3).map((p) => `${p.path} ${p.message}`).join("; ")}`),
+    banners.push(el("div", { class: "banner", role: "alert" }, el("span", { class: "grow" }, `data/site-content.json is not right, so the website cannot be built: ${state.broken.problems.slice(0, 3).map((p) => `${fieldName(p.path)} ${p.message}`).join("; ")}`),
       state.broken.recover ? el("button", { class: "btn", type: "button", onclick: (e) => act(e.target, "", async () => {
         await send("/api/site/version", { name: state.broken.recover, rev: state.rev })
         go("#/site/review")

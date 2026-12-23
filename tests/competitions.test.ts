@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { parseDay } from "../src/lib/activity"
 import { competitions, type CompetitionWriteup } from "../src/lib/competitions"
 import { addSolves, editSolve, mergeSolves, parseBulk, publicEvent } from "../src/lib/ctfd"
+import { makeTemp } from "../studio/services/temp"
 
 const today = "2026-12-22"
 const events = addSolves([], "Demo CTF", [
@@ -94,7 +94,7 @@ describe("the commands and public files", () => {
   const path = (name: string) => join(dir, name)
   const read = (name: string) => readFileSync(path(name), "utf8")
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "comp-"))
+    dir = makeTemp("comp-")
     mkdirSync(path("drafts/demo-ctf/secret-slug"), { recursive: true })
     mkdirSync(path("writeups/demo-ctf"), { recursive: true })
     const head = (title: string, draft: string) => `---\ntitle: ${title}\ncategory: crypto\n${draft}---\nx\n`

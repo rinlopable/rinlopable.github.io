@@ -1,5 +1,6 @@
 ---
 import ExternalIcon from "@/assets/icons/external.svg"
+import { projectHref } from "@/lib/projects"
 import { formatDate } from "@/lib/utils"
 import { Image } from "astro:assets"
 import type { CollectionEntry } from "astro:content"
@@ -7,25 +8,25 @@ import type { CollectionEntry } from "astro:content"
 type Props = { project: CollectionEntry<"projects"> }
 
 const { project } = Astro.props
-const { name, description, link, tags, image, startDate, endDate } =
+const { name, description, link, tags, image, startDate, endDate, github, demo } =
   project.data
-const Cover = link ? "a" : "span"
+const href = projectHref(project)
+// the card leads to the project's own page; the addresses elsewhere stay one press away
+const actions = [
+  github && { to: github, label: "github" },
+  demo && { to: demo, label: "live demo" },
+  link && link !== github && link !== demo && { to: link, label: new URL(link).hostname },
+].filter((a) => !!a)
 ---
 
 <li>
   {image && (
-      <Cover
-        href={link}
-        target="_blank"
-        rel="noopener noreferrer"
-        tabindex="-1"
-        aria-hidden="true"
-      >
+      <a class="cover" href={href} tabindex="-1" aria-hidden="true">
         <Image src={image} alt="" width={640} height={336} />
-      </Cover>
+      </a>
     )}
   <entry-info>
-    {link ? <a href={link} target="_blank" rel="noopener noreferrer">{name}</a> : <b>{name}</b>}
+    <a class="name" href={href}>{name}</a>
     <entry-meta>
       {startDate && (
           <project-dates>
@@ -42,10 +43,10 @@ const Cover = link ? "a" : "span"
             )}
           </project-dates>
         )}
-      {link && <project-link>
+      {actions.map((a) => <a class="project-link" href={a.to} target="_blank" rel="noopener noreferrer" aria-label={`${a.label} of ${name}`}>
         <ExternalIcon aria-hidden="true" />
-        {new URL(link).hostname}
-      </project-link>}
+        {a.label}
+      </a>)}
     </entry-meta>
     <p>{description}</p>
     {tags && tags.length > 0 && (
@@ -64,7 +65,7 @@ const Cover = link ? "a" : "span"
     align-items: flex-start;
     gap: var(--space-s);
 
-    > :is(a, span) {
+    > .cover {
       flex-shrink: 0;
       inline-size: 14rem;
 
@@ -78,7 +79,7 @@ const Cover = link ? "a" : "span"
       display: flex;
       flex-direction: column;
 
-      > :is(a, b) {
+      > .name {
         font-size: var(--step-1);
         line-height: calc(var(--leading-offset) + 1em);
         font-weight: var(--font-weight-medium);
@@ -103,11 +104,15 @@ const Cover = link ? "a" : "span"
           gap: var(--space-3xs);
         }
 
-        project-link {
+        .project-link {
           display: flex;
           align-items: center;
           gap: var(--space-3xs);
-          color: color-mix(in oklab, var(--muted-foreground) 50%, transparent);
+          color: var(--muted-foreground);
+
+          &:hover {
+            color: var(--rin-accent);
+          }
 
           svg {
             inline-size: 1em;
@@ -115,7 +120,8 @@ const Cover = link ? "a" : "span"
           }
         }
 
-        project-dates ~ project-link::before {
+        project-dates ~ .project-link::before,
+        .project-link ~ .project-link::before {
           content: "·";
           color: var(--muted-foreground);
         }
@@ -144,7 +150,7 @@ const Cover = link ? "a" : "span"
     @media (width < 40rem) {
       flex-direction: column;
 
-      > :is(a, span) {
+      > .cover {
         inline-size: 100%;
         max-inline-size: 32rem;
       }

@@ -3,12 +3,12 @@
   temporary folder, puts the proposed changes there, builds it, and serves the
   result on this computer only. Nothing it makes is ever inside the project.
 */
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync, readFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync, readFileSync } from "node:fs"
 import { dirname, join, resolve, sep } from "node:path"
 import { sha256 } from "../../server/store"
 import { tidyLog } from "../failure"
 import type { Build } from "../publish"
+import { beforeClearing, makeTemp, removeTemp } from "../temp"
 
 export type Which = "current" | "proposed"
 export type Overlay = Map<string, Buffer | null>
@@ -18,7 +18,7 @@ const COPIED = ["src", "public", "data", "astro.config.ts", "tsconfig.json", "pa
 const BUILD_MINUTES = 5
 
 /** its own caches, so nothing made here is ever seen by a real build */
-const CONFIG = `import base from "./astro.config"
+export const PREVIEW_CONFIG = `import base from "./astro.config"
 export default { ...base, cacheDir: "./.cache", outDir: "./dist", vite: { ...base.vite, cacheDir: "./.vite" } }
 `
 
@@ -28,23 +28,26 @@ export const astroBuild: Build = async (copy) => {
     cwd: copy, stdout: "pipe", stderr: "pipe", env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1", ASTRO_TELEMETRY_DISABLED: "1" },
   })
   const timer = setTimeout(() => child.kill(), BUILD_MINUTES * 60_000)
+  // closing studio stops the build, so its folder can be cleared
+  const done = beforeClearing(() => child.kill())
   const [out, errors, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
   clearTimeout(timer)
+  done()
   return { ok: code === 0, log: `${out}\n${errors}`.trim().slice(-20_000) }
 }
 
-/** the link to node_modules is taken off first, so clearing up can never follow it */
-function remove(folder: string) {
-  const link = join(folder, "node_modules")
+export function assemble(root: string, overlay: Overlay) {
+  const copy = makeTemp(PREFIX, root)
   try {
-    if (lstatSync(link).isSymbolicLink()) process.platform === "win32" ? rmdirSync(link) : unlinkSync(link)
-  } catch {}
-  if (existsSync(link)) return
-  rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    fill(root, overlay, copy)
+  } catch (error) {
+    removeTemp(copy)
+    throw error
+  }
+  return copy
 }
 
-export function assemble(root: string, overlay: Overlay) {
-  const copy = mkdtempSync(join(tmpdir(), PREFIX))
+function fill(root: string, overlay: Overlay, copy: string) {
   const privateData = join(resolve(root), "data", "activity", "private")
   for (const name of COPIED) {
     const from = join(root, name)
@@ -58,9 +61,8 @@ export function assemble(root: string, overlay: Overlay) {
       writeFileSync(at, data)
     }
   }
-  writeFileSync(join(copy, "preview.config.mjs"), CONFIG)
+  writeFileSync(join(copy, "preview.config.mjs"), PREVIEW_CONFIG)
   symlinkSync(join(resolve(root), "node_modules"), join(copy, "node_modules"), "junction")
-  return copy
 }
 
 /** every file the preview is made from, to know when it is out of date */
@@ -82,6 +84,20 @@ const TYPES: Record<string, string> = {
   xml: "application/xml", txt: "text/plain; charset=utf-8", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg",
   webp: "image/webp", gif: "image/gif", woff2: "font/woff2", woff: "font/woff", ico: "image/x-icon", pdf: "application/pdf",
 }
+
+/*
+  the two previews are on other ports than studio, so it cannot reach into them.
+  each tells studio how far down it is, and goes where studio says
+*/
+const scrollShare = (studio: string) => `<script>(()=>{let quiet=0
+const room=()=>Math.max(1,document.documentElement.scrollHeight-innerHeight)
+addEventListener("scroll",()=>{if(Date.now()>quiet)parent.postMessage({rinScroll:scrollY/room()},"${studio}")},{passive:true})
+addEventListener("message",(e)=>{if(e.origin!=="${studio}")return
+if(e.data&&e.data.rinStill){const s=document.createElement("style");s.textContent="*,::before,::after{animation:none!important;transition:none!important}@view-transition{navigation:none}";document.head.append(s)}
+const to=e.data&&e.data.rinScrollTo
+if(typeof to!=="number")return
+quiet=Date.now()+150
+scrollTo({top:to*room(),behavior:"instant"})})})()</script>`
 
 /** serves one built folder on its own port: another origin than studio, with no session and nothing to write */
 function serve(dist: string, studio: string, theme: () => string) {
@@ -106,7 +122,7 @@ function serve(dist: string, studio: string, theme: () => string) {
       let body: string | Buffer<ArrayBuffer> = readFileSync(file) as Buffer<ArrayBuffer>
       if (type.startsWith("text/html")) {
         const pick = theme()
-        const set = pick ? `<script>try{localStorage.theme="${pick}"}catch(e){}</script>` : `<script>try{localStorage.removeItem("theme")}catch(e){}</script>`
+        const set = (pick ? `<script>try{localStorage.theme="${pick}"}catch(e){}</script>` : `<script>try{localStorage.removeItem("theme")}catch(e){}</script>`) + scrollShare(studio)
         body = body.toString("utf8").replace(/<head[^>]*>/i, (head) => head + set)
       }
       return new Response(body, {
@@ -126,7 +142,7 @@ function serve(dist: string, studio: string, theme: () => string) {
   return server
 }
 
-type Job = { key: string; state: "building" | "ready" | "failed"; log: string; folder?: string; server?: ReturnType<typeof serve>; pages: string[] }
+type Job = { private: number; key: string; state: "building" | "ready" | "failed"; log: string; folder?: string; server?: ReturnType<typeof serve>; pages: string[] }
 
 export function createPreviews(root: string, studio: () => string, build: Build = astroBuild) {
   const jobs = new Map<Which, Job>()
@@ -137,7 +153,7 @@ export function createPreviews(root: string, studio: () => string, build: Build 
     const job = jobs.get(which)
     jobs.delete(which)
     job?.server?.stop(true)
-    if (job?.folder && job.state !== "building") remove(job.folder)
+    if (job?.folder && job.state !== "building") removeTemp(job.folder)
   }
 
   function pagesIn(dist: string, at = ""): string[] {
@@ -148,12 +164,15 @@ export function createPreviews(root: string, studio: () => string, build: Build 
   return {
     setTheme: (next: string) => { theme = next === "light" || next === "dark" ? next : "" },
 
-    start(which: Which, overlay: Overlay) {
+    start(which: Which, overlay: Overlay, privateDrafts = 0) {
       const key = fingerprint(root, overlay)
       const old = jobs.get(which)
-      if (old && old.key === key && old.state !== "failed") return
+      if (old && old.key === key && old.state !== "failed") {
+        old.private = privateDrafts
+        return
+      }
       drop(which)
-      const job: Job = { key, state: "building", log: "", pages: [] }
+      const job: Job = { key, private: privateDrafts, state: "building", log: "", pages: [] }
       jobs.set(which, job)
       // one build at a time, so your computer stays usable
       queue = queue.then(async () => {
@@ -161,11 +180,12 @@ export function createPreviews(root: string, studio: () => string, build: Build 
         try {
           job.folder = assemble(root, overlay)
           const result = await build(job.folder)
-          if (jobs.get(which) !== job) return remove(job.folder)
+          if (jobs.get(which) !== job) return void removeTemp(job.folder)
           const dist = join(job.folder, "dist")
           if (!result.ok || !existsSync(join(dist, "index.html"))) {
             job.state = "failed"
             job.log = tidyLog(result.log, job.folder).slice(-4000)
+            removeTemp(job.folder)
             return
           }
           job.server = serve(dist, studio(), () => theme)
@@ -174,6 +194,7 @@ export function createPreviews(root: string, studio: () => string, build: Build 
         } catch (error) {
           job.state = "failed"
           job.log = (error as Error).message
+          if (job.folder) removeTemp(job.folder)
         }
       })
     },
@@ -186,6 +207,7 @@ export function createPreviews(root: string, studio: () => string, build: Build 
         stale: job.key !== fingerprint(root, overlay),
         url: job.server && `http://127.0.0.1:${job.server.port}`,
         pages: job.pages,
+        private: job.private,
         log: job.log || undefined,
       }
     },

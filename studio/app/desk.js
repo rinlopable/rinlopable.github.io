@@ -494,7 +494,7 @@ export async function openDesk(id) {
       }))
       if (mine !== turn || destroyed) return
       Object.keys(fresh).forEach((ref) => sent.add(ref))
-      frame.contentWindow.postMessage({ type: "show", html: result.html, images: fresh, theme: effectiveTheme(), blocks: md.blocks(view.state.doc).map((b) => b.key) }, "*")
+      frame.contentWindow.postMessage({ type: "show", html: result.html, images: fresh, theme: effectiveTheme(), still: document.documentElement.dataset.motion === "reduce", blocks: md.blocks(view.state.doc).map((b) => b.key) }, "*")
       if (toTop) frame.contentWindow.postMessage({ type: "top" }, "*")
       toTop = false
       dismiss("preview")
@@ -737,7 +737,7 @@ export async function openDesk(id) {
       const now = await api(`/api/import/progress?id=${id}`).catch(() => null)
       if (now && !saving && now.rev !== rev) conflict()
     },
-    theme: () => frame.contentWindow?.postMessage({ type: "theme", theme: effectiveTheme() }, "*"),
+    theme: () => frame.contentWindow?.postMessage({ type: "theme", theme: effectiveTheme(), still: document.documentElement.dataset.motion === "reduce" }, "*"),
     async leave() {
       if (finished || !dirty()) return true
       if (await save()) return true

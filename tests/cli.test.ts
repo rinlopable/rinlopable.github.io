@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { makeTemp } from "../studio/services/temp"
 
 // every run works on a throwaway file, never on data/activity/manual.json
-const file = join(mkdtempSync(join(tmpdir(), "activity-")), "manual.json")
+const file = join(makeTemp("activity-"), "manual.json")
 const read = () => JSON.parse(readFileSync(file, "utf8"))
 
 async function cli(args: string[], answers: string[]) {

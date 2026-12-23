@@ -1,8 +1,8 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { dojoId, parseModules, parseSolves, pwnEntries } from "../src/lib/pwncollege"
+import { makeTemp } from "../studio/services/temp"
 
 const solve = (timestamp: string, module: string, challenge: string) => ({
   timestamp,
@@ -99,7 +99,7 @@ const json = (name: string) => JSON.parse(readFileSync(file(name), "utf8"))
 const accounts = (value: object) => writeFileSync(file("private/accounts.json"), JSON.stringify(value))
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "activity-pwn-"))
+  dir = makeTemp("activity-pwn-")
   mkdirSync(file("private"), { recursive: true })
   accounts({ pwncollege: { username: "secretname", enabled: true, dojos: ["one", "two"] } })
   solves = { one: [old, recent], two: [old], three: [] }

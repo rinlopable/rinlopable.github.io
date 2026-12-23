@@ -645,22 +645,6 @@ export function comingUp(found) {
 
 /** the route and tab shown last, so only a change of page moves */
 let shown = ""
-let line
-
-/** slides the line under the tabs from where it was to the tab you chose */
-function slide(nav) {
-  const current = nav?.querySelector("[aria-current]")
-  if (!current) return
-  // inside its tab, so it stays right when the window changes. only the way there is measured
-  const bar = el("i", { class: "indicator", "aria-hidden": "true" })
-  current.append(bar)
-  const { left: x, top: y, width } = current.getBoundingClientRect()
-  if (line && line.y === y && line.x !== x && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    bar.animate([{ transform: `translateX(${line.x - x}px) scaleX(${line.width / width})` }, { transform: "none" }], { duration: 200, easing: "cubic-bezier(.23, 1, .32, 1)" })
-  }
-  line = { x, y, width }
-}
-
 export const calendarSwitch = (upcoming) => el("nav", { class: "switch", "aria-label": "calendar" },
   el("a", { href: "#/calendar", "aria-current": upcoming ? undefined : "page" }, "activity"),
   el("a", { href: ROUTE, "aria-current": upcoming ? "page" : undefined }, "upcoming"))
@@ -686,7 +670,6 @@ export async function upcomingPage() {
       remindersBox(),
       el("div", { class: shown === route ? "view" : "view enter" }, body.flat().filter(Boolean))))
     shown = route
-    slide($("#main .page.up .tabs"))
     if (focus) {
       const again = $(`#main [aria-label="${CSS.escape(focus)}"]`)
       again?.focus()

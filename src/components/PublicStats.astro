@@ -1,5 +1,6 @@
 ---
 // Only what you switched on in studio, made only from what /solved already shows.
+import PublicBars from "@/components/PublicBars.astro"
 import PublicRadar from "@/components/PublicRadar.astro"
 import { publicSolves } from "@/lib/public-data"
 import { publicStats } from "@/lib/public-stats"
@@ -20,22 +21,41 @@ const lists = stats
 ---
 
 {stats && stats.total > 0 && (
+  <>
   <section class="public-stats">
     <style is:inline>
       .public-stats { --accent: light-dark(#7956a5, #c4a8ec) }
+      .public-stats { container-type: inline-size }
       .public-radar { max-width: 24rem; margin: 1rem auto 0 }
+      @container (min-width: 34rem) {
+        .public-pair { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 1.5rem; align-items: start }
+        .public-pair .public-radar { margin-top: 1.2rem }
+        .public-pair .public-bars summary, .public-pair .public-bars .row { grid-template-columns: minmax(5rem, 45%) minmax(0, 1fr) 2.2rem; gap: .5rem }
+      }
       .public-radar svg { width: 100%; height: auto; overflow: visible }
-      .public-radar .grid { fill: none; stroke: color-mix(in oklab, var(--muted-foreground) 35%, transparent) }
+      .public-radar .grid { fill: none; stroke: color-mix(in oklab, var(--muted-foreground) 55%, transparent) }
       .public-radar .shape { fill: var(--accent); fill-opacity: .16; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round }
-      .public-radar .dot { fill: var(--accent) }
+      .public-radar .dot { fill: var(--accent); transition: r .14s ease-out }
+      .public-radar .dot[data-on] { r: 6 }
+      .public-radar .name { cursor: pointer; outline: none }
+      .public-radar .name[data-on] { fill: var(--foreground) }
+      .public-radar .name:focus-visible { text-decoration: underline; fill: var(--accent) }
+      .public-radar .readout { font-size: .8em; min-height: 3.2em; margin-top: .6rem; color: var(--foreground) }
       .public-radar .ring { fill: var(--muted-foreground); font-size: 10px }
-      .public-radar .name { fill: var(--muted-foreground); font-size: 13px }
+      .public-radar .name { fill: var(--muted-foreground); font-size: 14px }
       .public-radar .name .n { fill: var(--foreground); font-weight: 600 }
       .public-radar figcaption, .public-radar details { font-size: .8em; margin-top: .6rem }
       .public-radar summary { cursor: pointer }
       .public-radar :is(th, td) { text-align: left; padding: .2rem 1rem .2rem 0; font-weight: 400 }
       .public-bars h3 { font-size: .9em; font-weight: 550; color: var(--foreground); margin: 1.2rem 0 .4rem }
-      .public-bars li { display: grid; grid-template-columns: minmax(6rem, 34%) minmax(0, 1fr) 2.5rem; gap: .8rem; align-items: center; font-size: .9em }
+      .public-bars li { font-size: .9em }
+      .public-bars summary, .public-bars .row { display: grid; grid-template-columns: minmax(6rem, 34%) minmax(0, 1fr) 2.5rem; gap: .8rem; align-items: center; min-height: 1.9rem; list-style: none }
+      .public-bars summary { cursor: pointer; border-radius: 4px }
+      .public-bars summary::-webkit-details-marker { display: none }
+      .public-bars summary:hover, .public-bars details[open] summary { color: var(--foreground) }
+      .public-bars summary .label::after { content: " +"; opacity: .6 }
+      .public-bars details[open] summary .label::after { content: " −" }
+      .public-bars details p { font-size: .9em; margin: 0 0 .5rem; color: var(--muted-foreground) }
       .public-bars .label { overflow-wrap: anywhere }
       .public-bars .track { height: 8px }
       .public-bars .track i { display: block; height: 100%; min-width: 2px; background: var(--accent); border-radius: 0 4px 4px 0 }
@@ -43,22 +63,24 @@ const lists = stats
     </style>
     <div class="section-heading">
       <h2>{heading}</h2>
-      <a href="/solved">all solves →</a>
+      <a href="/solved">all solves <span class="arrow" aria-hidden="true">→</span></a>
     </div>
-    {on.radar && <PublicRadar axes={stats.axes} />}
-    {lists.map((list) => list && (
-      <div class="public-bars">
-        <h3>{list.title}</h3>
-        <ul>
-          {list.rows.map((row) => (
-            <li>
-              <span class="label">{row.label}</span>
-              <span class="track" aria-hidden="true"><i style={`width: ${(row.n / Math.max(...list.rows.map((r) => r.n))) * 100}%`} /></span>
-              <span class="n">{row.n}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    ))}
+    {/* the radar and the categories share a row when both are on and there is room */}
+    <div class={on.radar && on.categories ? "public-pair" : undefined}>
+      {on.radar && <PublicRadar axes={stats.axes} total={stats.total} />}
+      {lists.filter((list) => list && list.title === "categories").map((list) => list && <PublicBars {...list} />)}
+    </div>
+    {lists.filter((list) => list && list.title !== "categories").map((list) => list && <PublicBars {...list} />)}
   </section>
+  <script is:inline>
+    // the charts are drawn in full already. this only says when to play their entrance
+    for (const stats of document.querySelectorAll(".public-stats")) {
+      new IntersectionObserver((seen, watch) => {
+        if (!seen.some((e) => e.isIntersecting)) return
+        stats.dataset.seen = ""
+        watch.disconnect()
+      }).observe(stats)
+    }
+  </script>
+  </>
 )}

@@ -8,8 +8,7 @@
   CI do not run this. If a step fails, a picture of it is saved next to the project.
 */
 import sharp from "sharp"
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { startStudio } from "../../studio/server/app"
 import { emptyRow } from "../../studio/services/practice/rows"
@@ -18,10 +17,13 @@ import { accounts, ctfdSolve, type Hack, hack, platforms, pwn, savedHacks, saved
 import { calendarProject, NOW } from "../fixtures/calendar"
 import { mediaProject, terminal } from "../fixtures/media"
 import { statisticsProject } from "../fixtures/statistics"
+import { makeTemp, removeTemp } from "../../studio/services/temp"
 import { openBrowser, type Tab } from "./chrome"
 
 const REPO = join(import.meta.dir, "../..")
-const base = mkdtempSync(join(tmpdir(), "studio-browser-"))
+const base = makeTemp("studio-browser-", REPO)
+// ctrl+c ends through exit(), which clears what is left
+for (const signal of ["SIGINT", "SIGTERM", "SIGBREAK"]) process.on(signal, () => process.exit(1))
 const root = join(base, "project")
 const put = (path: string, content: string | Uint8Array) => {
   mkdirSync(dirname(join(base, path)), { recursive: true })
@@ -105,9 +107,8 @@ const entry = (id: number, name: string, start: string, end: string, onsite = "F
 const feed = `<rss version="2.0"><channel>${entry(11, "Paper Lock CTF", "20261226T030000", "20261227T130000")}${entry(12, "Winter Byte Jam", "20261229T000000", "20261230T000000")}${entry(13, "Cold Start Finals", "20270109T020000", "20270111T020000", "True")}</channel></rss>`
 const fifth = startStudio({ root: ahead, backupDir: join(base, "backups-ahead"), port: 0, now: () => TODAY, net: { get: async () => new Response(feed), bases: { ctftime: "https://feed.example" } } })
 put("new.ics", ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:fig@elsewhere.example", "SUMMARY:Fig Leaf CTF", "DTSTART:20270116T010000Z", "DTEND:20270117T010000Z", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n"))
-// the site page builds real previews, so it gets a copy of what is already public.
-// it sits outside the folder cleared at the end, so clearing never meets the link to node_modules
-const sitep = mkdtempSync(join(tmpdir(), "studio-site-kept-"))
+// the site page builds real previews, so it gets a copy of what is already public
+const sitep = makeTemp("studio-site-", REPO)
 for (const name of ["src", "public", "data", "astro.config.ts", "package.json", "tsconfig.json"]) {
   cpSync(join(REPO, name), join(sitep, name), { recursive: true, filter: (from) => !relative(REPO, from).replaceAll("\\", "/").startsWith("data/activity/private") })
 }
@@ -1593,12 +1594,14 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
   await tab.run(`void $('[data-move="recent write-ups:up"]').click()`)
   await draft("2 changes")
   ok(await tab.run(`document.activeElement?.getAttribute("data-move") === "recent write-ups:up"`), "focus did not stay on the arrow")
+  ok(await tab.run(`$$(".reads .token").length === 4 && !$(".reads").textContent.includes("{")`), "the introduction does not read as words")
   await shot(tab, "site-homepage")
   await phone(tab, "site-homepage")
 
   await at("site/links", ".site-row")
   await fill(`[data-path="header.2"] input[aria-label^="where"]`, "javascript:alert(1)")
   await tab.until(`$$(".says .bad").length`)
+  ok(await tab.run(`$$(".says .bad").some((n) => n.textContent.startsWith("Header link 3 — destination"))`), "the problem is not named")
   await shot(tab, "site-navigation")
   await fill(`[data-path="header.2"] input[aria-label^="where"]`, "/tags")
   await tab.until(`!$$(".says .bad").length`)
@@ -1648,12 +1651,20 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
     await Bun.sleep(500)
   }
   await Bun.sleep(1500)
+  ok(await tab.run(`$(".private-note")?.textContent.includes("1 private project draft")`), "the preview does not say it holds a private draft")
   await shot(tab, "site-preview-desktop")
+  ok(await tab.run(`$$("#preview-page option").some((o) => o.value === "/projects/made-up-tool")`), "the private draft has no page in the preview")
   for (const [button, name] of [["side by side", "site-preview-both"], ["mobile", "site-preview-mobile"], ["dark", "site-preview-dark"]]) {
     await tab.click(".segments button", button)
     await Bun.sleep(1500)
     await shot(tab, name)
   }
+  await tab.run(`void byText(".tick", "scroll both together").querySelector("input").click()`)
+  await tab.run(`void (window.__moved = [], addEventListener("message", (e) => e.data?.rinScroll > 0 && window.__moved.push(e.data.rinScroll)))`)
+  await tab.wheel(".stage figure[data-which=current] iframe", 500)
+  await tab.until(`window.__moved.length`)
+  await Bun.sleep(900)
+  await shot(tab, "site-preview-scrolled")
   await tab.click(".segments button", "light")
   await Bun.sleep(1500)
   await shot(tab, "site-preview-light")
@@ -1664,7 +1675,7 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
   ok(!existsSync(join(sitep, "dist")), "the preview wrote into the project")
 
   await at("site/review", ".diffs")
-  ok(await tab.run(`$$(".diffs ins").some((n) => n.textContent === "made up heading") && $$(".diffs del").some((n) => n.textContent === "rinverse")`), "the review does not say what changes")
+  ok(await tab.run(`$$(".diff-name").some((n) => n.textContent === "Homepage heading") && $$(".diffs ins").some((n) => n.textContent === "made up heading") && $$(".diffs del").some((n) => n.textContent === "rinverse")`), "the review does not say what changes")
   ok(await tab.run(`!$(".site").textContent.includes("[object")`), "something is shown as an object")
   await shot(tab, "site-review")
   await phone(tab, "site-review")
@@ -1690,7 +1701,7 @@ for (const [name, step] of wanted) {
     console.log(`ok    ${name}  (${((Date.now() - started) / 1000).toFixed(1)}s)`)
   } catch (error) {
     failed++
-    const shot = join(base, `failed-${failed}.png`)
+    const shot = join(process.env.SHOTS || base, `failed-${failed}.png`)
     await main.picture(shot).catch(() => {})
     console.log(`FAIL  ${name}\n      ${(error as Error).message.replaceAll("\n", "\n      ")}\n      picture: ${shot}`)
   }
@@ -1705,13 +1716,11 @@ sixth.server.stop(true)
 seventh.server.stop(true)
 eighth.server.stop(true)
 sites.stop()
-// the browser lets go of its profile a little after it has closed
-for (let n = 0; !failed && existsSync(base); n++) {
-  try {
-    rmSync(base, { recursive: true, force: true })
-  } catch {
+// the browser lets go of its profile a little after it has closed. KEEP=1 leaves the folders to look at
+for (const folder of process.env.KEEP ? [] : [sitep, base]) {
+  for (let n = 0; !removeTemp(folder); n++) {
     if (n > 60) {
-      console.log(`could not delete ${base}`)
+      console.log(`could not delete ${folder}`)
       break
     }
     await Bun.sleep(250)

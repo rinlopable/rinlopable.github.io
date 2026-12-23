@@ -1,0 +1,29 @@
+---
+// One list of bars. A row opens to say its share, and the topics counted in it.
+import type { Count } from "@/lib/public-stats"
+
+type Props = { title: string; rows: Count[]; of: number }
+const { title, rows, of } = Astro.props
+const max = Math.max(...rows.map((r) => r.n))
+---
+
+<div class="public-bars">
+  <h3>{title}</h3>
+  <ul>
+    {rows.map((row) => (
+      <li>
+        <details>
+          <summary>
+            <span class="label">{row.label}</span>
+            <span class="track" aria-hidden="true"><i style={`width: ${(row.n / max) * 100}%`} /></span>
+            <span class="n">{row.n}</span>
+          </summary>
+          <p>
+            {of ? Math.round((row.n / of) * 100) : 0}% of {of} in this list.
+            {row.topics && ` ${row.topics.map((t) => `${t.label} ${t.n}`).join(", ")}`}
+          </p>
+        </details>
+      </li>
+    ))}
+  </ul>
+</div>

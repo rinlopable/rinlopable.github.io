@@ -10,6 +10,10 @@ import { createApp } from "../studio/server/app"
 import { merge } from "../studio/services/site/content"
 import { assemble, createPreviews } from "../studio/services/site/preview"
 import { calendarProject, NOW } from "./fixtures/calendar"
+import { removeTemp } from "../studio/services/temp"
+import { createProject } from "../studio/services/site/projects"
+import { groupFor } from "../studio/services/statistics/engine"
+import { CATEGORIES } from "../src/lib/categories"
 
 const REPO = join(import.meta.dirname, "..")
 const FILE = "data/site-content.json"
@@ -265,7 +269,8 @@ describe("projects", () => {
   test("half filled projects and unsafe addresses are refused", async () => {
     await call("/api/site/project/create", { name: "Empty", slug: "empty" })
     const plan = await call("/api/site/project/plan", { slug: "empty", action: "publish" })
-    expect(plan.body.review.errors.length).toBe(2)
+    // only the description is missing: a project needs no address elsewhere, it has its own page
+    expect(plan.body.review.errors.length).toBe(1)
     const open = (await call("/api/site/project?slug=empty")).body
     expect((await call("/api/site/project/save", { slug: "empty", meta: { ...meta, demo: "javascript:alert(1)" }, body: "", hash: open.hash })).status).toBe(400)
     expect((await call("/api/site/project/create", { name: "x", slug: "../escape" })).status).toBe(400)
@@ -297,10 +302,32 @@ describe("public charts", () => {
     expect(JSON.stringify(stats)).not.toContain("Secret")
   })
 
+  test("short topic names fold into web on portswigger only, and keep their own name", () => {
+    const stats = publicStats([{ label: "portswigger", total: 5, groups: [{ label: "SQL injection", count: 3 }, { label: "XSS", count: 2 }] }], [])
+    expect(stats.categories).toEqual([{ label: "web", n: 5, topics: [{ label: "sql injection", n: 3 }, { label: "xss", n: 2 }] }])
+    expect(publicCategory("Open Wargame", "xss")).toBeUndefined()
+  })
+
+  test("the website and studio put the same record in the same category", () => {
+    const records = [["portswigger", "XSS"], ["portswigger", "CSRF"], ["portswigger", "SQL injection"], ["portswigger", "made up topic"], ["picoctf", "general skills"], ["pwn.college", "program security"]] as const
+    for (const [platform, topic] of records) {
+      const publicSide = publicCategory(platform, topic)
+      expect(publicSide ? CATEGORIES[publicSide] : topic.toLowerCase()).toBe(groupFor({ platform, topic }))
+    }
+  })
+
   test("a category only where it is certain", () => {
     expect(publicCategory("cryptohack", "general")).toBe("crypto")
     expect(publicCategory("portswigger", "SQL injection")).toBe("web")
     expect(publicCategory("picoctf", "general skills")).toBeUndefined()
+  })
+})
+
+describe("project addresses", () => {
+  test("one project per address, and none takes the list's own", () => {
+    expect(() => createProject(root, "Index", "index")).toThrow("taken")
+    createProject(root, "Made Up", "made-up")
+    expect(() => createProject(root, "Another", "made-up")).toThrow("already")
   })
 })
 
@@ -318,8 +345,7 @@ describe("previews", () => {
       expect(existsSync(join(copy, "drafts"))).toBe(false)
       expect(existsSync(join(copy, ".studio"))).toBe(false)
     } finally {
-      rmSync(join(copy, "node_modules"), { force: true, recursive: false })
-      rmSync(copy, { recursive: true, force: true })
+      removeTemp(copy)
     }
     expect(has("node_modules/marker")).toBe(true)
   })

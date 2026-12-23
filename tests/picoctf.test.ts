@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { collect, type Entry } from "../src/lib/activity"
 import { parseDailyCounts } from "../src/lib/picoctf"
+import { makeTemp } from "../studio/services/temp"
 
 const [day] = parseDailyCounts({ data: { "2025-07-13": 8 } }, [])
 const manual = (count: number, extra: Partial<Entry> = {}): Entry => ({
@@ -56,7 +56,7 @@ describe("picoctf daily counts", () => {
 let dir = ""
 const file = (name: string) => join(dir, name)
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "activity-pico-"))
+  dir = makeTemp("activity-pico-")
   mkdirSync(file("private/exports"), { recursive: true })
 })
 

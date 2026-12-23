@@ -82,3 +82,12 @@
 .site .og-small { min-width: 0; overflow-wrap: anywhere }
 .site .btn { white-space: normal; text-align: center }
 .site-body > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 30px }
+.diff-name { font-weight: 600 }
+.technical summary { font-size: 12px; color: var(--soft); cursor: pointer; width: fit-content }
+.technical code { font-size: 12px; overflow-wrap: anywhere }
+.reads { margin: 0; font-size: 14px; line-height: 1.9 }
+.token { color: var(--accent); border-bottom: 1px dashed currentColor }
+.put-back { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 }
+.put-back:empty { display: none }
+.tick[hidden] { display: none }
+.private-note { margin-left: 8px }

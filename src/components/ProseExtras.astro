@@ -62,7 +62,7 @@ import "@/styles/lightbox.css"
     sync(false)
   }
 
-  const images = [...document.querySelectorAll<HTMLImageElement>("prose-content img")].filter(
+  const images = [...document.querySelectorAll<HTMLImageElement>("prose-content img, .gallery img")].filter(
     (img) => !img.closest("a, button"),
   )
   if (images.length) {

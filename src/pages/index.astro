@@ -305,11 +305,33 @@ const recent = (await getWriteups({ drafts: true })).slice(0, home.recent.count)
     color: var(--accent);
     font-size: 0.72em;
     margin-left: 0.22rem;
-    transition: transform 0.5s ease;
+    position: relative;
+    transition: transform var(--motion-chart) var(--ease-out);
   }
 
-  .home .intro:hover .star {
-    transform: rotate(90deg);
+  /* two pixels of sparkle beside the name, once, while you are on it */
+  .home .star::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: -7px;
+    width: 3px;
+    height: 3px;
+    background: var(--accent);
+    box-shadow: -3px 14px 0 -0.5px var(--accent);
+    opacity: 0;
+    transition: opacity var(--motion) var(--ease-out), translate var(--motion) var(--ease-out);
+  }
+
+  @media (hover: hover) {
+    .home .intro:hover .star {
+      transform: rotate(90deg);
+    }
+
+    .home .intro:hover .star::after {
+      opacity: 1;
+      translate: 2px -2px;
+    }
   }
 
   /* DEFINITION */
@@ -325,7 +347,7 @@ const recent = (await getWriteups({ drafts: true })).slice(0, home.recent.count)
     list-style: none;
     font-family: monospace;
     letter-spacing: 0.04em;
-    transition: color 0.2s;
+    transition: color var(--motion-fast) ease;
   }
 
   .home .definition summary::-webkit-details-marker {
@@ -395,7 +417,7 @@ const recent = (await getWriteups({ drafts: true })).slice(0, home.recent.count)
       color-mix(in srgb, currentColor 55%, transparent);
 
     text-underline-offset: 4px;
-    transition: color 0.2s ease;
+    transition: color var(--motion-fast) ease;
   }
 
   .home .rin-word[aria-controls="rin-me"] {
@@ -450,7 +472,7 @@ const recent = (await getWriteups({ drafts: true })).slice(0, home.recent.count)
 
     padding: 15px;
 
-    animation: rin-in 0.13s ease-out;
+    animation: rin-in var(--motion-fast) var(--ease-out);
   }
 
   .home .rin-card b {
@@ -556,7 +578,7 @@ const recent = (await getWriteups({ drafts: true })).slice(0, home.recent.count)
     text-decoration: underline;
     text-underline-offset: 4px;
     text-decoration-color: var(--muted-foreground);
-    transition: color 0.2s;
+    transition: color var(--motion-fast) ease;
   }
 
   .home a:hover {

@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { collect, parseEntries, type WriteupSource } from "../src/lib/activity"
 import { competitions } from "../src/lib/competitions"
 import { ctfEntries, linkWriteups, mergeSolves, parseCtfd, publicEvent } from "../src/lib/ctfd"
 import { eventRow } from "../src/lib/solved-page"
+import { makeTemp } from "../studio/services/temp"
 
 const today = "2026-12-21"
 const row = (id: number, name: string, date?: string, category = "Cryptography") => ({
@@ -127,7 +127,7 @@ describe("the command", () => {
   const path = (name: string) => join(dir, name)
   const json = (name: string) => JSON.parse(readFileSync(path(name), "utf8"))
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "ctfd-"))
+    dir = makeTemp("ctfd-")
     mkdirSync(path("private/exports"), { recursive: true })
     writeFileSync(path("private/exports/demo.json"), JSON.stringify(reply(row(1, "Alpha", "2026-03-01T01:00:00Z"))))
   })

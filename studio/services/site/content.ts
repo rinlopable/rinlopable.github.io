@@ -14,6 +14,7 @@ import { check, ESSENTIAL, PAGES, type Content, type Problem } from "../../../sr
 import { Conflict, createStore, sha256, writeAtomic } from "../../server/store"
 import { Invalid } from "../backup"
 import { listWriteups } from "../writeups"
+import { fieldName } from "./names"
 import { listProjects } from "./projects"
 import { tokenOf } from "./transaction"
 import type { Changes } from "../journal"
@@ -90,12 +91,13 @@ const areaOf = (path: string): Area =>
   : path.startsWith("social") ? "sharing"
   : "words"
 
+const SECTION_NAMES: Record<string, string> = { links: "links under the intro", activity: "activity calendar", writeups: "recent write-ups", stats: "public numbers" }
 const linkText = (l: Record<string, unknown>) => `${l.label} → ${l.href ?? `your ${l.profile} profile`}${"show" in l && !l.show ? " (hidden)" : ""}`
 function listText(path: string, list: unknown[]) {
   return list.map((item) => {
     if (typeof item === "string") return item
     const o = item as Record<string, unknown>
-    if (path.endsWith("sections")) return `${o.id}${o.show ? "" : " (hidden)"}`
+    if (path.endsWith("sections")) return `${SECTION_NAMES[o.id as string] ?? o.id}${o.show ? "" : " (hidden)"}`
     return linkText(o)
   }).join("\n")
 }
@@ -222,7 +224,7 @@ export function pictureBytes(root: string, path: string) {
 export function plannedChanges(root: string) {
   const state = siteState(root)
   const changes: Changes = new Map()
-  const errors = [...state.problems.map((p) => `${p.path || "content"}: ${p.message}`)]
+  const errors = [...state.problems.map((p) => `${fieldName(p.path)}: ${p.message}`)]
   if (state.content && (state.broken || state.changes.length)) {
     changes.set(FILE, write(state.content))
     const image = state.content.social?.image
@@ -234,7 +236,7 @@ export function plannedChanges(root: string) {
   }
   return {
     changes,
-    review: { fields: state.changes, warnings: state.warnings, errors, outside: state.outside, both: state.both, files: [...changes.keys()] },
+    review: { fields: state.changes, warnings: state.warnings, errors, technical: state.problems.map((p) => p.path), outside: state.outside, both: state.both, files: [...changes.keys()] },
     token: tokenOf(root, changes),
   }
 }

@@ -46,10 +46,16 @@ const PARENTS: Record<string, { category: Category; topics: string[] }> = {
   },
 }
 
+/** the usual short forms of topics on that list. each has one meaning on this platform */
+const SHORT: Record<string, string> = {
+  sqli: "sql injection", xss: "cross-site scripting", csrf: "cross-site request forgery", ssrf: "server-side request forgery",
+  xxe: "xml external entity injection", cors: "cross-origin resource sharing", ssti: "server-side template injection",
+}
+
 export const parentOf = ({ platform, category, topic }: { platform?: string; category?: string; topic?: string }): Category | undefined => {
   const rule = !category && platform && Object.hasOwn(PARENTS, platform) ? PARENTS[platform] : undefined
   const name = topic?.toLowerCase().replace(/\s*\([a-z0-9]+\)/g, "").trim()
-  return rule && name && rule.topics.includes(name) ? rule.category : undefined
+  return rule && name && rule.topics.includes(Object.hasOwn(SHORT, name) ? SHORT[name] : name) ? rule.category : undefined
 }
 
 export const CATEGORY_KEYS = Object.keys(CATEGORIES) as [Category, ...Category[]]

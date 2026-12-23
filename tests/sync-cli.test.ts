@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { makeTemp } from "../studio/services/temp"
 
 let reply: unknown
 let requests = 0
@@ -22,7 +22,7 @@ const file = (name: string) => join(dir, name)
 const json = (name: string) => JSON.parse(readFileSync(file(name), "utf8"))
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "activity-sync-"))
+  dir = makeTemp("activity-sync-")
   mkdirSync(file("private"), { recursive: true })
   writeFileSync(file("private/accounts.json"), JSON.stringify({ cryptohack: { username: "secretname", enabled: true } }))
   writeFileSync(file("manual.json"), JSON.stringify([{ id: "m1", day: "2021-07-22", source: "cryptohack", kind: "solve", count: 3 }]))

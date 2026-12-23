@@ -692,12 +692,28 @@ the optional public numbers, and how a shared link looks.
 
 **Projects.** A draft lives in `drafts/_projects/<slug>/` (git ignores it). Publishing copies the
 text and only the pictures it uses to `src/content/projects/<slug>/`; unpublishing moves it back.
-The website shows the card (cover, title, description, dates, tags, link). The long description,
-gallery and role are kept for a project page that is not designed yet.
+Every published project has a card on `/projects` and its own page at `/projects/<slug>/`, with
+whatever you filled in: cover, links, stack, team or individual, role, what you did, the story and
+screenshots. Empty parts are left out. “see the page” in studio previews a private draft.
 
 **Public numbers.** A radar and lists of categories, platforms and competitions can be shown on the
 home page. All of them start switched off. They are calculated from what `/solved` already shows,
 never from the private statistics, so hidden platforms and names cannot reach them.
+
+## motion
+
+small and in one place: `src/styles/motion.css` for the website, `studio/app/motion.css` and
+`studio/app/motion.js` for studio. reduced motion (the system setting, or studio's own) turns it off.
+
+## temporary folders
+
+tests and previews clear their own temp folders. to see leftovers from older runs, and then
+remove only the ones that can be proved to be rinverse's:
+
+```powershell
+bun run temp
+bun run temp --remove
+```
 
 ## roadmap
 

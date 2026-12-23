@@ -109,6 +109,7 @@ export async function previewStyles(fs: SafeFs) {
     ...styleOf("src/components/ThemeToggle.astro").map((css) => css.replace(/theme-toggle/g, "none")),
     code.baseStyles,
     code.themeStyles,
+    ":root[data-still] *, :root[data-still] ::before, :root[data-still] ::after { animation: none !important; transition: none !important }",
     "a:not([href]) { cursor: default } [data-missing] { display: inline-block; padding: 8px 12px; border: 1px dashed var(--border); color: var(--muted-foreground); font-size: .9em }",
   ]
     .join("\n")

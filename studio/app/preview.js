@@ -36,7 +36,8 @@ const opened = () => ({
   details: [...main.querySelectorAll("details")].map((n) => n.open),
 })
 
-function show({ html, images, theme, blocks: keys }) {
+function show({ html, images, theme, still, blocks: keys }) {
+  document.documentElement.toggleAttribute("data-still", !!still)
   blocks = keys ?? []
   anchors = null
   for (const [ref, data] of Object.entries(images)) assets.set(ref, data)
