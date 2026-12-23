@@ -375,8 +375,13 @@ export function createPanels(desk) {
     return el("li", { class: held ? "picture held" : "picture" },
       el("div", { class: "picture-top" },
         el("button", { class: held ? "thumb covered" : "thumb", type: "button", id: `look-${key}`, "aria-label": `look at ${p.name}`, onclick: () => look(p.name, p.alt) }, desk.picture(p.name)),
-        el("div", { class: "grow" }, el("b", {}, p.name), el("span", { class: "faint" }, own ? "your own picture is used instead" : info ? `${info.width} × ${info.height} · ${info.how}` : "not from this document"),
+        el("div", { class: "grow" }, el("b", {}, p.name), el("span", { class: "faint" }, own ? "your own picture is used instead" : info ? [info.width && `${info.width} × ${info.height}`, info.how].filter(Boolean).join(" · ") : "not from this document"),
           info?.notes.filter(() => !info.held && !own).map((n) => el("span", { class: "faint" }, n.message)))),
+      info?.missing && !own && el("div", { class: "decide" },
+        el("p", {}, "the text points at ", el("code", {}, info.missing), ", and it did not come with the file."),
+        el("div", { class: "mini-actions" },
+          el("button", { class: "btn small lav", type: "button", id: `find-${key}`, onclick: () => chooseReplacement(desk, p.name) }, "choose the picture"),
+          el("button", { class: "btn small", type: "button", onclick: () => remove(s, p.name) }, "leave it out"))),
       held && el("div", { class: "decide" },
         el("p", {}, "held back: something is drawn over this picture in the document, perhaps to hide a part of it. the picture itself may still show what is underneath, like a name, a token or a flag."),
         el("div", { class: "mini-actions" },
@@ -391,7 +396,7 @@ export function createPanels(desk) {
       el("div", { class: "mini-actions" },
         el("button", { class: "back", type: "button", onclick: () => desk.reveal(s.id, p.from) }, "show in the text"),
         !held && el("button", { class: "back", type: "button", onclick: () => remove(s, p.name) }, "leave it out"),
-        !held && info && el("button", { class: "back", type: "button", onclick: () => chooseReplacement(desk, p.name) }, "replace it"),
+        !held && info && !(info.missing && !own) && el("button", { class: "back", type: "button", onclick: () => chooseReplacement(desk, p.name) }, "replace it"),
         own && el("button", { class: "back", type: "button", onclick: () => putBack(p.name) }, info?.held ? "remove mine, hold it back again" : "use the document's own again"),
         desk.work.sections.length > 1 && el("select", { class: "small", id: `move-${key}`, "aria-label": `move ${p.name} to another section`, onchange: (e) => {
           const target = desk.work.sections.find((x) => x.id === e.target.value)

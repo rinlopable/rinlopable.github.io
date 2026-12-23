@@ -3,7 +3,7 @@
   in .studio/import/, which git ignores, the website build never reads and studio's
   backups leave out:
 
-    session.json    name, size, and how far it got
+    session.json    name, size, and how far it got (markdown is ready at once)
     document.json   what the converter found
     work.json       your choices, details and edited text
     pictures/       the pictures it exported
@@ -23,6 +23,7 @@ import { Invalid } from "../backup"
 import { check, META } from "../writeups"
 import { ask, Stopped } from "./converter"
 import { type Defaults, DEFAULTS, withoutTags, ZONES } from "./metadata"
+import { MAX_FILES, readMarkdown, type Upload } from "./markdown"
 import { begin, type Document, isHeld, type Section, type Work } from "./sections"
 
 export const MAX_FILE = 100 * 1024 * 1024
@@ -34,7 +35,7 @@ const READ_SECONDS = 180
 export type Session = {
   id: string
   name: string
-  kind: "pdf" | "docx"
+  kind: "pdf" | "docx" | "markdown"
   size: number
   created: string
   touched: string
@@ -48,7 +49,7 @@ export type Session = {
 
 export const importsDir = (root: string) => join(root, ".studio", "import")
 const ID = /^[0-9a-f]{16}$/
-const PICTURE = /^[\w-]{1,60}\.(png|jpg)$/
+const PICTURE = /^[\w-]{1,60}\.(png|jpg|gif|webp)$/
 const OWN = /^own-[0-9a-f]{12}\.png$/
 const MAX_PICTURE = 20 * 1024 * 1024
 
@@ -215,6 +216,33 @@ export function createImports(root: string, now: () => Date) {
       return { id, done: read(id) }
     },
 
+    /** markdown files and their pictures. nothing has to be converted, so it is ready at once */
+    markdown(uploads: Upload[]) {
+      requireHidden(root)
+      const size = uploads.reduce((n, u) => n + u.bytes.length, 0)
+      if (size > MAX_FILE || uploads.length > MAX_FILES * 4) throw new Invalid("that is too much at once. 100 MB and 200 files at most")
+      const clean = (name: string) => name.replace(/[\\/\p{Cc}]/gu, " ").trim().slice(0, 200)
+      const read = readMarkdown(uploads.map((u) => ({ ...u, name: clean(u.name) })))
+      const id = randomBytes(8).toString("hex")
+      const folder = folderOf(root, id)
+      mkdirSync(join(folder, "pictures"), { recursive: true })
+      for (const [name, bytes] of read.pictures) writeAtomic(join(folder, "pictures", name), bytes)
+      store(root, id, "document.json", read.document)
+      // you chose these files yourself, so each one starts chosen, with its title as written
+      const work = begin(read.document)
+      work.sections = work.sections.map((s, i) => {
+        const { title, ...meta } = read.files[i]
+        return { ...s, title, chosen: true, meta }
+      })
+      // nothing to ask when every file says where it is from
+      work.setup = read.document.pieces.every((p) => p.facts?.some((f) => f.field === "event" && f.sure))
+      store(root, id, "work.json", work)
+      const names = uploads.filter((u) => /\.(md|markdown)$/i.test(u.name)).map((u) => clean(u.name))
+      const time = now().toISOString()
+      store(root, id, "session.json", { id, name: names.length === 1 ? names[0] : `${names.length} markdown files`, kind: "markdown", size, created: time, touched: time, phase: "ready", rev: 0, pages: null } satisfies Session)
+      return id
+    },
+
     retry: (id: string) => {
       if (readSession(root, id).phase === "ready") throw new Invalid("this document was already read")
       return read(id)
@@ -266,7 +294,7 @@ export function createImports(root: string, now: () => Date) {
       if (!look && isHeld(name, readDocument(root, id), readWork(root, id))) throw new Invalid("this picture is held back")
       const path = join(folderOf(root, id), "pictures", name)
       if (!existsSync(path)) throw new Invalid("no such picture")
-      return { mime: name.endsWith("png") ? "image/png" : "image/jpeg", data: readFileSync(path).toString("base64") }
+      return { mime: `image/${name.split(".").at(-1)!.replace("jpg", "jpeg")}`, data: readFileSync(path).toString("base64") }
     },
 
     /** your own picture in place of one from the document. the browser drew it again, so only pixels are left */

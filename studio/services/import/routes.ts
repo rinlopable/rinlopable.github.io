@@ -75,6 +75,14 @@ export function importRoutes(root: string, backupDir: string, now: () => Date, r
       done.catch(() => {})
       return reply(200, { id: started })
     }
+    if (pathname === "/api/import/markdown") {
+      if (Number(request.headers.get("content-length") ?? 0) > MAX_FILE + 1_000_000) throw new Invalid("100 MB at most at once")
+      const form = await request.formData().catch(() => null)
+      const files = (form?.getAll("files") ?? []).filter((f): f is File => typeof f !== "string")
+      if (!files.length) throw new Invalid("there are no files in that request")
+      const uploads = await Promise.all(files.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })))
+      return reply(200, { id: imports.markdown(uploads) })
+    }
     if (pathname === "/api/import/picture") {
       const { bytes } = await file(request)
       return reply(200, imports.replace(settled(id), url.searchParams.get("name") ?? "", bytes))

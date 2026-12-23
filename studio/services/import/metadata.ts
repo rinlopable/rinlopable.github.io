@@ -31,8 +31,10 @@ export type Defaults = {
   written?: string
   /** the time zone the document's own times are in */
   zone?: string
+  /** "yes": solved afterwards, from an archive. a new event is then not one you competed in */
+  archive?: string
 }
-export const DEFAULTS = ["event", "eventName", "stage", "start", "end", "solved", "solvedTime", "written", "zone"] as const
+export const DEFAULTS = ["event", "eventName", "stage", "start", "end", "solved", "solvedTime", "written", "zone", "archive"] as const
 
 /** what a document's own times can be in. none of these has summer time */
 export const ZONES: Record<string, number> = { "Asia/Jakarta": 7, "Asia/Makassar": 8, "Asia/Jayapura": 9, UTC: 0 }
@@ -131,7 +133,7 @@ const clean = (text: string) => text.replace(/\\([!-/:-@[-`{-~])/g, "$1").replac
 const names = (text: string) => text.split(/\s*(?:,|&|\/|;|\band\b|\bdan\b)\s*/i).map((n) => n.replace(/^@/, "").trim()).filter(Boolean)
 
 /** one labelled value as facts. one that cannot be read is kept as it stands, for you to look at */
-function factsOf(field: Label, text: string, piece: string): Fact[] {
+export function factsOf(field: Label, text: string, piece: string): Fact[] {
   const tidy = clean(text)
   // "(points: 100)" leaves its second half behind
   const raw = /^[^([]*[)\]]$/.test(tidy) ? tidy.slice(0, -1).trim() : tidy
@@ -259,6 +261,17 @@ export function factsIn(doc: Document): Facts {
   const byPiece = new Map<string, Fact[]>()
   const rows: Row[] = []
   const category = new Map<string, Fact>()
+  // every file speaks for itself, and only about itself
+  if (doc.kind === "markdown") {
+    for (const piece of doc.pieces) {
+      const own = piece.facts ?? []
+      const written = piece.text.split("\n").flatMap((line) => labelled(line, piece.id)).filter((f) => !own.some((o) => o.field === f.field))
+      byPiece.set(piece.id, [...own, ...written])
+    }
+    const made = { byPiece, rows, category }
+    known.set(doc, made)
+    return made
+  }
   let left = NEAR
   let describing = false
   let above: { level: number; fact: Fact; flat: boolean } | undefined

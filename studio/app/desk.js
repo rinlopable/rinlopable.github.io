@@ -14,14 +14,14 @@ import { createPanels, pagesText } from "./desk-panels.js"
 import { reviewDrafts } from "./desk-review.js"
 import { createViewer } from "./desk-viewer.js"
 import { discardImport } from "./import.js"
-import { effectiveTheme } from "./parts.js"
+import { previewTheme } from "./parts.js"
 import { button, formattingToolbar, group, sourceEditing } from "./source.js"
 import { act, api, confirmation, count, el, $, go, remember, send, sendFile } from "./ui.js"
 import { overview } from "./desk-overview.js"
 import { setupStep } from "./desk-setup.js"
 import { cleanup } from "./desk-cleanup.js"
 import { dateWarnings, detailsOf, eventFor, fieldWarnings, valuesOf } from "../services/import/metadata.ts"
-import { assemble, change, HELD_NOTE, isHeld, pagesOf, pieceAt, pieceMap, replacePictures, slugOf, warningsOf } from "../services/import/sections.ts"
+import { assemble, change, HELD_NOTE, isHeld, pagesOf, pieceAt, pieceMap, picturesIn, replacePictures, slugOf, warningsOf } from "../services/import/sections.ts"
 
 const SAVE_AFTER_MS = 700
 const RENDER_AFTER_MS = 350
@@ -54,6 +54,7 @@ export async function openDesk(id) {
   }
   const { document: doc } = data
   const of = pieceMap(doc)
+  const markdown = doc.kind === "markdown"
   const unsavedKey = `studio-import-unsaved:${id}`
   const placeKey = `studio-import-place:${id}`
   const tabStore = {
@@ -119,6 +120,7 @@ export async function openDesk(id) {
       if (!slug) errors.push("needs an event")
       if (!desk.details(s).category.value) errors.push("needs a category")
       if (!s.text.trim()) errors.push("has no text")
+      if (picturesIn(s.text).some((p) => !desk.work.replaced[p.name] && doc.pictures.some((x) => x.name === p.name && x.missing))) errors.push("misses a picture")
       const address = `${slug}/${s.slug || slugOf(s.title)}`
       if (slug && desk.work.sections.some((x) => x !== s && x.chosen && s.chosen && `${desk.eventOf(x).slug}/${x.slug || slugOf(x.title)}` === address)) errors.push("same address as another one")
       if (desk.found(s.id).duplicates.length) errors.push("may be a duplicate")
@@ -127,6 +129,8 @@ export async function openDesk(id) {
     },
     showSource(piece) {
       closeCover()
+      // a markdown file is its own source
+      if (markdown) { setMode("write"); return showTab("text") }
       if (prefs.doc === false) { desk.pref("doc", true); layout() }
       showTab("document")
       viewer.goTo(piece)
@@ -145,6 +149,7 @@ export async function openDesk(id) {
 
     /** a picture of the document, loaded once */
     picture(name, className = "", alt = "", { look } = {}) {
+      if (doc.pictures.some((p) => p.name === name && p.missing) && !desk.work.replaced[name]) return el("span", { class: `${className} covered`, role: "img", "aria-label": `${name}, missing` }, "missing")
       // held back means nowhere: not blurred, not small, not in the page at all
       if (!look && isHeld(name, doc, desk.work)) return el("span", { class: `${className} covered`, role: "img", "aria-label": `${name}, held back` }, "held back")
       const node = el("img", { class: className, alt })
@@ -357,8 +362,8 @@ export async function openDesk(id) {
       return desk.say("a part of this section was split off or moved, so its first version cannot be put back in one step. undo the split first.")
     }
     const fresh = assemble(pieces.flatMap((p) => of.get(p) ?? []))
-    if (fresh.text === s.text) return desk.say("this is still exactly what the converter made.")
-    if (!(await confirmation("throw away your edits to this section?", "its text goes back to what the converter made. title and details stay, and you can undo it.", "throw them away"))) return
+    if (fresh.text === s.text) return desk.say(markdown ? "this is still exactly what your file says." : "this is still exactly what the converter made.")
+    if (!(await confirmation("throw away your edits to this section?", `its text goes back to ${markdown ? "what your file says" : "what the converter made"}. title and details stay, and you can undo it.`, "throw them away"))) return
     desk.restructure("going back to the first version", change(desk.work.sections, s.id, fresh))
   }
 
@@ -467,7 +472,7 @@ export async function openDesk(id) {
 
   /* ---- rendered preview ---- */
 
-  const frame = el("iframe", { sandbox: "allow-scripts", src: "/preview.html", title: "rendered preview" })
+  const frame = el("iframe", { sandbox: "allow-scripts", allow: "clipboard-write", src: "/preview.html", title: "rendered preview" })
   let ready = false
   let sent = new Set()
   let turn = 0
@@ -485,7 +490,7 @@ export async function openDesk(id) {
       const { cover, ...meta } = valuesOf(s, desk.details(s))
       const body = replacePictures(s.text, (all, name) => (isHeld(name, doc, desk.work) ? HELD_NOTE : all))
       const shown = cover && !isHeld(cover.slice(9), doc, desk.work) ? { cover } : {}
-      const result = await send("/api/render", { body, meta: { ...meta, ...shown, title: s.title }, group: desk.eventOf(s).name, draft: true })
+      const result = await send("/api/render", { body, meta: { ...meta, ...shown, title: s.title }, group: desk.eventOf(s).name || "no event yet", draft: true })
       const fresh = {}
       await Promise.all(result.assets.filter((ref) => !sent.has(ref) && doc.pictures.some((p) => `./assets/${p.name}` === ref)).map(async (ref) => {
         desk.picture(ref.slice(9))
@@ -494,7 +499,7 @@ export async function openDesk(id) {
       }))
       if (mine !== turn || destroyed) return
       Object.keys(fresh).forEach((ref) => sent.add(ref))
-      frame.contentWindow.postMessage({ type: "show", html: result.html, images: fresh, theme: effectiveTheme(), still: document.documentElement.dataset.motion === "reduce", blocks: md.blocks(view.state.doc).map((b) => b.key) }, "*")
+      frame.contentWindow.postMessage({ type: "show", html: result.html, images: fresh, theme: previewTheme(), still: document.documentElement.dataset.motion === "reduce", blocks: md.blocks(view.state.doc).map((b) => b.key) }, "*")
       if (toTop) frame.contentWindow.postMessage({ type: "top" }, "*")
       toTop = false
       dismiss("preview")
@@ -514,7 +519,8 @@ export async function openDesk(id) {
 
   /* ---- layout ---- */
 
-  const viewer = createViewer(desk)
+  // markdown has no other document to show beside it: the text is the document
+  const viewer = markdown ? { node: el("div"), draw() {}, redraw() {}, mark() {}, goTo() {}, destroy() {} } : createViewer(desk)
   const panels = createPanels(desk)
   const chip = el("span", { class: "status", "aria-live": "polite" })
   const line = el("span", { class: "desk-line", role: "status" })
@@ -524,15 +530,15 @@ export async function openDesk(id) {
   const progress = el("button", { class: "progress-pill", type: "button", id: "desk-progress", "aria-live": "polite", onclick: () => desk.openOverview() })
   const setupButton = button("competition details", "what is the same for every challenge in this document", () => desk.openSetup())
   const modes = [["write", "markdown"], ["preview", "rendered"]].map(([name, label]) => button(label, `${label} (ctrl+alt+p switches)`, () => setMode(name), { "data-mode": name }))
-  const docToggle = button("document", "show or hide the original document", () => { desk.pref("doc", prefs.doc === false); layout() })
+  const docToggle = !markdown && button("document", "show or hide the original document", () => { desk.pref("doc", prefs.doc === false); layout() })
   const sideToggle = button("sections & details", "show or hide sections and details", () => { desk.pref("side", prefs.side === false); layout() })
-  const narrowTabs = el("div", { class: "narrow-tabs", role: "group", "aria-label": "what to show" }, [["document", "document"], ["text", "text"], ["side", "sections & details"]].map(([name, label]) =>
+  const narrowTabs = el("div", { class: "narrow-tabs", role: "group", "aria-label": "what to show" }, [!markdown && ["document", "document"], ["text", "text"], ["side", "sections & details"]].filter(Boolean).map(([name, label]) =>
     el("button", { class: "tool", type: "button", "data-tab": name, onclick: () => showTab(name) }, label)))
 
   const textPane = el("section", { class: "desk-text", "aria-label": "converted text" },
     el("div", { class: "doc-bar" }, heading, where, group(...modes), el("span", { class: "spacer" }),
-      button("find in document", "show where the cursor's text came from (ctrl+alt+o)", () => findSource(), { class: "tool find" }),
-      button("start over", "go back to what the converter made", startOver)),
+      !markdown && button("find in document", "show where the cursor's text came from (ctrl+alt+o)", () => findSource(), { class: "tool find" }),
+      button("start over", markdown ? "go back to the text of the file" : "go back to what the converter made", startOver)),
     formattingToolbar(() => view),
     el("div", { class: "pane pane-edit" }, view.dom),
     el("div", { class: "pane pane-preview" }, frame),
@@ -559,7 +565,7 @@ export async function openDesk(id) {
     listen(node, "dblclick", () => { desk.pref(key, 0); body.style.removeProperty(`--${key}`) })
     return node
   })
-  const body = el("div", { class: "desk-body" }, viewer.node, dividers[0], textPane, dividers[1], panels.node)
+  const body = el("div", { class: "desk-body" }, !markdown && viewer.node, !markdown && dividers[0], textPane, dividers[1], panels.node)
   const reviewHost = el("div", { class: "desk-review", hidden: true })
   const facts = [doc.pages && count(doc.pages, "page"), "read on this computer"].filter(Boolean).join(" · ")
   const root = el("div", { class: "editor desk" },
@@ -598,7 +604,7 @@ export async function openDesk(id) {
   function layout() {
     root.classList.toggle("no-doc", prefs.doc === false)
     root.classList.toggle("no-side", prefs.side === false)
-    docToggle.setAttribute("aria-pressed", String(prefs.doc !== false))
+    if (docToggle) docToggle.setAttribute("aria-pressed", String(prefs.doc !== false))
     sideToggle.setAttribute("aria-pressed", String(prefs.side !== false))
     for (const key of ["docWidth", "sideWidth"]) if (prefs[key]) body.style.setProperty(`--${key}`, `${prefs[key]}px`)
     view.requestMeasure()
@@ -619,6 +625,7 @@ export async function openDesk(id) {
     else render()
   }
   function findSource() {
+    if (markdown) return
     const piece = desk.currentPiece()
     if (!piece) return
     if (prefs.doc === false) { desk.pref("doc", true); layout() }
@@ -659,6 +666,8 @@ export async function openDesk(id) {
     const top = states.get(desk.current)?.top ?? 0
     requestAnimationFrame(() => { view.requestMeasure(); view.scrollDOM.scrollTop = top })
     desk.refresh()
+    // the event or the details may have changed while the page behind was covered
+    scheduleRender()
   }
 
   listen(window, "keydown", (event) => {
@@ -702,7 +711,8 @@ export async function openDesk(id) {
   const first = desk.work.sections.find((s) => s.id === desk.place.current) ?? desk.work.sections.find((s) => s.chosen) ?? desk.work.sections.find((s) => s.looks === "section") ?? desk.work.sections[0]
   load(first.id, desk.place.current === first.id && desk.place.head !== undefined ? desk.place : undefined)
   showTab("side")
-  setMode("write")
+  // markdown opens as the page it would become
+  setMode(markdown ? "preview" : "write")
   layout()
   viewer.draw()
   desk.refresh()
@@ -737,7 +747,7 @@ export async function openDesk(id) {
       const now = await api(`/api/import/progress?id=${id}`).catch(() => null)
       if (now && !saving && now.rev !== rev) conflict()
     },
-    theme: () => frame.contentWindow?.postMessage({ type: "theme", theme: effectiveTheme(), still: document.documentElement.dataset.motion === "reduce" }, "*"),
+    theme: () => frame.contentWindow?.postMessage({ type: "theme", theme: previewTheme(), still: document.documentElement.dataset.motion === "reduce" }, "*"),
     async leave() {
       if (finished || !dirty()) return true
       if (await save()) return true

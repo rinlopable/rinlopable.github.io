@@ -121,7 +121,7 @@ function lookAlikes(section: Section, work: Work, context: Context): LookAlike[]
 
 /** the same for every new event: what it is, its name, and its first day when you gave one */
 const eventFile = (event: { slug: string; name: string }, work: Work) =>
-  `${patchFrontmatter("kind: competition", { name: event.name, ...(work.defaults.start && isShared(event, work) && { start: work.defaults.start }) })}\n`
+  `${patchFrontmatter(`kind: ${work.defaults.archive ? "platform" : "competition"}`, { name: event.name, ...(work.defaults.start && isShared(event, work) && { start: work.defaults.start }) })}\n`
 
 function prepare(section: Section, work: Work, doc: Document, folder: string, context: Context, newSolve?: string): { plan: Plan; files: File[] } {
   const of = pieceMap(doc)
@@ -151,13 +151,16 @@ function prepare(section: Section, work: Work, doc: Document, folder: string, co
   const take = (name: string) => {
     if (names.has(name)) return
     const file = work.replaced[name] ?? name
-    const as = `picture-${String(names.size + 1).padStart(2, "0")}${file.slice(file.lastIndexOf("."))}`
+    // a markdown file's pictures keep the names they had
+    const stem = doc.kind === "markdown" ? name.slice(0, name.lastIndexOf(".")) : `picture-${String(names.size + 1).padStart(2, "0")}`
+    const as = `${stem}${file.slice(file.lastIndexOf("."))}`
     names.set(name, as)
     pictures.push({ name, as })
   }
   for (const p of picturesIn(section.text)) {
     const picture = doc.pictures.find((x) => x.name === p.name)
     if (!picture) errors.push(`there is no picture called ${p.name}`)
+    else if (picture.missing && !work.replaced[p.name]) errors.push(`the picture ${picture.missing} is missing. choose it, or take it out of the text`)
     else if (isHeld(p.name, doc, work)) held.push(p.name)
     else if (work.replaced[p.name] && !existsSync(join(folder, "pictures", work.replaced[p.name]))) errors.push(`your picture in place of ${p.name} is gone. choose it again`)
     else take(p.name)
@@ -169,6 +172,7 @@ function prepare(section: Section, work: Work, doc: Document, folder: string, co
     const name = meta.cover.replace("./assets/", "")
     const picture = doc.pictures.find((x) => x.name === name)
     if (!picture) errors.push("the cover is not a picture of this document")
+    else if (picture.missing && !work.replaced[name]) errors.push(`the cover ${picture.missing} is missing. choose it, or empty the cover`)
     else if (isHeld(name, doc, work)) errors.push("the cover is a picture that is still held back")
     else {
       take(name)
@@ -201,7 +205,7 @@ function prepare(section: Section, work: Work, doc: Document, folder: string, co
     files: [
       ...pictures.map(({ name, as }) => ({ path: `drafts/${id}/assets/${as}`, data: new Uint8Array(readFileSync(join(folder, "pictures", work.replaced[name] ?? name))) })),
       // the text goes last: until it is there, nothing shows up as a draft
-      { path: `drafts/${id}/index.md`, data: `---\n${[...rest, draft].join("\n")}\n---\n\n${body.trim()}\n` },
+      { path: `drafts/${id}/index.md`, data: `---\n${[...rest, draft].join("\n")}\n---\n\n${body.replace(/^(?:[ \t]*\n)+/, "").replace(/\n+$/, "")}\n` },
     ],
   }
 }

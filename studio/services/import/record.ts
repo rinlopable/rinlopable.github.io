@@ -57,7 +57,7 @@ export function recordPlan(root: string, items: Item[], work: Work, now: Date) {
     }
     if (choice === "draft") return result
     if (!event.slug || !title) return { ...result, problem: "its title and event come first" }
-    if ((choices.find((c) => c.slug === event.slug)?.kind ?? "competition") !== "competition") return { ...result, problem: `“${event.name}” is not a competition, so it has no competition solves` }
+    if ((choices.find((c) => c.slug === event.slug)?.kind ?? (work.defaults.archive ? "platform" : "competition")) !== "competition") return { ...result, problem: `“${event.name}” is not a competition, so it has no competition solves` }
     const input: AddRow = { row, uid, decision: choice === "other" ? "add" : "" }
     let group = bySlug.get(event.slug)
     if (!group) {

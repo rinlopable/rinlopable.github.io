@@ -8,7 +8,7 @@
   change returns a new list; undo is keeping the old one.
 */
 
-import type { Defaults } from "./metadata"
+import type { Defaults, Fact } from "./metadata"
 
 export type Note = { kind: string; level: "check" | "info"; message: string }
 export type Piece = {
@@ -23,10 +23,13 @@ export type Piece = {
   pictures: string[]
   notes: Note[]
   level?: number
+  /** what a markdown file's frontmatter says */
+  facts?: Fact[]
 }
-export type Picture = { name: string; width: number; height: number; how: string; held: boolean; notes: Note[] }
+/** `missing` is the path a markdown file named, for a picture that did not come with it */
+export type Picture = { name: string; width: number; height: number; how: string; held: boolean; notes: Note[]; missing?: string }
 export type Document = {
-  kind: "pdf" | "docx"
+  kind: "pdf" | "docx" | "markdown"
   pages: number | null
   pieces: Piece[]
   pictures: Picture[]

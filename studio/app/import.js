@@ -1,8 +1,10 @@
 // The import center: choosing a document, reading it, and coming back to one you started.
-import { act, ago, api, confirmation, count, el, $, go, notice, send, sendFile, section, size, when } from "./ui.js"
+import { act, ago, api, confirmation, count, el, $, go, notice, send, sendFile, sendFiles, section, size, when } from "./ui.js"
 import { openDesk } from "./desk.js"
 
-const TYPES = { pdf: "pdf", docx: "word document" }
+const TYPES = { pdf: "pdf", docx: "word document", markdown: "markdown" }
+const IS_MARKDOWN = /\.(md|markdown)$/i
+const IS_PICTURE = /\.(png|jpe?g|gif|webp)$/i
 const MAX = 100 * 1024 * 1024
 
 export const discardImport = async (id, name, after) => {
@@ -19,12 +21,12 @@ for (const type of ["dragover", "drop"]) {
   })
 }
 
-/** a box that takes one file, by dropping or choosing it */
+/** a box that takes files, by dropping or choosing them */
 export function dropBox(accept, take, ...content) {
-  const input = el("input", { type: "file", accept, hidden: true, onchange: (e) => {
-    const [file] = e.target.files
+  const input = el("input", { type: "file", accept, multiple: true, hidden: true, onchange: (e) => {
+    const files = [...e.target.files]
     e.target.value = ""
-    if (file) take(file)
+    if (files.length) take(files)
   } })
   let depth = 0
   const over = (on) => box.classList.toggle("over", on)
@@ -37,18 +39,22 @@ export function dropBox(accept, take, ...content) {
       depth = 0
       over(false)
       const files = [...e.dataTransfer.files]
-      if (files.length > 1) return notice("one document at a time, please.", true)
-      if (files[0]) take(files[0])
+      if (files.length) take(files)
     },
-  }, content.flat(), el("button", { class: "btn solid", type: "button", onclick: () => input.click() }, "choose a file"), input)
+  }, content.flat(), el("button", { class: "btn solid", type: "button", onclick: () => input.click() }, "choose files"), input)
   return box
 }
 
-function refusal(file) {
-  if (/\.doc$/i.test(file.name)) return "this is an old .doc file. open it in word, save it as .docx, and import that."
-  if (!/\.(pdf|docx)$/i.test(file.name)) return `studio can read .pdf and .docx files, and “${file.name}” is neither.`
-  if (file.size > MAX) return "this file is larger than 100 MB."
-  if (!file.size) return "this file is empty."
+function refusal(files) {
+  const markdown = files.some((f) => IS_MARKDOWN.test(f.name))
+  const old = files.find((f) => /\.doc$/i.test(f.name))
+  if (old) return "this is an old .doc file. open it in word, save it as .docx, and import that."
+  const odd = files.find((f) => !(markdown ? IS_MARKDOWN.test(f.name) || IS_PICTURE.test(f.name) : /\.(pdf|docx)$/i.test(f.name)))
+  if (odd) return markdown ? `markdown files go in together with their pictures only, and “${odd.name}” is neither.` : IS_PICTURE.test(odd.name) ? "pictures go in together with their .md file. choose them both at once." : `studio can read .md, .pdf and .docx files, and “${odd.name}” is none of those.`
+  if (!markdown && files.length > 1) return "one pdf or word document at a time, please. markdown files can come many at once."
+  if (files.reduce((n, f) => n + f.size, 0) > MAX) return markdown ? "that is more than 100 MB at once." : "this file is larger than 100 MB."
+  const empty = files.find((f) => !f.size)
+  if (empty) return `“${empty.name}” is empty.`
 }
 
 function setupBox(status, again) {
@@ -89,12 +95,14 @@ export async function importPage(makeCat) {
   if (location.hash !== "#/import") return
   const top = el("div", { class: "drop-place" }, el("div", { class: "drop waiting" }, el("p", { class: "soft" }, "looking for the converter…")))
 
-  async function take(file) {
-    const problem = refusal(file)
+  async function take(files) {
+    const problem = refusal(files)
     if (problem) return notice(problem, true)
-    top.replaceChildren(el("div", { class: "drop waiting", role: "status" }, el("p", {}, file.name), el("p", { class: "soft" }, `opening ${size(file.size)}…`)))
+    const total = files.reduce((n, f) => n + f.size, 0)
+    top.replaceChildren(el("div", { class: "drop waiting", role: "status" }, el("p", {}, files.length === 1 ? files[0].name : count(files.length, "file")), el("p", { class: "soft" }, `opening ${size(total)}…`)))
     try {
-      go(`#/import/${(await sendFile("/api/import/file", file)).id}`)
+      const markdown = files.some((f) => IS_MARKDOWN.test(f.name))
+      go(`#/import/${(await (markdown ? sendFiles("/api/import/markdown", files) : sendFile("/api/import/file", files[0]))).id}`)
     } catch (error) {
       await look()
       notice(error.message, true)
@@ -102,9 +110,13 @@ export async function importPage(makeCat) {
   }
   async function look() {
     const status = await api("/api/import/converter")
-    top.replaceChildren(status.ready
-      ? dropBox(".pdf,.docx", take, el("p", { class: "drop-title" }, "drop an old writeup here"), el("p", { class: "soft" }, "a .pdf or .docx, up to 100 MB and 300 pages"))
-      : setupBox(status, look))
+    const pictures = ".png,.jpg,.jpeg,.gif,.webp"
+    const title = el("p", { class: "drop-title" }, "drop an old writeup here")
+    const local = el("p", { class: "hint" }, "pictures in a markdown file come along when you choose them together with it.")
+    // markdown needs no converter, so it works before that is set up
+    top.replaceChildren(...(status.ready
+      ? [dropBox(`.md,.markdown,.pdf,.docx,${pictures}`, take, title, el("p", { class: "soft" }, "markdown (.md, as many as you like), or one .pdf or .docx up to 100 MB and 300 pages"), local)]
+      : [dropBox(`.md,.markdown,${pictures}`, take, title, el("p", { class: "soft" }, "markdown files (.md), as many as you like"), local), setupBox(status, look)]))
   }
 
   const row = (s) => {
@@ -127,7 +139,7 @@ export async function importPage(makeCat) {
       section("good to know", undefined, el("ul", { class: "plain" },
         el("li", {}, "everything is read on this computer. nothing is uploaded."),
         el("li", {}, "nothing is chosen for you, and nothing is published."),
-        el("li", {}, "scans cannot be read: there has to be real text."),
+        el("li", {}, "markdown is kept as you wrote it. scans cannot be read: there has to be real text."),
         el("li", {}, `an unfinished import waits in .studio/import, which git ignores. copies of the document go after ${keepDays} days without use, your choices and edits stay until you finish or discard it.`))))))
   await look().catch((error) => notice(error.message, true))
 }
