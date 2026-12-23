@@ -22,6 +22,7 @@ import { settingsPage } from "./settings.js"
 import { sitePage } from "./site.js"
 import { prefs, take, weekStart } from "./prefs.js"
 import { foldedFrom, GROUPS, pageOf, PHONE } from "./nav.js"
+import { closeAssist, helpPage, openCreate, openSearch, placeHelp, setUp } from "./assist.js"
 
 const root = document.documentElement
 /** the open editor: it survives a lock, and is asked before you leave it */
@@ -33,12 +34,12 @@ const FOLDED = "studio-groups"
 let folded = foldedFrom(localStorage.getItem(FOLDED))
 const ITEMS = GROUPS.flatMap(([, items]) => items)
 
-const navItem = ([name, icon, to], here, label = name) =>
+const navItem = ([name, icon, to], here) =>
   el(
     "button",
     { class: "nav", type: "button", title: name, "aria-current": name === here ? "page" : undefined, onclick: () => (closeSheet(), go(to)) },
     drawing("icon", art.icons[icon]),
-    el("span", { class: "label" }, label),
+    el("span", { class: "label" }, name),
   )
 
 /** a folded group still shows the page you are on */
@@ -62,9 +63,11 @@ function navGroup([group, items], here) {
 function sidebar() {
   const here = pageOf(route)
   $("#nav").replaceChildren(...GROUPS.map((group) => navGroup(group, here)))
-  const quick = PHONE.map((name) => ITEMS.find(([n]) => n === name))
+  $("#create").hidden = $("#find").hidden = false
+  const quick = PHONE.map((name) => navItem(ITEMS.find(([n]) => n === name), here))
+  const plus = el("button", { class: "plus", type: "button", "aria-label": "create", "aria-haspopup": "dialog", onclick: openCreate }, "+")
   $("#dock").replaceChildren(
-    ...quick.map((item) => navItem(item, here, item[0] === "competitions" ? "compete" : item[0])),
+    ...quick.slice(0, 2), plus, ...quick.slice(2),
     el("button", { class: "nav", type: "button", "aria-haspopup": "dialog", "aria-current": PHONE.includes(here) ? undefined : "true", onclick: openSheet }, drawing("icon", art.icons.window), el("span", { class: "label" }, "all")),
   )
 }
@@ -78,6 +81,7 @@ function openSheet() {
     "dialog",
     { id: "sheet", "aria-label": "all pages" },
     el("div", { class: "sheet-head" }, el("h2", {}, "everything"), el("button", { class: "quiet", type: "button", "aria-label": "close", onclick: closeSheet }, "✕")),
+    el("button", { class: "btn sheet-find", type: "button", onclick: () => (closeSheet(), openSearch()) }, "search…"),
     el("nav", { "aria-label": "all pages" }, GROUPS.map(([group, items]) => el("div", { class: "group" }, el("h3", {}, group), el("div", { class: "group-items" }, items.map((item) => navItem(item, here)))))),
     el("div", { class: "sheet-foot" },
       el("button", { class: "btn", type: "button", onclick: theme }, "◐ theme"),
@@ -91,6 +95,9 @@ function openSheet() {
 /** nothing to go to while locked */
 function clearNav() {
   closeSheet()
+  closeAssist()
+  $("#page-help")?.remove()
+  $("#create").hidden = $("#find").hidden = true
   $("#nav").replaceChildren()
   $("#dock").replaceChildren()
 }
@@ -350,13 +357,24 @@ function closeEditor() {
 }
 
 onLocked(() => {
+  // whatever was searched or offered goes first
+  closeAssist()
   // with a write-up open, the text stays on screen
-  if (editor) return editor.locked()
+  if (editor) return (clearNav(), editor.locked())
   clearNav()
   message(LOCKED)
 })
 
+/** something to open once a page is there, so it is never opened over unsaved words */
+let waiting = null
+const openThen = (to, run) => {
+  if (route === to) return run()
+  waiting = { to, run }
+  go(to)
+}
+
 async function show() {
+  closeAssist()
   closeEditor()
   guard.dirty = () => false
   // the import desk and a phone-width window need the room. your own choice comes back afterwards
@@ -392,9 +410,14 @@ async function show() {
     else if (route.startsWith("#/statistics")) await statisticsPage()
     else if (/^#\/site(\/|$)/.test(route)) await sitePage()
     else if (route === "#/backups") await showBackups()
+    else if (/^#\/help(\/|$)/.test(route)) helpPage()
     else if (/^#\/settings(\/|$)/.test(route)) await settingsPage()
     else await showDashboard()
     wakeCat()
+    placeHelp(route)
+    const next = waiting
+    waiting = null
+    if (next?.to === route) await next.run()
   } catch (error) {
     if (error.status !== 401) message(`something went wrong: ${error.message}`)
   }
@@ -410,7 +433,10 @@ async function navigate() {
   const next = location.hash || "#/"
   if (next === route || !signedIn()) return
   // unsaved words are saved first, or you are asked
-  if (!(await mayLeave())) return history.replaceState(null, "", route)
+  if (!(await mayLeave())) {
+    waiting = null
+    return history.replaceState(null, "", route)
+  }
   route = next
   await show()
 }
@@ -446,7 +472,8 @@ async function open() {
     // signing in again with a write-up open: carry on where you were
     if (editor) {
       sidebar()
-      return editor.resume()
+      await editor.resume()
+      return placeHelp(route)
     }
     await show()
     // off unless you turned it on. the page is there already, so nothing waits for it
@@ -482,6 +509,9 @@ async function askToLock() {
   await lock()
 }
 $("#theme").addEventListener("click", theme)
+$("#create").addEventListener("click", openCreate)
+$("#find").addEventListener("click", openSearch)
+setUp({ theme, lock: askToLock, then: openThen })
 $("#lock").addEventListener("click", askToLock)
 
 /* nobody here for a while: saved, locked, and off the screen */

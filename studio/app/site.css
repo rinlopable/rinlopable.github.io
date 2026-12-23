@@ -91,3 +91,5 @@
 .put-back:empty { display: none }
 .tick[hidden] { display: none }
 .private-note { margin-left: 8px }
+/* coming in through projects: the draft bar only when something waits to be applied */
+.tab-projects-page .draft-bar:not(:has([data-dirty])) { display: none }

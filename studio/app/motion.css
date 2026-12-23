@@ -97,3 +97,9 @@ input:is([type="checkbox"], [type="radio"]) { transition: scale var(--motion-pre
   :root:not([data-motion="reduce"]) .media-grid .media-item:hover .shot img { scale: 1.03 }
 }
 .nav:focus-visible .icon { translate: 2px 0 }
+
+/* panels arrive quietly. the search is used too often to move at all */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduce"]) dialog.assist:not(.search-panel)[open] { animation: panel-in var(--motion) var(--ease-out) }
+}
+@keyframes panel-in { from { opacity: 0; translate: 0 6px } }

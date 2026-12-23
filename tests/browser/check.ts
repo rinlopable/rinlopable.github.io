@@ -11,6 +11,7 @@ import sharp from "sharp"
 import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { startStudio } from "../../studio/server/app"
+import { createProject } from "../../studio/services/site/projects"
 import { emptyRow } from "../../studio/services/practice/rows"
 import { type Op, planPractice, practiceOf } from "../../studio/services/practice/service"
 import { accounts, ctfdSolve, type Hack, hack, platforms, pwn, savedHacks, savedPwns, TOKEN } from "../fixtures/platforms"
@@ -1818,13 +1819,13 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
 
   await tab.click(head("website"))
   ok(!(await shown("projects")) && !(await shown("site editor")), "a folded group still lists its pages")
-  await open(tab, "site/projects", ".site .tabs")
+  await open(tab, "site/projects", ".tab-projects-page")
   ok((await shown("projects")) && !(await shown("site editor")), "the page you are on should show in its folded group, and only that one")
   ok((await current()) === "projects", `projects should be the current page, not ${await current()}`)
   ok((await tab.run(`$("#main h1").textContent`)) === "projects", "the projects page should say so")
   await shot(tab, "nav-folded-projects-light")
   await tab.reload()
-  await tab.until(`$(".site .tabs") && $(".group-head")`)
+  await tab.until(`$(".tab-projects-page") && $(".group-head")`)
   ok((await tab.run(`$('${head("website")}').getAttribute("aria-expanded")`)) === "false", "the fold was forgotten after a reload")
   await tab.click('#nav .nav[title="upcoming"]')
   await tab.until(`$(".page.up")`)
@@ -1842,13 +1843,13 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
 
   await tab.size(390, 844)
   await open(tab, "", ".home")
-  ok((await tab.run(`$("#side").getClientRects().length === 0 && $$("#dock .nav").length === 5`)), "a phone should have the bar and no sidebar")
+  ok((await tab.run(`$("#side").getClientRects().length === 0 && $$("#dock > *").map((e) => e.getAttribute("title") ?? e.textContent).join() === "home,write-ups,+,practice,all"`)), "a phone should have home, write-ups, create, practice, all, and no sidebar")
   for (const theme of ["dark", "light"]) {
     await look(theme)
     await shot(tab, `nav-phone-home-${theme}`)
     await tab.click("#dock .nav", "all")
     await tab.until(`$("#sheet")?.open`)
-    ok((await tab.run(`$$("#sheet .nav").length`)) === 13, "everything should be in the sheet")
+    ok((await tab.run(`$$("#sheet .nav").length`)) === 14, "everything should be in the sheet")
     ok(await tab.run(`["theme", "lock studio"].every((t) => byText("#sheet .btn", t))`), "theme and lock belong in the sheet")
     await shot(tab, `nav-phone-all-${theme}`)
     await tab.click("#sheet .quiet")
@@ -1875,6 +1876,153 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
   await tab.until(`!$("#sheet") && $("#main").textContent.includes("studio is locked") && !$("#dock .nav") && !$("#nav .nav")`)
   await shot(tab, "nav-phone-locked")
   await tab.size(1366, 768)
+}], ["create, search and help: eight choices, words in two languages, keys that stay out of the way, and nothing while locked", async (tab) => {
+  const look = (theme: string) => tab.run(`void (document.documentElement.dataset.theme = "${theme}")`)
+  const press = (key: string, more = "") => tab.run(`void (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true, cancelable: true, ${more} }))`)
+  const ctrlK = () => press("k", `code: "KeyK", ctrlKey: true`)
+  const type = async (words: string) => { await tab.run(`void ($(".search-panel input").value = ${JSON.stringify(words)}, $(".search-panel input").dispatchEvent(new Event("input")))`); await Bun.sleep(60) }
+  const gone = () => tab.until(`!$("dialog.assist")`)
+  const noOverflow = async (what: string) => ok((await tab.run(`(() => { const d = $("dialog.assist[open]"); return d ? d.scrollWidth - d.clientWidth : document.documentElement.scrollWidth - innerWidth })()`)) <= 0, `${what} scrolls sideways`)
+  const OWN = "drafts/demo-ctf-2026/kite-string/index.md"
+  put(`project/${OWN}`, "---\ntitle: Kite String\ncategory: crypto\ndraft: true\n---\n\nlet it out slowly.\n")
+  await tab.goto(link())
+  await tab.size(1366, 768)
+  await tab.until(`$(".home") || $("#main")`)
+  await open(tab, "", ".home")
+  await tab.until(`!$("#create").hidden`)
+
+  for (const theme of ["dark", "light"]) {
+    await look(theme)
+    await tab.click("#create")
+    ok((await tab.run(`$$(".create-panel [data-create]").length`)) === 8, "create should offer eight things")
+    await shot(tab, `create-${theme}`)
+    await tab.click(".create-panel .quiet")
+    await gone()
+    await ctrlK()
+    await tab.until(`$(".search-panel") && !$(".assist-state").textContent`)
+    await shot(tab, `search-empty-${theme}`)
+    await type("kite")
+    ok(await tab.run(`$$(".hit-group h3").map((h) => h.textContent).includes("write-ups") && $$(".hit-row").some((h) => h.textContent.includes("Kite String"))`), "your write-up was not found")
+    await shot(tab, `search-${theme}`)
+    await type("lomba")
+    ok(await tab.run(`$$(".hit-row b").some((b) => b.textContent === "I participated in a competition")`), "lomba found nothing about competitions")
+    await type("not showing on website")
+    ok((await tab.run(`$(".hit-row[aria-selected=true] b").textContent`)) === "why is my write-up not on the website?", "the website question should come first")
+    await type("qqqzzz")
+    ok(await tab.run(`!!$(".no-hits")`), "no empty state")
+    await tab.run(`void $("dialog.assist").close()`)
+    await gone()
+    await tab.click("#page-help")
+    await shot(tab, `help-${theme}`)
+    await tab.run(`void $("dialog.assist").close()`)
+    await gone()
+  }
+
+  // the keyboard: arrows move, enter goes, and what you used is remembered without any names
+  await open(tab, "", ".home")
+  ok(await tab.run(`$("#nav").scrollHeight <= $("#nav").clientHeight`), "the sidebar has to be scrolled at 768px")
+  await ctrlK()
+  await type("statistics")
+  await press("Enter")
+  await tab.until(`location.hash === "#/statistics" && !$("dialog.assist")`)
+  await press("/")
+  await tab.until(`$(".search-panel")`)
+  await type("")
+  ok((await tab.run(`$(".hit-group h3").textContent`)) === "recent" && (await tab.run(`$(".hit-row b").textContent`)) === "statistics", "recent actions are missing")
+  await press("ArrowDown")
+  ok((await tab.run(`$$(".hit-row").findIndex((h) => h.getAttribute("aria-selected") === "true")`)) === 1, "arrow down should move: " + await tab.run(`JSON.stringify([$$(".hit-row").map((h) => h.getAttribute("aria-selected")), document.activeElement?.outerHTML.slice(0, 120)])`))
+  await type("kite string")
+  await press("Enter")
+  await tab.until(`$(".pane-edit .cm-content")`)
+  ok(!(await tab.run(`localStorage.getItem("studio-recent").includes("Kite")`)), "a record's name was kept in the browser")
+
+  // in the text, ctrl+k stays a link, and single keys are just letters
+  await tab.run(`void $(".pane-edit .cm-content").focus()`)
+  await ctrlK()
+  await press("c")
+  await Bun.sleep(150)
+  ok(!(await tab.run(`!!$("dialog.assist")`)), "a shortcut opened over the editor's own")
+  ok((await tab.run(`$("#page-help").getAttribute("aria-label")`)) === "help for editor", "the editor has no help of its own")
+  await shot(tab, "help-in-editor")
+  // words typed and then left through create are saved first
+  await write(tab, "KEPT THROUGH CREATE ")
+  await tab.click("#create")
+  await tab.click('[data-create="writeup"]')
+  await tab.until(`$("#f-title")`)
+  ok(text(OWN).includes("KEPT THROUGH CREATE"), "leaving through create lost words")
+
+  // each choice lands on a real page or a real form
+  const choose = async (id: string, ready: string) => {
+    await open(tab, "", ".home")
+    await tab.click("#create")
+    await tab.click(`[data-create="${id}"]`)
+    await tab.until(ready)
+    await tab.run(`void [...document.querySelectorAll("dialog[open]")].forEach((d) => (d.leave ? d.leave(null) : d.close()))`)
+  }
+  await choose("practice", `location.hash === "#/practice/add" && $(".entry")`)
+  await choose("import", `location.hash === "#/import" && $(".drop input")`)
+  await choose("upcoming", `location.hash === "#/calendar/upcoming" && $("#u-name")`)
+  await choose("project", `location.hash === "#/site/projects" && $("#project-name")`)
+  await choose("competition", `$(".assist h2")?.textContent === "a competition"`)
+  await choose("media", `$(".assist h2")?.textContent === "which draft is it for?"`)
+  await choose("old", `$(".assist")?.textContent.includes("not built yet") && !$('.assist a[href="#/competitions/add"]')`)
+  cpSync(join(REPO, "data/site-content.json"), join(root, "data/site-content.json"))
+  createProject(root, "Tiny Tool", "tiny-tool")
+  await open(tab, "", ".home")
+  await open(tab, "site/projects", ".site .site-group")
+  ok((await tab.run(`$("#main").textContent`)).includes("Tiny Tool"), "the made-up project is not listed")
+  ok(!(await tab.run(`!!$('nav[aria-label="site sections"]')`)), "projects should not carry the site editor's tabs")
+  await shot(tab, "projects-dedicated")
+
+  await open(tab, "help", ".help-center")
+  await tab.run(`void ($(".help-center input").value = "backup", $(".help-center input").dispatchEvent(new Event("input")))`)
+  ok(await tab.run(`$$(".answer summary").some((s) => s.textContent.includes("back up"))`), "the help center did not find backup")
+  await shot(tab, "help-center")
+  await open(tab, "help/0", ".help-center")
+  ok(await tab.run(`$(".answer[open] summary").textContent.includes("not on the website")`), "a question from search should arrive open")
+
+  // less motion: the panel does not move
+  await tab.run(`void (document.documentElement.dataset.motion = "reduce")`)
+  await tab.click("#create")
+  ok((await tab.run(`getComputedStyle($("dialog.assist")).animationName`)) === "none", "the panel moves although motion is off")
+  await tab.run(`void ($("dialog.assist").close(), delete document.documentElement.dataset.motion)`)
+
+  await tab.size(390, 844)
+  for (const theme of ["dark", "light"]) {
+    await look(theme)
+    await open(tab, "", ".home")
+    await tab.click("#dock .plus")
+    await noOverflow("create on a phone")
+    await shot(tab, `phone-create-${theme}`)
+    await tab.run(`void $("dialog.assist").close()`)
+    await gone()
+    await tab.click("#dock .nav", "all")
+    await tab.click("#sheet .sheet-find")
+    await type("kite")
+    await noOverflow("search on a phone")
+    await shot(tab, `phone-search-${theme}`)
+    await tab.run(`void $("dialog.assist").close()`)
+    await gone()
+    await tab.click("#page-help")
+    await noOverflow("help on a phone")
+    await shot(tab, `phone-help-${theme}`)
+    await tab.run(`void $("dialog.assist").close()`)
+    await gone()
+  }
+  await tab.size(1366, 768)
+
+  // locked: the open search goes, and nothing opens again
+  await open(tab, "", ".home")
+  await ctrlK()
+  await type("kite")
+  await tab.run(`void $$(".hit-row").length`)
+  await tab.run(`void $("#lock").click()`)
+  await tab.until(`$("#main").textContent.includes("studio is locked")`)
+  ok(await tab.run(`!$("dialog.assist") && !$("#page-help") && $("#create").hidden && $("#find").hidden && !$("#main").textContent.includes("Kite")`), "something stayed after locking")
+  await ctrlK()
+  await press("c")
+  await Bun.sleep(150)
+  ok(!(await tab.run(`!!$("dialog.assist")`)), "a panel opened while locked")
 }])
 let failed = 0
 const main = await signIn()

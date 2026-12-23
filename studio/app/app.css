@@ -48,7 +48,7 @@ nav, .side-foot { display: flex; flex-direction: column; gap: 2px }
 #nav { flex: 1; min-height: 0; overflow: hidden auto; gap: 10px }
 .side-foot { padding-top: 10px; border-top: 1px solid var(--line) }
 .group-items { display: flex; flex-direction: column; gap: 2px }
-.group-head { display: flex; justify-content: space-between; width: 100%; padding: 3px 9px; border-radius: 6px; font-size: 11.5px; color: var(--faint) }
+.group-head { display: flex; justify-content: space-between; width: 100%; padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--soft) }
 .group-head:hover { color: var(--text); background: var(--raise) }
 .chev::before { content: "▾" }
 .folded .chev::before { content: "▸" }
@@ -78,7 +78,7 @@ nav, .side-foot { display: flex; flex-direction: column; gap: 2px }
 .sheet-head { display: flex; align-items: center; justify-content: space-between }
 .sheet-head h2 { font-size: 17px }
 #sheet nav { gap: 12px; margin-top: 10px }
-#sheet h3 { font-size: 11.5px; font-weight: 400; color: var(--faint); padding: 0 9px 4px }
+#sheet h3 { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--soft); padding: 0 9px 4px }
 #sheet .group-items { display: grid; grid-template-columns: 1fr 1fr }
 #sheet .nav { min-height: 44px; justify-content: flex-start; padding: 6px 9px }
 .sheet-foot { display: flex; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line) }
@@ -342,3 +342,66 @@ iframe[src="/preview.html"]:not([data-shown]) { visibility: hidden }
 .menu-items.left { right: auto; left: 0 }
 .menu-items :is(a, button) { padding: 6px 10px; border-radius: 5px; text-align: left; font-size: 13px; color: var(--text); text-decoration: none; white-space: nowrap }
 .menu-items :is(a, button):is(:hover, :focus-visible) { background: var(--raise); color: var(--lav) }
+
+/* create, search and help */
+#create { justify-content: center; gap: 8px; width: 100% }
+#find { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--faint); font-size: 13px }
+#find:hover { border-color: var(--lav) }
+kbd { font: 11px PlexMono, monospace }
+.collapsed #create, .collapsed #find { justify-content: center; padding: 4px }
+.collapsed #find kbd { display: none }
+.collapsed #find::after { content: "⌕"; font-size: 17px }
+.help-dot { width: 26px; height: 26px; flex: none; border: 1px solid var(--line); border-radius: 50%; color: var(--soft); background: var(--bg); font-size: 13px; line-height: 1 }
+.help-dot:hover { border-color: var(--lav); color: var(--lav) }
+.help-dot.corner { position: fixed; top: 6px; right: 12px; z-index: 6 }
+dialog.assist { margin: auto; width: min(520px, calc(100vw - 24px)); max-height: min(88vh, 760px); overflow: auto; padding: 18px 20px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 14px }
+dialog.assist::backdrop { background: #0009 }
+dialog.assist h3 { margin: 16px 0 4px; font-size: 13px }
+.assist-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px }
+.assist-head h2 { font-size: 18px }
+dialog.assist .actions { margin-top: 14px; align-items: center }
+.choices { display: grid; gap: 2px; list-style: none }
+.choices li { border: 0; padding: 0; min-height: 0 }
+.choices button { display: flex; gap: 12px; align-items: center; width: 100%; min-height: 46px; padding: 6px 10px; border-radius: 9px; text-align: left }
+.choices button:hover, .choices button:focus-visible { background: var(--lav-bg) }
+.choices b { display: block; font-weight: 500 }
+.choices small { display: block; color: var(--faint); font-size: 12px }
+dialog.assist.search-panel { margin-top: 9vh; width: min(600px, calc(100vw - 24px)); padding: 8px; max-height: 80vh }
+.search-panel > input[type="search"] { width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 10px 12px; min-height: 44px }
+.search-panel > input[type="search"]:focus-visible { outline: none; border-bottom-color: var(--lav) }
+.hit-group h3 { margin: 10px 12px 2px !important; font-size: 11.5px !important; color: var(--soft) }
+.hit-row { display: block; width: 100%; padding: 6px 12px; border-radius: 8px; text-align: left; overflow-wrap: anywhere }
+.hit-row b { display: block; font-weight: 500 }
+.hit-row small { color: var(--faint); font-size: 12px }
+.hit-row[aria-selected="true"] { background: var(--lav-bg) }
+.no-hits { padding: 16px 12px }
+.assist-state, .keys { padding: 4px 12px; font-size: 12px }
+.assist-state:empty { display: none }
+dialog.assist.help-panel { margin: 0 0 0 auto; width: min(400px, 100vw); height: 100vh; max-height: 100vh; border-radius: 0; border-width: 0 0 0 1px }
+.can { padding-left: 18px; list-style: square }
+.can li { display: list-item; border: 0; min-height: 0; padding: 2px 0 }
+.help-facts div { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px }
+.help-facts dt { color: var(--faint) }
+.help-center > input { width: 100% }
+.answers ol, .answer ol { padding-left: 20px; margin: 4px 0 8px }
+.answer ol li { display: list-item; border: 0; min-height: 0; padding: 2px 0 }
+.answers details, .help-center section > details { margin-bottom: 4px }
+#dock .plus { align-self: center; justify-self: center; width: 52px; height: 42px; border-radius: 14px; background: var(--lav); color: var(--bg); font-size: 26px; line-height: 1 }
+.sheet-find { width: 100%; justify-content: flex-start; color: var(--faint); margin-top: 10px; min-height: 44px }
+@media (max-width: 700px) {
+  .help-dot.corner { top: 4px; right: 8px }
+  dialog.assist:not(.help-panel):not(.search-panel) { margin: auto 0 0; width: 100%; max-width: 100%; border-radius: 16px 16px 0 0 }
+  dialog.assist.search-panel { margin-top: 8px }
+  .search-panel .keys { display: none }
+  .editor-top .help-dot { width: 24px; height: 24px }
+}
+
+/* a laptop-height window: everything stays in sight without scrolling the sidebar */
+@media (min-width: 701px) and (max-height: 860px) {
+  #side { gap: 6px; padding-block: 10px }
+  #nav { gap: 2px }
+  #nav .nav { min-height: 27px; padding-block: 2px }
+  #nav .group-head { padding-block: 1px }
+  #side .nav { min-height: 28px; padding-block: 2px }
+  #create, #find { min-height: 30px }
+}

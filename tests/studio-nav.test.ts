@@ -13,7 +13,7 @@ describe("studio navigation", () => {
       ["workspace", ["home", "write-ups", "import", "media"]],
       ["ctf", ["competitions", "practice", "upcoming", "activity", "statistics"]],
       ["website", ["projects", "site editor"]],
-      ["system", ["settings", "backups"]],
+      ["system", ["settings", "backups", "help"]],
     ])
     for (const name of PHONE) expect(ITEMS.map(([n]) => n)).toContain(name)
   })
@@ -37,6 +37,7 @@ describe("studio navigation", () => {
       "site editor": ["#/site", "#/site/home", "#/site/review", "#/site/preview"],
       settings: ["#/settings", "#/settings/backup", "#/settings/privacy"],
       backups: ["#/backups"],
+      help: ["#/help", "#/help/2"],
     }
     for (const [page, list] of Object.entries(routes)) for (const route of list) expect([route, pageOf(route)]).toEqual([route, page])
   })

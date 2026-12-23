@@ -368,7 +368,7 @@ function projectList() {
   return box
 }
 
-async function newProject() {
+export async function newProject() {
   const name = el("input", { id: "project-name", autofocus: true, required: true, oninput: () => (slug.value = slugify(name.value)) })
   const slug = el("input", { id: "project-slug", required: true, pattern: "[a-z0-9][a-z0-9\\-]*" })
   const made = await modal("new project", el("div", { class: "form" },
@@ -747,8 +747,8 @@ export async function sitePage() {
       }) }, "use the last good version") : "Fix the file in your editor."))
   }
 
-  $("#main").replaceChildren(el("div", { class: "page site" },
-    el("header", {}, el("h1", {}, tab === "projects" ? "projects" : "site editor"), el("p", { class: "soft" }, "your website's words, links and projects, without opening the code.")),
+  $("#main").replaceChildren(el("div", { class: tab === "projects" ? "page site tab-projects-page" : "page site" },
+    el("header", {}, el("h1", {}, tab === "projects" ? "projects" : "site editor"), el("p", { class: "soft" }, tab === "projects" ? "things you built. each stays private until you publish it." : "your website's words, links and projects, without opening the code.")),
     ...banners,
     el("div", { class: "draft-bar" }, chip, el("span", { class: "grow" }), live,
       el("button", { class: "back", type: "button", onclick: (e) => act(e.target, "looking…", async () => {
@@ -764,7 +764,7 @@ export async function sitePage() {
         await redraw()
       }) }, "discard draft"),
       tab === "review" ? "" : el("a", { class: "btn lav", href: "#/site/review" }, "review changes")),
-    nav,
+    tab === "projects" ? "" : nav,
     content ? el("div", { class: `tab-${tab} site-body` }, tabs[tab]()) : el("p", { class: "empty" }, "there is nothing studio can read yet."),
     tab === "preview" || tab === "review" || !content ? "" : el("ul", { class: "says warning", id: "site-warnings", "aria-live": "polite" })))
   describe()

@@ -3,14 +3,14 @@
 
 /** name, icon, route */
 export const GROUPS = [
-  ["workspace", [["home", "trophy", "#/"], ["write-ups", "notes", "#/writeups"], ["import", "misc", "#/import"], ["media", "forensics", "#/media"]]],
+  ["workspace", [["home", "trophy", "#/"], ["write-ups", "page", "#/writeups"], ["import", "misc", "#/import"], ["media", "forensics", "#/media"]]],
   ["ctf", [["competitions", "pwn", "#/competitions"], ["practice", "crypto", "#/practice"], ["upcoming", "web", "#/calendar/upcoming"], ["activity", "calendar", "#/calendar"], ["statistics", "chart", "#/statistics"]]],
-  ["website", [["projects", "rev", "#/site/projects"], ["site editor", "window", "#/site"]]],
-  ["system", [["settings", "window", "#/settings"], ["backups", "notes", "#/backups"]]],
+  ["website", [["projects", "rev", "#/site/projects"], ["site editor", "brush", "#/site"]]],
+  ["system", [["settings", "gear", "#/settings"], ["backups", "box", "#/backups"], ["help", "ask", "#/help"]]],
 ]
 
 /** what stays one tap away on a phone. the rest is behind "all" */
-export const PHONE = ["home", "write-ups", "competitions", "practice"]
+export const PHONE = ["home", "write-ups", "practice"]
 
 // the first that fits wins, so the longer of two routes comes first
 const ROUTES = [
@@ -26,6 +26,7 @@ const ROUTES = [
   [/^#\/site(\/|$)/, "site editor"],
   [/^#\/settings(\/|$)/, "settings"],
   [/^#\/backups(\/|$)/, "backups"],
+  [/^#\/help(\/|$)/, "help"],
 ]
 
 export const pageOf = (route) => ROUTES.find(([pattern]) => pattern.test(route))?.[1] ?? "home"

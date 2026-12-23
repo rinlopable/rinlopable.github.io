@@ -15,6 +15,7 @@ import { join } from "node:path"
 import { catScript, catStyles, loadArt } from "../services/art"
 import { createBackup, dailyBackup, Invalid, listBackups, pendingRecovery, planRestore, recover, resolveBackupDir, restore } from "../services/backup"
 import { loadDashboard } from "../services/dashboard"
+import { searchIndex } from "../services/search"
 import { previewExtras, previewStyles, renderArticle } from "../services/render"
 import {
   addImage, createWriteup, currentHash, duplicateWriteup, eventList, listTrash, listWriteups, MAX_IMAGE, moveWriteup,
@@ -399,6 +400,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
 
     if (pathname === "/api/session") return reply(200, {})
     if (pathname === "/api/dashboard") return reply(200, loadDashboard({ root, backupDir, now: now() }))
+    if (pathname === "/api/search" && request.method === "GET") return reply(200, searchIndex(root, now()))
     // read only: there is nothing to post to
     if (pathname === "/api/statistics") return reply(200, statisticsView(root, now(), url.searchParams))
     if (pathname === "/api/art") return reply(200, loadArt(createSafeFs(root)))
