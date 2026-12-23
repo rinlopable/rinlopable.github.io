@@ -265,7 +265,8 @@ export function publicFiles(events: CtfEvent[], writeups: Writeup[] = []) {
   return { competitions: shown.map((e) => publicEvent(e, writeups)), calendar: ctfEntries(shown, writeups) }
 }
 
-export type Writeup = { id: string; title: string; uid?: string; category?: string }
+/** `archive`: solved after the event, so never about a recorded competition solve */
+export type Writeup = { id: string; title: string; uid?: string; category?: string; archive?: boolean }
 
 /**
  * What the public file has and the private list lacks, by uid, so renaming a
@@ -288,6 +289,7 @@ export const lostEvent = (local: CtfEvent[], published: PublicEvent[]) => {
  * A matching title is only a suggestion to ask about.
  */
 export function linkWriteups(event: CtfEvent, writeups: Writeup[]) {
+  writeups = writeups.filter((w) => !w.archive)
   const { solves } = event
   const slug = eventId(event)
   const here = writeups.filter((w) => w.id.split("/")[0] === folderFor(event))

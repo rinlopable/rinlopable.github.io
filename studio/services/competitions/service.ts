@@ -22,6 +22,8 @@ import { ctfEvents, createWriteup, eventChoices, listWriteups, saveWriteup, solv
 import { readAliases } from "../import/aliases"
 import { oddDates } from "../import/metadata"
 import { emptyRow, matchOf, type Problems, readRow, type Row, rowOf, type Solve } from "./rows"
+import { OWN, readFile } from "../practice/files"
+import type { Own } from "../practice/service"
 
 export const DETAILS = ["name", "stage", "start", "end", "url", "format", "team", "rank", "teams", "score", "notes", "folder"] as const
 type Fields = Partial<Record<(typeof DETAILS)[number], unknown>>
@@ -30,11 +32,12 @@ export type Decision = "" | "skip" | "add" | "fill"
 export type AddRow = { row: Row; notes?: string; ref?: number; decision?: Decision; uid?: string }
 
 export type Op =
-  | { type: "create"; fields: Fields; rows?: AddRow[]; from?: CtfSolve["from"] }
+  /** `link`: the write-up about the one solve being added, in the same save */
+  | { type: "create"; fields: Fields; rows?: AddRow[]; from?: CtfSolve["from"]; link?: string }
   | { type: "details"; event: string; fields: Fields }
   | { type: "delete"; event: string }
   | { type: "names"; event: string; show: boolean }
-  | { type: "add"; event: string; rows: AddRow[]; from?: CtfSolve["from"] }
+  | { type: "add"; event: string; rows: AddRow[]; from?: CtfSolve["from"]; link?: string }
   /** what an import records along with its drafts: solves for competitions you have, or new ones */
   | { type: "import"; groups: { event?: string; fields?: Fields; rows: AddRow[] }[] }
   | { type: "edit"; uid: string; row: Row; notes?: string }
@@ -206,6 +209,26 @@ export function planChange(root: string, op: Op, base: string | null, now: Date)
     return event
   }
 
+  const linkAdded = (id: string) => {
+    if (out.errors.length) return
+    const had = new Set(before.flatMap((e) => e.solves.map((s) => s.uid)))
+    const added = events.flatMap((e) => e.solves).filter((s) => !had.has(s.uid!))
+    if (added.length !== 1) throw new Invalid("a write-up can be linked while adding one new solve")
+    editLink(added[0].uid!, id)
+  }
+
+  /** the same challenge in the ctf archive would count twice: say so, and leave both alone */
+  const archived = Object.values(readFile<Partial<Own>>(root, OWN, {}).platforms ?? {}).filter((p) => p.archive)
+  const alsoArchived = () => {
+    const known = new Set(before.flatMap((e) => e.solves.map((s) => s.uid)))
+    for (const event of events) {
+      for (const solve of event.solves.filter((s) => !known.has(s.uid!))) {
+        const match = archived.find((p) => eventSlug(event.name).startsWith(eventSlug(p.archive!.event)) && (p.items ?? []).some((i) => eventSlug(i.name) === eventSlug(solve.name ?? "")))
+        if (match) out.warnings.push(`“${solve.name}” is in your ctf archive under ${match.name} too. recording both counts it twice`)
+      }
+    }
+  }
+
   switch (op.type) {
     case "import":
       for (const { event, fields = {}, rows } of op.groups) {
@@ -221,6 +244,7 @@ export function planChange(root: string, op: Op, base: string | null, now: Date)
       opened = eventId(event)
       if (op.rows?.length) add(event, op.rows, op.from)
       settleRows()
+      if (op.link) linkAdded(op.link)
       // with nothing but a name it would be gone after the next edit
       if (!isTracked(event)) event.id = eventId(event)
       out.infos.push(event.solves.length ? `“${event.name}” is new` : `“${event.name}” is new, and has no solves yet. it stays off the site until it has one`)
@@ -264,6 +288,7 @@ export function planChange(root: string, op: Op, base: string | null, now: Date)
       opened = op.event
       add(eventOf(events, op.event), op.rows, op.from)
       settleRows()
+      if (op.link) linkAdded(op.link)
       break
     case "edit": {
       const { event, solve } = solveOf(events, op.uid)
@@ -376,6 +401,7 @@ export function planChange(root: string, op: Op, base: string | null, now: Date)
     out.errors.push(...checks.filter((c) => c.level === "error").map((c) => c.message))
     out.warnings.push(...checks.filter((c) => c.level === "warning").map((c) => c.message))
   }
+  alsoArchived()
   const files = measure(root, changes, now, out)
   if (!files.length && !out.errors.length && op.type !== "import") out.infos.push("nothing changes")
   // new solves get a fresh id each time this is worked out, so the files' new contents are not part of it
@@ -456,7 +482,7 @@ export function competitionsOf(root: string, now: Date) {
     events: events.map((e) => {
       const { solves, id: _, ...details } = e
       const folder = folderFor(e)
-      const { suggestions } = linkWriteups(e, writeups)
+      const { suggestions } = linkWriteups(e, writeups.filter((w) => !w.archive))
       const list = solves.map((s) => {
         const doc = writeups.find((w) => w.id === recorded.find((r) => r.uid === s.uid)?.writeup)
         const idea = !doc && suggestions.find((x) => x.solve === s && !linkedIds.has(x.writeup.id))
@@ -470,11 +496,11 @@ export function competitionsOf(root: string, now: Date) {
         year: (e.start ?? solves.map((s) => s.day).filter(Boolean).sort()[0])?.slice(0, 4),
         solves: list,
         /** in its folder, and about no solve you recorded */
-        others: writeups.filter((w) => w.group.slug === folder && !linkedIds.has(w.id)).map((w) => ({ id: w.id, title: w.title, status: w.status })),
+        others: writeups.filter((w) => w.group.slug === folder && !w.archive && !linkedIds.has(w.id)).map((w) => ({ id: w.id, title: w.title, status: w.status })),
       }
     }),
     /** event folders with write-ups, and no competition that goes with them */
-    unrecorded: choices.filter((c) => c.kind === "competition" && !c.competition).map((c) => ({ slug: c.slug, name: c.name, writeups: writeups.filter((w) => w.group.slug === c.slug).length })),
+    unrecorded: choices.filter((c) => c.kind === "competition" && !c.competition && writeups.some((w) => w.group.slug === c.slug && !w.archive)).map((c) => ({ slug: c.slug, name: c.name, writeups: writeups.filter((w) => w.group.slug === c.slug).length })),
     folders: choices.filter((c) => c.hasFolder).map(({ slug, name }) => ({ slug, name })),
     writeups: writeups.map((w) => ({ id: w.id, title: w.title, status: w.status, event: w.group.name, category: w.category, linked: linkedIds.has(w.id), uid: w.uid !== undefined })),
     versions: store.snapshots(PRIVATE_LIST).slice(0, 20).flatMap((name) => {

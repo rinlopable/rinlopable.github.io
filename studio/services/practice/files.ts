@@ -11,6 +11,7 @@ import { calendarEntries, LEVELS, linkOf, type SolvedPlatform } from "../../../s
 import { createStore } from "../../server/store"
 import { Invalid } from "../backup"
 import type { Changes } from "../journal"
+import { publicArchive } from "./archive"
 import type { Item, Own } from "./service"
 
 export const LISTED = Object.keys(LEVELS) as SolvedPlatform[]
@@ -84,6 +85,9 @@ export function relink(root: string, changes: Changes, live: Set<string>, moved?
   const only = (now: Entry[], made: Entry[]) => same(now.map(bare), made.map(bare)) ? made
     : now.map(({ uid, writeup, origin, ...e }): Entry => ({ ...e, ...(uid && (!uid.startsWith("practice:") || live.has(uid)) && { uid }), ...(writeup && live.has(writeup) && { writeup }), ...(origin && { origin }) }))
   for (const [p, items] of lists) put(daysPath(p), (now) => only(now, calendarEntries(p, items, live)))
-  put(OWN_DAYS, (now) => only(now, Object.entries(own.platforms ?? {}).filter(([, p]) => p.custom && p.public).flatMap(([id, p]) => ownDays(id, p.items ?? [], live))))
+  put(OWN_DAYS, (now) => only(now, [
+    ...Object.entries(own.platforms ?? {}).filter(([, p]) => p.custom && !p.archive && p.public).flatMap(([id, p]) => ownDays(id, p.items ?? [], live)),
+    ...publicArchive({ platforms: {}, about: {}, backlog: [], ...own }, live).days,
+  ]))
   for (const p of SYNCED) put(syncedPath(p), (now) => withArticles(now, own.about ?? {}, live))
 }

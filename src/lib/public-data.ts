@@ -30,6 +30,7 @@ export async function publicSolves() {
     .map((w) => ({
       id: w.id,
       uid: w.entry.data.uid,
+      archive: w.entry.data.archive,
       title: w.title,
       href: w.href,
       category: w.categories[0],

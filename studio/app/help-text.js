@@ -2,8 +2,8 @@
 
 /** what you can do, in the create menu and in the search */
 export const CREATE = [
-  { id: "practice", icon: "crypto", title: "I solved a practice challenge", about: "from a platform or a lab. adds it to your practice.", words: "tambah soal latihan log solve cryptohack picoctf portswigger pwn" },
-  { id: "old", icon: "rev", title: "I solved an old CTF challenge", about: "after the event ended. what to do until the archive arrives.", words: "past ctf archive arsip upsolve lama soal" },
+  { id: "practice", icon: "crypto", title: "I solved a practice challenge", about: "from a platform or a lab. counts as practice.", words: "tambah soal latihan log solve cryptohack picoctf portswigger pwn" },
+  { id: "old", icon: "rev", title: "I solved an old CTF challenge", about: "after the event ended. counts as practice, never as playing.", words: "past ctf archive arsip upsolve lama soal" },
   { id: "competition", icon: "pwn", title: "I participated in a competition", about: "record the event, and what you solved in it.", words: "lomba kompetisi ikut ctf tambah soal competition solve event" },
   { id: "writeup", icon: "page", title: "I want to write a write-up", about: "a new private draft.", words: "tulis artikel new writeup article post draft" },
   { id: "import", icon: "misc", title: "I want to import files", about: "markdown, word or pdf you already wrote.", words: "impor unggah upload file md docx pdf" },
@@ -81,11 +81,11 @@ export const PAGE_HELP = {
   },
   practice: {
     what: "everything solved outside competitions.",
-    can: ["add solves", "keep a backlog", "sync platforms you connected", "add a platform of your own"],
+    can: ["add solves", "keep old CTF challenges in the CTF Archive", "keep a backlog", "sync platforms you connected", "add a platform of your own"],
     start: "press add practice solves.",
     counts: "solves count in your totals. a day puts them on the calendar. studio never invents a day.",
     public: "totals for the platforms your website knows. your own platforms are private unless you turn them public.",
-    next: [["add solves", "#/practice/add"], ["backlog", "#/practice/backlog"], ["sync", "#/practice/sync"]],
+    next: [["add solves", "#/practice/add"], ["ctf archive", "#/practice/archive"], ["backlog", "#/practice/backlog"], ["sync", "#/practice/sync"]],
   },
   upcoming: {
     what: "your private list of competitions to come.",
@@ -161,7 +161,7 @@ export const ANSWERS = [
   { q: "how do I add a solve I just finished?", words: "tambah soal latihan add solve log",
     steps: ["+ create → I solved a practice challenge (or I participated in a competition).", "paste or type the names, check the preview.", "save."], next: ["add practice solves", "#/practice/add"] },
   { q: "I solved a challenge after the CTF ended. where does it go?", words: "past ctf old archive arsip upsolve",
-    steps: ["the CTF Archive is not built yet.", "do not add it as a competition solve: that says you solved it during the event.", "you can write it as a private draft now. wait before publishing it in a CTF folder, because it would be counted as a competition solve."], next: ["new write-up", "#/new"] },
+    steps: ["+ create → I solved an old CTF challenge.", "name the event once; add more challenges to it later.", "it counts as practice. it never adds a competition you took part in.", "already have a draft? open it and press “link or record a solve”."], next: ["ctf archive", "#/practice/archive"] },
   { q: "what counts in my activity calendar?", words: "activity calendar count kalender aktivitas",
     steps: ["solves that have a day.", "write-ups, on the day they were published.", "what you log by hand."], next: ["activity", "#/calendar"] },
   { q: "why does a total look different?", words: "numbers wrong statistics total angka beda",

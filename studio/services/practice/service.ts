@@ -25,6 +25,12 @@ import { createBackup, Invalid, pendingRecovery, requireIgnored, resolveBackupDi
 import { joinDocument, patchFrontmatter, splitDocument } from "../frontmatter"
 import { readSync } from "../sync/history"
 import { type Changes, createJournal, type Op as JournalOp, requireQuiet } from "../journal"
+import { eventId, type CtfSolve } from "../../../src/lib/ctfd"
+import { emptyRow as emptyCtfRow } from "../competitions/rows"
+import { competitionsOf, planChange } from "../competitions/service"
+import { PRIVATE_LIST } from "../publish"
+import { ctfEvents, slugFrom } from "../writeups"
+import { ARCHIVE_PREFIX, type ArchiveMeta, keptDays, keptSolves, publicArchive } from "./archive"
 import { type Measured, measure, unmeasured } from "../preview"
 import { eventList, listWriteups, taken, writable } from "../writeups"
 import { daysPath, json, LISTED, liveOf, listPath, MANUAL, OWN, OWN_DAYS, ownDays, PRIVATE, readFile, same, SYNCED, type Synced, syncedPath, withArticles } from "./files"
@@ -50,7 +56,13 @@ export type Item = {
   linked?: true
   /** a published write-up about it, by its address */
   writeup?: string
+  /** worth keeping for an old challenge. all private */
+  also?: string[]
+  points?: number
+  author?: string
+  repo?: string
 }
+export type More = { also?: string; points?: string | number; author?: string; repo?: string }
 export type About = Pick<Item, "url" | "tags" | "notes" | "revisit" | "writeup">
 export type Method = "individual" | "manual" | "aggregate"
 type Platform = {
@@ -69,6 +81,8 @@ type Platform = {
   total?: number
   items?: Item[]
   updated?: string
+  /** an event of the ctf archive: see archive.ts */
+  archive?: ArchiveMeta
 }
 export type Status = "want" | "doing" | "stuck" | "solved"
 export type Todo = Omit<About, "writeup"> & {
@@ -86,7 +100,9 @@ export type Todo = Omit<About, "writeup"> & {
 export type Own = { platforms: Record<string, Platform>; about: Record<string, About>; backlog: Todo[] }
 type State = { lists: Record<SolvedPlatform, Item[]>; own: Own }
 
-export type AddRow = { row: Row; notes?: string; decision?: "" | "skip" | "add" | "fill"; covered?: "" | "in" | "new" }
+export type AddRow = { row: Row; notes?: string; more?: More; decision?: "" | "skip" | "add" | "fill"; covered?: "" | "in" | "new" }
+/** what happens to the first new record in the same save */
+export type Then = { link?: string; draft?: boolean }
 export type TodoRow = { name: string; platform?: string; url?: string; category?: string; difficulty?: string; tags?: string; priority?: string; notes?: string; status?: string; revisit?: boolean; decision?: string }
 export type Fields = Record<string, string | boolean | number | undefined>
 export type Op =
@@ -94,8 +110,12 @@ export type Op =
   | { type: "platform-edit"; platform: string; fields: Fields }
   | { type: "platform-remove"; platform: string }
   | { type: "total"; platform: string; total: number | null }
-  | { type: "add"; platform: string; rows: AddRow[]; from?: "table"; covered?: AddRow["covered"] }
-  | { type: "edit"; platform: string; ref: string; row: Row; notes?: string; revisit?: boolean }
+  | { type: "add"; platform: string; rows: AddRow[]; from?: "table"; covered?: AddRow["covered"]; then?: Then }
+  /** an archived event (a new one, or one you have) with what you solved or still want to */
+  | { type: "archive"; platform?: string; event?: Fields; rows?: AddRow[]; todo?: TodoRow[]; then?: Then }
+  | { type: "classify"; to: "archive"; uid: string }
+  | { type: "classify"; to: "competition"; platform: string; ref: string }
+  | { type: "edit"; platform: string; ref: string; row: Row; notes?: string; revisit?: boolean; more?: More }
   | { type: "batch"; platform: string; refs: string[]; category?: string; day?: string; difficulty?: string; revisit?: boolean }
   | { type: "remove"; platform: string; refs: string[] }
   | { type: "draft"; platform: string; ref: string }
@@ -168,7 +188,7 @@ export const distinct = (entries: Entry[]) => [...new Map(entries.map((e) => [ke
 /* the plan: every change is worked out here, and only written by savePractice */
 
 export type Preview = Measured & {
-  rows: { index: number; state: "new" | "skip" | "fill" | "decide" | "wrong"; ask?: "same" | "covered"; problems?: Problems; why?: string; recorded?: string }[]
+  rows: { index: number; state: "new" | "skip" | "fill" | "decide" | "wrong"; ask?: "same" | "covered" | "elsewhere"; problems?: Problems; why?: string; recorded?: string }[]
   errors: string[]
   warnings: string[]
   infos: string[]
@@ -177,6 +197,12 @@ export type Preview = Measured & {
   removed: string[]
   links: string[]
   platforms: { name: string; before: number; after: number; public: boolean }[]
+  /** archived solves only studio counts */
+  kept?: [before: number, after: number]
+  /** days that gain a private solve, on studio's calendar only */
+  keptDays?: string[]
+  /** competitions in your list */
+  played?: [before: number, after: number]
 }
 
 export function planPractice(root: string, op: Op, base: string, now: Date) {
@@ -234,6 +260,7 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
       const wrong = (more: Problems) => { out.rows.push({ index, state: "wrong", problems: more }); return undefined }
       if (Object.keys(problems).length) return wrong(problems)
       const notes = checkNotes(input.notes ?? input.row?.notes)
+      const more = moreOf(input.more)
       const match = matchOf(read, items)
       if (match) {
         const decision = input.decision || (match.kind === "same" ? "skip" : "")
@@ -260,7 +287,12 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
         if (!answer) return void out.rows.push({ index, state: "decide", ask: "covered", why: `${nameOf(id)} has a total of ${statsOf(state, id).total}, and ${open} of those ${open === 1 ? "is" : "are"} not listed. is this one of them?`, recorded: "" })
         extra = answer === "new"
       }
-      const made: Item = { ...read, uid: uid ?? newUid(), ...(notes && { notes }), from: from ?? "hand", ...(extra && { extra: true as const }) }
+      const there = !match && elsewhere(id, read)
+      if (there) {
+        if (input.decision === "skip") return void out.rows.push({ index, state: "skip", why: there.why, recorded: there.recorded })
+        if (input.decision !== "add") return void out.rows.push({ index, state: "decide", ask: "elsewhere", why: there.why, recorded: there.recorded })
+      }
+      const made: Item = { ...read, ...more, uid: uid ?? newUid(), ...(notes && { notes }), from: from ?? "hand", ...(extra && { extra: true as const }) }
       items.push(made)
       out.added.push(`${says(made)}${total !== undefined && !extra ? " (already in the total)" : ""}`)
       out.rows.push({ index, state: "new" })
@@ -273,7 +305,137 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
     if (open) out.errors.push(`${count(open, "row")} ${open === 1 ? "is" : "are"} for you to decide`)
   }
 
+  /* an old challenge carries a little more */
+
+  function moreOf(more: More | undefined) {
+    if (!more) return {}
+    const also = String(more.also ?? "").split(",").map((t) => t.trim()).filter(Boolean)
+    if (also.length > 5 || also.some((t) => t.length > 40)) throw new Invalid("up to five more categories, each a few words")
+    const points = String(more.points ?? "").trim()
+    if (points && !(Number(points) >= 0 && Number(points) <= 1_000_000)) throw new Invalid("points must be a number")
+    return clean({ also: also.length ? also : undefined, points: points ? Number(points) : undefined, author: word(more.author, 80, "the author"), repo: address(more.repo, "the archive link") })
+  }
+
+  /** the same challenge in another list. only asked for archived events, on either side */
+  function elsewhere(id: string, read: { name: string; url?: string }) {
+    const archive = Boolean(own.platforms[id]?.archive)
+    for (const [other, p] of Object.entries(state.own.platforms)) {
+      if (other === id || !(archive || p.archive)) continue
+      const match = matchOf(read, p.items ?? [])
+      if (match) return { why: `${nameOf(other)} has one with ${match.why}`, recorded: says(match.with) }
+    }
+    if (!archive) return undefined
+    for (const p of LISTED) {
+      const match = matchOf(read, state.lists[p])
+      if (match) return { why: `${nameOf(p)} has one with ${match.why}`, recorded: says(match.with) }
+    }
+    const event = own.platforms[id].archive!.event
+    for (const e of ctfEvents(root)) {
+      if (!eventSlug(e.name).startsWith(eventSlug(event))) continue
+      const match = matchOf(read, e.solves)
+      if (match) return { why: `you recorded it as a competition solve of ${e.name}`, recorded: says(match.with) }
+    }
+  }
+
+  /* archived events */
+
+  const eventFields = (id: string, fields: Fields) => {
+    const target = settings(id)
+    const meta = { ...target.archive! }
+    const rest: Fields = {}
+    for (const [key, value] of Object.entries(fields)) {
+      if (key === "event") meta.event = word(value, 60, "the event name") ?? ""
+      else if (key === "year") {
+        const year = String(value ?? "").trim()
+        if (year && !/^(19|20)\d\d$/.test(year)) throw new Invalid("the year is written like 2026")
+        meta.year = year ? Number(year) : undefined
+      } else if (key === "repo") meta.repo = address(value, "the archive link")
+      else rest[key] = value
+    }
+    if (!meta.event || !eventSlug(meta.event)) throw new Invalid("the event needs a name")
+    target.archive = clean(meta)
+    const name = meta.year && !meta.event.includes(String(meta.year)) ? `${meta.event} ${meta.year}` : meta.event
+    applyFields(id, { ...rest, name })
+  }
+  const newArchive = (fields: Fields) => {
+    const event = String(fields.event ?? "").trim()
+    const slug = eventSlug([event, String(fields.year ?? "")].filter((part) => part && !event.includes(` ${part}`)).join(" "))
+    if (!slug) throw new Invalid("the event needs a name")
+    let id = `${ARCHIVE_PREFIX}${slug}`
+    for (let n = 2; Object.hasOwn(own.platforms, id); n++) id = `${ARCHIVE_PREFIX}${slug}-${n}`
+    own.platforms[id] = { custom: true, method: "individual", archive: { event } }
+    eventFields(id, fields)
+    return id
+  }
+  /** the folder its write-ups go in. a competition of the same name keeps sharing it */
+  const folderOf = (id: string) => {
+    const meta = own.platforms[id]?.archive
+    return meta ? slugFrom(own.platforms[id].name!) : id
+  }
+
+  /* moving one solve between a competition and the archive. only when you say so */
+
+  const competitionChange = (change: Parameters<typeof planChange>[1]) => {
+    const plan = planChange(root, change, createStore(root).hash(PRIVATE_LIST), now)
+    out.errors.push(...plan.preview.errors)
+    for (const [path, data] of plan.changes) changes.set(path, data)
+  }
+  const sameEvent = (name: string, event: string) => eventSlug(name) === eventSlug(event) || eventSlug(name).replace(/-(19|20)\d\d$/, "") === eventSlug(event)
+  const toArchive = (uid: string) => {
+    const from = competitionsOf(root, now).events.find((e) => e.solves.some((s) => s.uid === uid))
+    const solve = from?.solves.find((s) => s.uid === uid)
+    if (!from || !solve) throw new Invalid("that solve is not there any more")
+    const doc = writeups.find((w) => w.uid === `solve:${uid}`) ?? writeups.find((w) => w.id === solve.writeup?.id)
+    if (doc?.status === "published") throw new Invalid("its article is published as a competition solve. unpublish it first, then move the solve")
+    const year = from.start?.slice(0, 4)
+    const id = Object.entries(own.platforms).find(([, p]) => p.archive && sameEvent(from.name, p.archive.event))?.[0]
+      ?? newArchive({ event: from.name, ...(year && { year }) })
+    const items = itemsOf(id)
+    if (items.some((i) => solveKey(i.name, i.category) === solveKey(solve.name, solve.category))) throw new Invalid(`${nameOf(id)} has “${solve.name}” already`)
+    const { name, category, difficulty, day, time, tags, points, author, notes } = solve
+    items.push(clean({ name, category, difficulty, day, time, tags, points, author, notes, uid, from: "hand" as const, linked: doc ? true as const : undefined }) as Item)
+    competitionChange({ type: "remove", uids: [uid] })
+    if (doc) {
+      setUid(doc.path, `practice:${uid}`, true)
+      out.links.push(`${doc.title} ↔ ${nameOf(id)} (draft)`)
+    }
+    out.changed.push({ before: `${solve.name} · competition solve of ${from.name}`, after: `archive solve of ${nameOf(id)}` })
+    out.infos.push(`it counts as practice now. ${from.name} stays in your competitions, as something you took part in`)
+    opened = id
+  }
+  const toCompetition = (platform: string, ref: string) => {
+    const meta = own.platforms[must(platform)]?.archive
+    if (!meta) throw new Invalid("only an archived solve can be moved to a competition")
+    const item = itemOf(platform, ref)
+    const doc = docOf(platform, ref)
+    if (doc?.status === "published") throw new Invalid("its article is published as an archive solve. unpublish it first, then move the solve")
+    const uid = item.uid ?? newUid()
+    const category = categoryNamed(item.category) ?? "misc"
+    if (!categoryNamed(item.category)) out.infos.push(`“${item.category}” is not a competition category, so it becomes misc`)
+    const row = {
+      ...emptyCtfRow(), name: item.name, category, day: item.day?.split("-").reverse().join("/") ?? "", time: item.time ?? "", difficulty: item.difficulty ?? "",
+      points: item.points === undefined ? "" : String(item.points), author: item.author ?? "", tags: (item.tags ?? []).join(", "),
+    }
+    const there = competitionsOf(root, now).events.find((e) => sameEvent(e.name, meta.event))
+    const rows = [{ row, uid, ...(item.notes && { notes: item.notes }) }]
+    competitionChange(there ? { type: "add", event: there.id, rows } : { type: "create", fields: { name: nameOf(platform), folder: folderOf(platform) }, rows })
+    const items = itemsOf(platform)
+    items.splice(items.indexOf(item), 1)
+    if (doc) {
+      setUid(doc.path, `solve:${uid}`, false)
+      out.links.push(`${doc.title} ↔ ${there?.name ?? nameOf(platform)} (draft)`)
+    }
+    out.changed.push({ before: `${item.name} · archive solve`, after: `competition solve of ${there?.name ?? nameOf(platform)}` })
+    out.warnings.push(there ? `it counts as a competition solve of ${there.name} now, and no longer as practice` : `“${nameOf(platform)}” is added to your competitions, so it counts as one you took part in`)
+  }
+
   /* write-ups */
+
+  /** right after a solve is recorded: its write-up, in the same save */
+  const follow = (platform: string, item: Item, then: Then) => {
+    if (then.link) linkDoc(platform, refOf(item), then.link)
+    else if (then.draft) draftDoc(platform, refOf(item))
+  }
 
   const docOf = (id: string, ref: string) => {
     const [uid, path] = isSynced(id) ? [entryOf(id, ref).uid, own.about[ref]?.writeup] : [itemOf(id, ref).uid && `practice:${itemOf(id, ref).uid}`, itemOf(id, ref).writeup]
@@ -293,9 +455,57 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
   const allowed = (id: string) => {
     if (id === "pwncollege") throw new Invalid("pwn.college asks everyone not to publish solutions, so studio makes no write-ups for it. your private notes are fine")
   }
-  const setUid = (path: string, uid: string | undefined) => {
+  const setUid = (path: string, uid: string | undefined, archive?: boolean) => {
     const parts = splitDocument(createStore(root).read(writable(root, path)).toString("utf8"))
-    changes.set(path, Buffer.from(joinDocument({ ...parts, head: patchFrontmatter(parts.head, { uid }) })))
+    changes.set(path, Buffer.from(joinDocument({ ...parts, head: patchFrontmatter(parts.head, { uid, ...(archive !== undefined && { archive: archive || undefined }) }) })))
+  }
+
+  const draftDoc = (platform: string, ref: string) => {
+    allowed(must(platform))
+    const doc = docOf(platform, ref)
+    if (doc) throw new Invalid(`this solve already has a write-up: ${doc.id}`)
+    const item: Partial<Item> & { name: string; category: string } = isSynced(platform) ? { ...syncedItem(platform, entryOf(platform, ref)), ...own.about[ref] } : itemOf(platform, ref)
+    const folder = folderOf(platform)
+    const slug = eventSlug(item.name)
+    if (!slug) throw new Invalid("this name makes no address. create the draft in writeups, then link it here")
+    const id = `${folder}/${slug}`
+    if (taken(root, id)) throw new Invalid(`there is already a write-up at ${id}. link that one instead`)
+    const category = categoryNamed(item.category) ?? "misc"
+    if (!categoryNamed(item.category)) out.infos.push(`“${item.category}” is not a write-up category, so the draft starts as misc`)
+    const old = item as Partial<Item>
+    const archive = Boolean(own.platforms[platform]?.archive)
+    const head = patchFrontmatter("draft: true", clean({ title: item.name, category, solved: item.day, solvedTime: item.time, difficulty: item.difficulty, tags: item.tags, points: old.points, challengeAuthor: old.author, archive: archive || undefined, uid: uidFor(platform, ref) })).split("\n")
+    if (!isSynced(platform)) itemOf(platform, ref.startsWith("~") ? refOf(item as Item) : ref).linked = true
+    if (!eventList(root).some((e) => e.slug === folder)) changes.set(writable(root, `drafts/${folder}/event.yaml`), Buffer.from(`${patchFrontmatter(`kind: ${archive ? "competition" : "platform"}`, { name: nameOf(platform) })}\n`))
+    changes.set(writable(root, `drafts/${id}/index.md`), Buffer.from(`---\n${[...head.slice(1), head[0]].join("\n")}\n---\n\n`))
+    out.links.push(`${item.name} ↔ ${id} (draft)`)
+    out.infos.push("a private draft. check what the platform allows before you publish a solution")
+    opened = own.platforms[platform]?.archive ? platform : id
+  }
+  const linkDoc = (platform: string, ref: string, writeup: string) => {
+    allowed(must(platform))
+    const archive = Boolean(own.platforms[platform]?.archive)
+    if (docOf(platform, ref)) throw new Invalid("this solve already has a write-up. unlink that one first")
+    const doc = writeups.find((w) => w.id === writeup)
+    if (!doc) throw new Invalid("that write-up is not there any more")
+    if (doc.uid) throw new Invalid(`that write-up is already about something else (${doc.uid.split(":")[0]})`)
+    if (archive && doc.status === "published" && !doc.archive && doc.group.kind === "competition" && doc.category !== "notes") {
+      throw new Invalid("the website counts that article as a competition solve today. open it in the editor, turn on “from the ctf archive”, publish the update, then link it here")
+    }
+    const path = [...Object.values(state.lists).flat(), ...Object.values(own.platforms).flatMap((p) => p.items ?? []), ...Object.values(own.about)].some((i) => i.writeup === doc.id)
+    if (path) throw new Invalid("that write-up is already linked to another solve")
+    const uid = uidFor(platform, ref)
+    const target: About & Partial<Item> = isSynced(platform) ? (own.about[ref] ??= {}) : (itemsOf(platform).find((i) => `practice:${i.uid}` === uid) as Item)
+    if (doc.status === "draft") {
+      // the link travels inside the draft, so it survives a new address and publishing
+      setUid(doc.path, uid, archive ? true : undefined)
+      if (!isSynced(platform)) target.linked = true
+      if (archive && !doc.archive) out.infos.push("the draft is marked as from your ctf archive, so publishing it never counts as taking part in the event")
+    } else {
+      target.writeup = doc.id
+      out.infos.push("the published article itself is not changed. the calendar learns that both are one solve, so it counts once")
+    }
+    out.links.push(`${doc.title} ↔ ${nameOf(platform)}${doc.status === "draft" ? " (draft)" : ""}`)
   }
 
   /* settings and backlog, field by field */
@@ -412,10 +622,14 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
     }
     case "platform-edit": {
       const was = own.platforms[must(op.platform)]?.public
-      applyFields(op.platform, op.fields ?? {})
+      if (own.platforms[op.platform]?.archive) eventFields(op.platform, op.fields ?? {})
+      else applyFields(op.platform, op.fields ?? {})
       const is = own.platforms[op.platform].public
-      if (!was && is) out.warnings.push(`“${nameOf(op.platform)}” becomes public: its name, category counts and the days you solved something, without the names of the challenges`)
-      if (was && !is) out.warnings.push(`“${nameOf(op.platform)}” leaves the website with your next push, and its solves leave the public total. older commits still have it`)
+      if (own.platforms[op.platform].archive) {
+        if (!was && is) out.warnings.push(`solves of “${nameOf(op.platform)}” are counted on the website: numbers per category and the days, inside one line called “ctf archive”. no event or challenge names`)
+        if (was && !is) out.warnings.push(`solves of “${nameOf(op.platform)}” leave the website's numbers with your next push. studio still counts them`)
+      } else if (!was && is) out.warnings.push(`“${nameOf(op.platform)}” becomes public: its name, category counts and the days you solved something, without the names of the challenges`)
+      else if (was && !is) out.warnings.push(`“${nameOf(op.platform)}” leaves the website with your next push, and its solves leave the public total. older commits still have it`)
       out.changed.push({ before: `details of ${nameOf(op.platform)}`, after: `details of ${nameOf(op.platform)}` })
       break
     }
@@ -441,10 +655,36 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
       out.changed.push({ before: `${nameOf(op.platform)}: ${was}`, after: `${nameOf(op.platform)}: ${total}` })
       break
     }
-    case "add":
-      add(op.platform, op.rows, op.from === "table" ? "table" : "hand", op.covered)
+    case "add": {
+      const [first] = add(op.platform, op.rows, op.from === "table" ? "table" : "hand", op.covered)
       settleRows()
+      if (first && op.then) follow(op.platform, first, op.then)
       break
+    }
+    case "archive": {
+      const id = op.platform || newArchive(op.event ?? {})
+      if (!own.platforms[must(id)]?.archive) throw new Invalid("that is not an archived event")
+      if (!op.platform) out.added.push(`${nameOf(id)} · archived event`)
+      opened = id
+      if (op.rows?.length) {
+        const [first] = add(id, op.rows, "hand")
+        settleRows()
+        if (first && op.then) follow(id, first, op.then)
+      }
+      for (const row of op.todo ?? []) {
+        const read = todoFields({ ...row, platform: id }, {})
+        if (read.status === "solved") throw new Invalid("record it as a solve instead")
+        if (matchOf(read, own.backlog.filter((t) => t.platform === id)) || matchOf(read, itemsOf(id))) throw new Invalid(`“${read.name}” is in this event already`)
+        own.backlog.push({ uid: newUid(), created: today, ...read })
+        out.added.push(`${read.name} · ${read.status === "want" ? "not tried yet" : read.status === "doing" ? "in progress" : "stuck"}`)
+      }
+      break
+    }
+    case "classify": {
+      if (op.to === "archive") toArchive(op.uid)
+      else toCompetition(op.platform, op.ref)
+      break
+    }
     case "edit": {
       if (typeof op.ref !== "string" || !op.row) throw new Invalid("something is missing in that request")
       const extras = (tags?: string[], url?: string, old: About = {}) => ({ url, tags, notes: op.notes === undefined ? old.notes : checkNotes(op.notes), revisit: (op.revisit ?? old.revisit) || undefined })
@@ -466,6 +706,11 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
       if (items.some((i) => i !== old && solveKey(i.name, i.category) === solveKey(item.name, item.category))) throw new Invalid(`you already have “${item.name}” in ${item.category}`)
       const { name, category, difficulty, day, time, url, tags, notes, revisit, ...kept } = old
       const next = clean({ ...item, ...extras(item.tags, item.url, old), ...kept, uid: old.uid ?? newUid() }) as Item
+      if (op.more) {
+        const more = moreOf(op.more)
+        for (const key of ["also", "points", "author", "repo"] as const) delete next[key]
+        Object.assign(next, more)
+      }
       items[items.indexOf(old)] = next
       out.changed.push({ before: says(old), after: says(next) })
       break
@@ -507,48 +752,12 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
       if (lost) out.infos.push(`${lost} in your backlog ${lost === 1 ? "says" : "say"} solved because of this. change ${lost === 1 ? "its" : "their"} status there`)
       break
     }
-    case "draft": {
-      allowed(must(op.platform))
-      const doc = docOf(op.platform, op.ref)
-      if (doc) throw new Invalid(`this solve already has a write-up: ${doc.id}`)
-      const item: Partial<Item> & { name: string; category: string } = isSynced(op.platform) ? { ...syncedItem(op.platform, entryOf(op.platform, op.ref)), ...own.about[op.ref] } : itemOf(op.platform, op.ref)
-      const folder = op.platform
-      const slug = eventSlug(item.name)
-      if (!slug) throw new Invalid("this name makes no address. create the draft in writeups, then link it here")
-      const id = `${folder}/${slug}`
-      if (taken(root, id)) throw new Invalid(`there is already a write-up at ${id}. link that one instead`)
-      const category = categoryNamed(item.category) ?? "misc"
-      if (!categoryNamed(item.category)) out.infos.push(`“${item.category}” is not a write-up category, so the draft starts as misc`)
-      const head = patchFrontmatter("draft: true", clean({ title: item.name, category, solved: item.day, solvedTime: item.time, difficulty: item.difficulty, tags: item.tags, uid: uidFor(op.platform, op.ref) })).split("\n")
-      if (!isSynced(op.platform)) itemOf(op.platform, op.ref.startsWith("~") ? refOf(item as Item) : op.ref).linked = true
-      if (!eventList(root).some((e) => e.slug === folder)) changes.set(writable(root, `drafts/${folder}/event.yaml`), Buffer.from(`${patchFrontmatter("kind: platform", { name: nameOf(folder) })}\n`))
-      changes.set(writable(root, `drafts/${id}/index.md`), Buffer.from(`---\n${[...head.slice(1), head[0]].join("\n")}\n---\n\n`))
-      out.links.push(`${item.name} ↔ ${id} (draft)`)
-      out.infos.push("a private draft. check what the platform allows before you publish a solution")
-      opened = id
+    case "draft":
+      draftDoc(op.platform, op.ref)
       break
-    }
-    case "link": {
-      allowed(must(op.platform))
-      if (docOf(op.platform, op.ref)) throw new Invalid("this solve already has a write-up. unlink that one first")
-      const doc = writeups.find((w) => w.id === op.writeup)
-      if (!doc) throw new Invalid("that write-up is not there any more")
-      if (doc.uid) throw new Invalid(`that write-up is already about something else (${doc.uid.split(":")[0]})`)
-      const path = [...Object.values(state.lists).flat(), ...Object.values(own.platforms).flatMap((p) => p.items ?? []), ...Object.values(own.about)].some((i) => i.writeup === doc.id)
-      if (path) throw new Invalid("that write-up is already linked to another solve")
-      const uid = uidFor(op.platform, op.ref)
-      const target: About & Partial<Item> = isSynced(op.platform) ? (own.about[op.ref] ??= {}) : (itemsOf(op.platform).find((i) => `practice:${i.uid}` === uid) as Item)
-      if (doc.status === "draft") {
-        // the link travels inside the draft, so it survives a new address and publishing
-        setUid(doc.path, uid)
-        if (!isSynced(op.platform)) target.linked = true
-      } else {
-        target.writeup = doc.id
-        out.infos.push("the published article itself is not changed. the calendar learns that both are one solve, so it counts once")
-      }
-      out.links.push(`${doc.title} ↔ ${nameOf(op.platform)}${doc.status === "draft" ? " (draft)" : ""}`)
+    case "link":
+      linkDoc(op.platform, op.ref, op.writeup)
       break
-    }
     case "unlink": {
       const doc = docOf(op.platform, op.ref)
       const target: About & Partial<Item> = isSynced(must(op.platform)) ? (own.about[op.ref] ?? {}) : itemOf(op.platform, op.ref)
@@ -723,12 +932,14 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
   }
   if (!same(before.own, state.own)) {
     changes.set(OWN, json(state.own))
-    const shown = customs(state).filter((id) => state.own.platforms[id].public && statsOf(state, id).total > 0)
+    const shown = customs(state).filter((id) => !state.own.platforms[id].archive && state.own.platforms[id].public && statsOf(state, id).total > 0)
+    const archived = publicArchive(state.own, live)
     const rows = shown.map((id): OwnPlatform => {
       const { total, categories } = statsOf(state, id)
       return { name: state.own.platforms[id].name!, icon: state.own.platforms[id].icon ?? "misc", total, categories }
     })
-    const days = shown.flatMap((id) => ownDays(id, state.own.platforms[id].items ?? [], live))
+    rows.push(...archived.rows)
+    const days = [...shown.flatMap((id) => ownDays(id, state.own.platforms[id].items ?? [], live)), ...archived.days]
     // nothing public: no file at all, so an unused platform leaves no trace
     for (const [path, list] of [[PUBLIC_OWN, rows], [OWN_DAYS, parseEntries(days)]] as const) {
       if (list.length) changes.set(path, json(list))
@@ -747,6 +958,13 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
     const [was, is] = [statsOf(before, id).total, statsOf(state, id).total]
     if (was !== is) out.platforms.push({ name: (state.own.platforms[id] ?? before.own.platforms[id])?.name ?? BUILT[id as SolvedPlatform]?.name ?? id, before: was, after: is, public: isListed(id) || Boolean(state.own.platforms[id]?.public) })
   }
+  out.kept = [keptSolves(before.own), keptSolves(state.own)]
+  const had = keptDays(before.own)
+  // what is left after taking away what was there already
+  out.keptDays = keptDays(state.own).filter((day) => { const at = had.indexOf(day); if (at >= 0) had.splice(at, 1); return at < 0 })
+  const listed = changes.get(PRIVATE_LIST)
+  const events = ctfEvents(root).length
+  out.played = [events, listed ? (JSON.parse(listed.toString("utf8")) as unknown[]).length : events]
   const files = measure(root, changes, now, out)
   if (!files.length && !out.errors.length) out.infos.push("nothing changes")
   // new records get a fresh id each time this is worked out, so the files' new contents are not part of it
@@ -797,7 +1015,7 @@ export function write({ root, backupDir, now, onWrite }: Where, what: string, to
   }
   journals.clear()
   // a link lives in the draft too, so taking back only the list would leave half of it
-  const whole = !work.files.some((f) => f.path.startsWith("drafts/")) && Object.keys(undo).length > 0
+  const whole = !work.files.some((f) => f.path.startsWith("drafts/") || (f.path === PRIVATE_LIST && !kept.includes(f.path))) && Object.keys(undo).length > 0
   return whole ? { undo } : {}
 }
 
@@ -864,6 +1082,7 @@ export function practiceOf(root: string, now: Date) {
       : (isListed(id) ? state.lists[id] : (mine.items ?? [])).map(({ uid, writeup, linked: _, ...i }) => ({
           // only the fields this page knows: an older list may hold more
           name: i.name, category: i.category, difficulty: i.difficulty, day: i.day, time: i.time, url: i.url, tags: i.tags, notes: i.notes, revisit: i.revisit, extra: i.extra, from: i.from,
+          also: i.also, points: i.points, author: i.author, repo: i.repo,
           ref: refOf({ ...i, uid }), named: true, writeup: docFor(uid && `practice:${uid}`, writeup),
         }))
     const total = isSynced(id) ? items.length : statsOf(state, id).total
@@ -883,6 +1102,7 @@ export function practiceOf(root: string, now: Date) {
       username: mine.username ?? (accounts[id]?.username || undefined),
       notes: mine.notes,
       public: Boolean(built) || Boolean(mine.public),
+      archive: mine.archive,
       total,
       own: mine.total,
       listed: items.length,

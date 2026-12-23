@@ -13,7 +13,7 @@ const WRITEUPS = process.env.WRITEUPS_DIR ?? join(ROOT, "src/content/writeups")
 /** unfinished write-ups, ignored by git */
 export const DRAFTS = process.env.DRAFTS_DIR ?? join(ROOT, "drafts")
 
-export type WriteupFile = { id: string; title: string; uid?: string; category?: string }
+export type WriteupFile = { id: string; title: string; uid?: string; category?: string; archive?: boolean }
 
 /** the frontmatter as real YAML, so comments and quoting mean what they should */
 export function frontmatter(text: string): Record<string, unknown> | undefined {
@@ -45,6 +45,7 @@ function walk(dir: string, base: string): (WriteupFile & { draft: boolean })[] {
       title: typeof data?.title === "string" ? data.title : "",
       ...(typeof data?.uid === "string" && { uid: data.uid }),
       ...(typeof data?.category === "string" && { category: data.category }),
+      ...(data?.archive === true && { archive: true }),
       // anything that is not clearly published counts as a draft
       draft: !data || (data.draft !== undefined && data.draft !== false),
     }]

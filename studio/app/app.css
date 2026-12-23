@@ -405,3 +405,23 @@ dialog.assist.help-panel { margin: 0 0 0 auto; width: min(400px, 100vw); height:
   #side .nav { min-height: 28px; padding-block: 2px }
   #create, #find { min-height: 30px }
 }
+
+/* recording a solve, and the ctf archive */
+.writing { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px 14px; gap: 8px }
+.writing legend { padding: 0 6px; color: var(--soft); font-size: 13px }
+.form details > summary { cursor: pointer; color: var(--soft); min-height: 32px; line-height: 32px }
+.form details[open] > summary { margin-bottom: 8px }
+.record-choices { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0 }
+.record-choices li { display: block; border: 0; padding: 0 }
+.record-choices .btn { width: 100%; display: flex; flex-direction: column; align-items: flex-start; height: auto; text-align: left; padding: 8px 12px }
+.record-choices small { color: var(--soft); font-weight: 400 }
+.cat-counts { display: flex; flex-wrap: wrap; gap: 6px; margin: -10px 0 0 }
+.cat-counts button { cursor: pointer; background: none; min-height: 28px }
+.events { min-width: 0 }
+.event { margin-bottom: 28px }
+.event > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px }
+.event h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 }
+.event h2 a { color: inherit }
+.event header p { margin: 2px 0 0 }
+.waiting { list-style: none; padding: 0 }
+.waiting li { display: flex; gap: 10px; align-items: center; padding: 4px 0 }

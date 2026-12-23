@@ -16,6 +16,8 @@ export type CompetitionWriteup = {
   slug: string
   event: string
   day?: string
+  /** from the ctf archive: practice, however its folder is named */
+  archive?: boolean
 }
 
 export type CompetitionSolve = {
@@ -30,7 +32,7 @@ export type Competition = { name: string; total: number; solves: CompetitionSolv
 
 export function competitions(events: PublicEvent[], writeups: CompetitionWriteup[]) {
   const warnings: string[] = []
-  const left = new Set(writeups.filter((w) => w.category !== "notes"))
+  const left = new Set(writeups.filter((w) => w.category !== "notes" && !w.archive))
 
   // explicit links first, whatever the folder or the competition is called
   const about = new Map<string, CompetitionWriteup>()

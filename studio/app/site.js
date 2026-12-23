@@ -373,7 +373,8 @@ export async function newProject() {
   const slug = el("input", { id: "project-slug", required: true, pattern: "[a-z0-9][a-z0-9\\-]*" })
   const made = await modal("new project", el("div", { class: "form" },
     el("div", { class: "field" }, el("label", { for: "project-name" }, "name"), name),
-    el("div", { class: "field" }, el("label", { for: "project-slug" }, "slug, its address"), slug)),
+    el("div", { class: "field" }, el("label", { for: "project-slug" }, "slug, its address"), slug),
+    el("p", { class: "hint" }, "a private project page. it adds no solves and changes no numbers, and is public only after you publish it.")),
   { label: "start a private draft", run: () => send("/api/site/project/create", { name: name.value, slug: slug.value }) })
   if (made) go(`#/site/project/${made.slug}`)
 }

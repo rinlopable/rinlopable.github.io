@@ -17,7 +17,8 @@ import { createStore, sha256 } from "../../server/store"
 import { competitionsOf } from "../competitions/service"
 import { statistics } from "../dashboard"
 import { json, MANUAL, OWN_DAYS, ownDays, PRIVATE, readFile, syncedPath } from "../practice/files"
-import { baseOf as practiceBase, practiceOf } from "../practice/service"
+import { ARCHIVE_ID, countedItems } from "../practice/archive"
+import { baseOf as practiceBase, practiceOf, readState } from "../practice/service"
 import type { Op } from "./plan"
 
 /** what you said is fine as it is. private: ids only, no names */
@@ -96,19 +97,32 @@ export function calendarOf(root: string, now: Date) {
       for (const i of p.items) known.set(i.ref, { writeup: i.writeup, link })
       continue
     }
+    // the archive's public days are numbered across its events, so they are matched below
+    if (p.archive && p.public) continue
     // the same order the public file is written in
     const dated = p.items.flatMap((i) => (i.day ? [{ ...i, day: i.day, writeup: undefined, doc: i.writeup }] : [])).sort((a, b) => a.day.localeCompare(b.day))
     const made = p.kind === "own" ? ownDays(p.id, dated, new Set()) : calendarEntries(p.id as SolvedPlatform, dated)
     made.forEach((e, n) => {
       const i = dated[n]
       const more = { platform: p.kind === "own" ? p.id : undefined, label: p.kind === "own" ? p.name : undefined, name: i.name, category: i.category, time: "time" in i ? i.time : undefined, writeup: i.doc, link }
+      // a published article about a private one is that same activity, not a second
+      const uid = i.ref.startsWith("~") ? undefined : `practice:${i.ref}`
       if (p.public) known.set(e.id, more)
+      else if (uid && calendar.all.some((r) => r.uid === uid)) known.set(uid, more)
       else own.push({
         ...more, id: e.id, day: e.day, platform: p.id, label: p.name, group: "practice", kind: "solve", said: 1, count: 1, public: false,
         topic: topicOf(i.category), from: `your ${p.name} list`, why: ["this platform is private, so visitors see nothing of it."],
       })
     })
   }
+  const mine = new Map(practice.platforms.flatMap((p) => (p.archive && p.public ? p.items.map((i) => [(i as { ref: string }).ref, { p, i }] as const) : [])))
+  const counted = countedItems(readState(root).own).filter((i) => i.day).sort((a, b) => a.day!.localeCompare(b.day!))
+  ownDays(ARCHIVE_ID, counted, new Set()).forEach((e, n) => {
+    const found = mine.get(counted[n].uid!)
+    if (!found) return
+    const { p, i } = found
+    known.set(e.id, { platform: p.id, label: p.name, name: i.name, category: i.category, time: "time" in i ? i.time : undefined, writeup: i.writeup, link: { to: `#/platform/${p.id}`, label: `open ${p.name}` } })
+  })
   for (const e of events) for (const s of e.solves) {
     known.set(`solve:${s.uid}`, { name: s.name, category: s.category, time: s.time, writeup: s.writeup, link: { to: `#/competition/${e.id}`, label: `open ${e.name}` } })
   }

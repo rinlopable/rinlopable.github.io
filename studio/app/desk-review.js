@@ -139,6 +139,7 @@ function done({ drafts, kept, leftover, solves, competition }, event) {
       solves > 0 && el("p", { class: "notice" }, `${count(solves, "solve")} added to your competitions. `, el("button", { class: "back", type: "button", onclick: () => go(`#/competition/${competition}`) }, "have a look")),
       el("p", { class: "soft" }, `private drafts, ready to be polished. ${kept ? "the import is still open under import." : leftover ? "studio's copies of the document are still in use, and go when you start studio again." : "studio's copies of the document are gone."}`)),
     el("ul", {}, drafts.map((d) => el("li", {}, el("span", { class: "grow" }, d.title, el("br"), el("span", { class: "path small" }, `drafts/${d.id}/`)),
+      el("button", { class: "btn", type: "button", "aria-label": `link or record a solve for ${d.title}`, onclick: (e) => act(e.target, "", async () => (await import("./record.js")).linkPanel(d.id)) }, "link or record a solve"),
       el("button", { class: "btn lav", type: "button", onclick: () => go(`#/edit/${d.id}`) }, "open editor")))),
     el("div", { class: "actions" },
       el("button", { class: "btn solid", type: "button", onclick: () => go("#/writeups") }, "view all writeups"),

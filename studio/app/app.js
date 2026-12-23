@@ -12,6 +12,8 @@ import { competitionPage, competitionsPage, newCompetition } from "./competition
 import { addSolvesPage } from "./add-solves.js"
 import { newPlatform, platformPage, practicePage } from "./practice.js"
 import { addPracticePage } from "./practice-add.js"
+import { archivePage } from "./archive.js"
+import { recordPage } from "./record.js"
 import { backlogPage } from "./practice-backlog.js"
 import { calendarPage, refreshCalendar } from "./calendar.js"
 import { comingUp, refreshUpcoming } from "./upcoming.js"
@@ -321,9 +323,10 @@ function dashboard(data, ahead) {
         section(
           "solved",
           undefined,
-          el("p", { class: "total" }, el("strong", {}, String(data.totals.all)), el("span", { class: "soft" }, "challenges and labs")),
-          el("p", { class: "sub" }, `practice · ${data.totals.practice}`),
-          rows(data.practice.map((p) => statRow(p.label, p.total, p.icon)), "no practice solves yet"),
+          el("p", { class: "total" }, el("strong", {}, String(data.totals.all + data.kept)), el("span", { class: "soft" }, "challenges and labs")),
+          data.kept > 0 && el("p", { class: "hint" }, `${data.kept} of them ${data.kept === 1 ? "is a private archive solve" : "are private archive solves"}. your website shows ${data.totals.all}.`),
+          el("p", { class: "sub" }, `practice · ${data.totals.practice + data.kept}`),
+          rows([...data.practice.map((p) => statRow(p.label, p.total, p.icon)), ...(data.kept ? [statRow("ctf archive, private", data.kept, "misc")] : [])], "no practice solves yet"),
           el("p", { class: "sub" }, `competitions · ${data.totals.competitions}`),
           rows(data.competitions.map((c) => statRow(c.name, c.total, "trophy")), "no competitions yet"),
         ),
@@ -397,6 +400,8 @@ async function show() {
     else if (/^#\/competition\/[^/]+\/ctfd$/.test(route)) await addSolvesPage(decodeURIComponent(route.split("/")[2]), true)
     else if (route.startsWith("#/competition/")) await competitionPage(decodeURIComponent(route.slice(14)))
     else if (route === "#/practice") await practicePage()
+    else if (route === "#/practice/archive") await archivePage()
+    else if (route.startsWith("#/record/")) await recordPage(route)
     else if (route === "#/practice/new") await newPlatform()
     else if (route === "#/practice/add") await addPracticePage()
     else if (route === "#/practice/backlog") await backlogPage()

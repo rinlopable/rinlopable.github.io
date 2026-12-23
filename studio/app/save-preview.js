@@ -39,9 +39,12 @@ const TOTALS = [["all", "all solves"], ["competitions", "competitions"], ["pract
 
 export function previewNode(p) {
   const skipped = p.rows.filter((r) => r.state === "skip").length
-  const [mine, site] = [p.files.filter((f) => !f.public), p.files.filter((f) => f.public)]
-  // only a number that moves is worth a line
-  const numbers = [...(p.only ? [[p.only.name, p.only.before, p.only.after]] : []), ...TOTALS.map(([key, label]) => [label, ...p.totals[key]])].filter(([, now, then]) => now !== then)
+  const [mine, published] = [p.files.filter((f) => !f.public), p.files.filter((f) => f.public)]
+  // only a number that moves is worth a line. studio also counts the archived solves you keep private
+  const kept = p.kept ?? [0, 0]
+  const here = (key, values) => (key === "competitions" ? values : [values[0] + kept[0], values[1] + kept[1]])
+  const numbers = [...(p.only ? [[p.only.name, p.only.before, p.only.after]] : []), ...TOTALS.map(([key, label]) => [label, ...here(key, p.totals[key])])].filter(([, now, then]) => now !== then)
+  const [site, mineToo] = [p.totals.all, kept[0] + kept[1] > 0]
   const says = (kind, items) => items.length > 0 && el("ul", { class: `says ${kind}` }, items.map((m) => el("li", {}, m)))
   return el("div", { class: "save-preview" },
     says("error", p.errors), says("warning", p.warnings), says("info", p.infos),
@@ -50,18 +53,21 @@ export function previewNode(p) {
       el("tbody", {}, numbers.map(([label, now, then]) =>
         el("tr", {}, el("th", { scope: "row" }, label), el("td", {}, String(now)), el("td", { class: now === then ? "" : "moved" }, String(then)))))),
     !numbers.length && el("p", { class: "hint" }, "the solve totals stay the same."),
+    mineToo && el("p", { class: "hint" }, `private archive solves are counted here and not on the website, where all solves ${site[0] === site[1] ? `stay ${site[0]}` : `go from ${site[0]} to ${site[1]}`}.`),
+    p.played && el("p", { class: "hint" }, p.played[0] === p.played[1] ? "competitions you took part in: unchanged." : `competitions you took part in: ${p.played[0]} → ${p.played[1]}.`),
     list("added", p.added, "add"),
     list("changed", p.changed.map((c) => (c.before === c.after ? c.after : `${c.before}  →  ${c.after}`))),
     list("removed", p.removed, "del"),
     skipped > 0 && el("p", { class: "soft" }, `${count(skipped, "duplicate")} skipped.`),
-    !p.only && p.platforms?.length > 0 && list("per platform", p.platforms.map((x) => `${x.name}: ${x.before} → ${x.after}${x.public ? "" : " (private, not in the numbers above)"}`)),
+    !p.only && p.platforms?.length > 0 && list("per platform", p.platforms.map((x) => `${x.name}: ${x.before} → ${x.after}${x.public ? "" : " (private: not on the website)"}`)),
     list("write-up links", p.links),
     p.days.length > 0
       ? list(`calendar${p.newDays ? `, ${count(p.newDays, "new active day")}` : ""}`, p.days.map((d) => `${prettyDay(d.day)}: ${d.before} → ${d.after}`))
-      : numbers.length > 0 && el("p", { class: "hint" }, "the calendar stays the same."),
+      : numbers.length > 0 && !p.keptDays?.length && el("p", { class: "hint" }, "the calendar stays the same."),
+    p.keptDays?.length > 0 && list("your studio calendar, not the website", [...Map.groupBy(p.keptDays, (day) => day)].map(([day, solves]) => `${prettyDay(day)}: ${count(solves.length, "private solve")} more`)),
     mine.length > 0 && el("p", { class: "where" }, el("b", {}, "stays on this computer"), " ", mine.map((f) => f.path).join(", ")),
     el("p", { class: "where" }, el("b", {}, "on the website"), " ",
-      site.length ? `only after you commit and push: ${site.map((f) => f.path).join(", ")}` : "nothing changes."))
+      published.length ? `only after you commit and push: ${published.map((f) => f.path).join(", ")}` : "nothing changes."))
 }
 
 /** shows what `op` would do, saves it on your yes. resolves to the result, or null. throws a 409 when the list moved on, also after you closed it */

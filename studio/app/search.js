@@ -5,6 +5,7 @@ import { GROUPS } from "./nav.js"
 /** `id` is what is remembered as recent: never the name of a record */
 export const FIXED = [
   ...CREATE.map((c) => ({ id: `create:${c.id}`, group: "actions", title: c.title, detail: c.about, words: c.words })),
+  { id: "page:archive", group: "pages", title: "ctf archive", detail: "practice", to: "#/practice/archive", words: "old past event upsolve arsip lama ctf archive" },
   { id: "do:backup", group: "actions", title: "back up now", detail: "copy your work outside the project", words: "backup cadangan simpan copy" },
   { id: "do:theme", group: "actions", title: "switch dark or light", detail: "theme", words: "theme dark light mode tema gelap terang" },
   { id: "do:lock", group: "actions", title: "lock studio", detail: "nothing stays on screen", words: "lock kunci logout keluar" },

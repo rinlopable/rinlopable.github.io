@@ -112,6 +112,7 @@ export async function newWriteup() {
   const { events, solves } = await api("/api/writeups")
   const form = { title: "", slug: "", event: events[0]?.slug ?? "", eventName: "", category: prefs.editor.category, solve: "" }
   let typedSlug = false
+  let about = ""
 
   const slug = el("input", { id: "f-slug", placeholder: "from the title", oninput: (e) => { typedSlug = e.target.value !== ""; form.slug = e.target.value } })
   const newEvent = el("input", { id: "f-event-name", placeholder: "Schematics CTF 2026, picoCTF, my notes…", oninput: (e) => { form.eventName = e.target.value } })
@@ -146,7 +147,12 @@ export async function newWriteup() {
                 const doc = await api(`/api/writeups/doc?id=${encodeURIComponent(id)}`)
                 await send("/api/writeups/save", { id, hash: doc.hash, solve: form.solve })
               }
+              // a solve picked above is linked already
+              if (form.solve || !about) return go(`#/edit/${id}`)
+              const record = await import("./record.js")
+              if (about !== "link") return go(record.recordRoute(about, { writeup: id }))
               go(`#/edit/${id}`)
+              await record.linkPanel(id)
             })
           },
         },
@@ -158,6 +164,10 @@ export async function newWriteup() {
         el("div", { class: "field" }, el("span", { class: "label-text" }, "category"), categoryPicker(form.category, (v) => (form.category = v))),
         el("div", { class: "field" }, el("label", { for: "f-slug" }, "slug"), slug),
         solveRow,
+        el("div", { class: "field" }, el("label", { for: "f-about" }, "which solve is it about?"),
+          el("select", { id: "f-about", onchange: (e) => (about = e.target.value) },
+            [["", "none: save only the write-up"], ["link", "link a solve i already recorded"], ["practice", "record a practice solve"], ["archive", "record an archived ctf solve"], ["competition", "record a competition solve"]].map(([v, l]) => el("option", { value: v }, l))),
+          el("p", { class: "hint" }, "the draft is private and counts nothing. a solve is shown to you before it is saved.")),
         el("div", {}, submit),
       ),
     ),

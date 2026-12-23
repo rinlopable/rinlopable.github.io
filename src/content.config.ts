@@ -48,6 +48,8 @@ const writeups = defineCollection({
         // keeps activity counts stable if the file is ever renamed or moved
         uid: z.string().optional(),
         draft: z.boolean().optional(),
+        // solved after the event was over. never counted as taking part in it
+        archive: z.boolean().optional(),
       })
       // a draft has no publication date yet
       .refine((data) => data.date || data.imported || data.draft, {

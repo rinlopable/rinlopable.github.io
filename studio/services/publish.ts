@@ -115,8 +115,10 @@ export function publicLists(root: string, changes: Changes, events: CtfEvent[], 
     title: String(data.title ?? ""),
     uid: typeof data.uid === "string" ? data.uid : undefined,
     category: typeof data.category === "string" ? data.category : undefined,
+    archive: data.archive === true,
   }))
-  const { competitions: publicList, calendar } = publicFiles(events, writeups)
+  // an archived write-up is never about a recorded competition solve
+  const { competitions: publicList, calendar } = publicFiles(events, writeups.filter((w) => !w.archive))
   // no solves anywhere: the same as having no such file
   if (publicList.length) changeText(root, changes, SOLVES, json(publicList))
   else if (textOf(root, SOLVES) !== undefined) changes.set(SOLVES, null)
@@ -131,6 +133,7 @@ export function publicLists(root: string, changes: Changes, events: CtfEvent[], 
   const rows = writeups.map((w) => ({
     id: w.id,
     uid: w.uid,
+    archive: w.archive,
     title: w.title,
     href: `/writeups/${w.id}`,
     category: w.category ?? "misc",
@@ -252,7 +255,7 @@ export function plan(root: string, input: Request, now: Date) {
   // nobody said which solve this is: offer the free ones, never pick one
   const inEvent = listWriteups(root).find((w) => w.id === id)!.group
   const eventIs = (s: { eventSlug: string }) => s.eventSlug === event || s.eventSlug === eventSlug(inEvent.name)
-  const candidates = action !== "publish" || linked || uid || inEvent.kind !== "competition" || data.category === "notes"
+  const candidates = action !== "publish" || linked || uid || inEvent.kind !== "competition" || data.category === "notes" || data.archive === true
     ? []
     : known.some(eventIs) ? free.filter(eventIs) : free
   if (candidates.length && input.solve !== NO_SOLVE) {
@@ -273,6 +276,10 @@ export function plan(root: string, input: Request, now: Date) {
     throw new Invalid("the publication date must be a real date")
   }
   if (action !== "unpublish" && date > today) add("warning", "the publication date is in the future; the site shows the article right away anyway")
+  if (data.archive === true && action !== "unpublish") {
+    add("info", "from your ctf archive: it counts as practice, never as taking part in the event")
+    if (!uid?.startsWith("practice:")) add("warning", "it isn't linked to a solve in your archive, so it adds nothing to your solve totals. link it first if it should")
+  }
   if (action === "publish" && originalDate) add("info", `it keeps its earlier publication date, ${originalDate}`)
 
   // where images are looked for, nearest first

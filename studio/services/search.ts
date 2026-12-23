@@ -35,7 +35,8 @@ export function searchIndex(root: string, now: Date) {
   from("practice", () => {
     const practice = practiceOf(root, now)
     return [
-      ...practice.platforms.flatMap((p) => p.items.flatMap((i): Found[] => (i.name && i.named ? [{ group: "challenges", title: i.name, detail: join(p.name, i.category, "practice"), to: `#/platform/${p.id}`, words: join(p.name, i.category) }] : []))),
+      ...practice.platforms.flatMap((p) => p.items.flatMap((i): Found[] => (i.name && i.named ? [{ group: "challenges", title: i.name, detail: join(p.name, i.category, p.archive ? "ctf archive" : "practice"), to: `#/platform/${p.id}`, words: join(p.name, i.category) }] : []))),
+      ...practice.platforms.filter((p) => p.archive).map((p): Found => ({ group: "competitions", title: p.name, detail: "ctf archive event", to: `#/platform/${p.id}`, words: "archive old past event" })),
       ...practice.backlog.filter((t) => t.status !== "solved").map((t): Found => ({ group: "challenges", title: t.name, detail: "practice backlog", to: "#/practice/backlog", words: join(t.category, "backlog") })),
     ]
   })

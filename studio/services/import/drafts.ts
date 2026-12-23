@@ -198,6 +198,8 @@ function prepare(section: Section, work: Work, doc: Document, folder: string, co
   const fields: Record<string, unknown> = { title: plan.title }
   for (const key of order) if (meta[key] !== undefined) fields[key] = meta[key]
   if (solve || newSolve) fields.uid = `solve:${solve?.uid ?? newSolve}`
+  // said in the setup: solved afterwards. such a draft never counts as taking part
+  else if (work.defaults.archive) fields.archive = true
   head = patchFrontmatter(head, fields)
   const [draft, ...rest] = head.split("\n")
   return {

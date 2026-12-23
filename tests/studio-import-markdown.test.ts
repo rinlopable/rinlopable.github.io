@@ -229,3 +229,39 @@ describe("several files, events and solves", () => {
     expect(get("data/activity/private/ctfd.json")).toBe(before)
   })
 })
+
+describe("an imported file and your solves", () => {
+  const file = (title: string) => ({ [`${title.toLowerCase().replaceAll(" ", "-")}.md`]: `---\ntitle: ${title}\ncategory: crypto\nevent: Demo CTF\nsolved: 2026-05-02\n---\n\nmy own words :D\n` })
+  async function archive(op: unknown) {
+    const { base: at } = await call("/api/practice")
+    const { token } = await call("/api/practice/plan", { op, base: at })
+    await call("/api/practice/save", { op, base: at, token, confirm: true })
+  }
+
+  test("is linked to a solve you had, without a second record", async () => {
+    await make(await upload(file("Paper Boat")))
+    const { base: at } = await call("/api/competitions")
+    const op = { type: "link", uid: "abcdef", writeup: "demo-ctf/paper-boat" }
+    const { token } = await call("/api/competitions/plan", { op, base: at })
+    await call("/api/competitions/save", { op, base: at, token, confirm: true })
+    expect(get("drafts/demo-ctf/paper-boat/index.md")).toContain("uid: solve:abcdef")
+    expect((await call("/api/competitions")).events[0].solves).toHaveLength(1)
+  })
+
+  test("goes into the ctf archive, and its text is not touched", async () => {
+    await make(await upload(file("Came Later")))
+    const row = { name: "Came Later", category: "crypto", difficulty: "", day: "02/05/2026", time: "", url: "", tags: "", notes: "" }
+    await archive({ type: "archive", event: { event: "Demo CTF", year: "2026" }, rows: [{ row }], then: { link: "demo-ctf/came-later" } })
+    const written = get("drafts/demo-ctf/came-later/index.md")
+    expect(written).toContain("archive: true")
+    expect(written).toContain("uid: practice:")
+    expect(written).toContain("my own words :D")
+    expect((await call("/api/competitions")).events[0].solves).toHaveLength(1)
+  })
+
+  test("the same file twice makes no second draft", async () => {
+    await make(await upload(file("Paper Boat")))
+    const again = await upload(file("Paper Boat"))
+    await expect(make(again)).rejects.toThrow()
+  })
+})

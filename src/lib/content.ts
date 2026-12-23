@@ -154,6 +154,7 @@ export async function getActivities() {
     group,
     category: entry.data.category,
     uid: entry.data.uid,
+    archive: entry.data.archive,
     solved: entry.data.solved && dayOf(entry.data.solved),
     published: entry.data.date && dayOf(entry.data.date),
   }))

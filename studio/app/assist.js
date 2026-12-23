@@ -42,19 +42,17 @@ const choice = (icon, title, about, onclick, id) =>
 
 const leave = (route) => () => (closeAssist(), go(route))
 const CREATORS = {
-  practice: leave("#/practice/add"),
+  practice: leave("#/record/practice"),
   writeup: leave("#/new"),
   import: leave("#/import"),
   upcoming: () => (closeAssist(), shell.then("#/calendar/upcoming", () => editForm())),
   project: () => (closeAssist(), shell.then("#/site/projects", () => newProject())),
-  old: () => panel("narrow-panel", "old CTF challenges", head("an old CTF challenge", "the CTF Archive is not built yet."),
-    el("p", {}, "adding it as a competition solve would say you solved it during the event, so don't. you can keep the write-up as a private draft now."),
-    el("p", { class: "notice" }, "wait before publishing it in a CTF folder: today it would be counted as a competition solve."),
-    el("div", { class: "actions" }, to("start a private draft", "#/new", "btn solid"), to("import my write-up", "#/import"))),
+  old: leave("#/record/archive"),
   competition: () => panel("narrow-panel", "a competition", head("a competition", "which do you have?"),
     el("ul", { class: "choices" },
       choice("trophy", "add what I solved", "pick the competition, or name a new one.", leave("#/competitions/add")),
-      choice("pwn", "record the event only", "name, dates, rank. no solves yet.", leave("#/competitions/new")))),
+      choice("pwn", "record the event only", "name, dates, rank. no solves yet.", leave("#/competitions/new")),
+      choice("rev", "i solved it after the event", "that is the ctf archive. it counts as practice.", leave("#/record/archive")))),
   media: async () => {
     const { writeups } = await api("/api/writeups")
     const drafts = writeups.filter((w) => w.draft).slice(0, 8)

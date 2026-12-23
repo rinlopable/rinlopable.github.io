@@ -87,6 +87,7 @@ export async function competitionsPage() {
         el("button", { class: "btn", type: "button", disabled: blocked, onclick: () => go("#/competitions/new") }, "new competition"),
         el("button", { class: "btn solid", type: "button", disabled: blocked, onclick: () => go("#/competitions/add") }, "add solves"))),
     interrupted(data, competitionsPage), lostBanner(data),
+    el("p", { class: "hint" }, "solved one after its event was over? that goes in the ", el("a", { href: "#/practice/archive" }, "ctf archive"), ", so it never counts as playing."),
     data.events.length > 0 && el("div", { class: "filters" },
       el("input", { type: "search", placeholder: "search competition or challenge", "aria-label": "search competition or challenge", value: filter.query, oninput: (e) => { filter.query = e.target.value; draw() } }),
       picker("year", filter.year, [["all", "every year"], ...years.map((y) => [y, y])], (v) => { filter.year = v; draw() }),
@@ -244,7 +245,13 @@ export async function competitionPage(id) {
         input("author", "challenge author"), input("difficulty", "difficulty", { placeholder: "easy, medium…" })),
       input("tags", "tags", { placeholder: "rsa, lattice" }),
       el("div", { class: "field" }, el("label", { for: "s-notes" }, "notes, private"), el("textarea", { id: "s-notes", rows: 3, value: notes, oninput: (e) => (notes = e.target.value) })),
-      el("p", { class: "hint" }, `from ${FROM[solve.from] ?? "the command line or an older list"} · id ${solve.uid}. the id never changes, so its writeup stays linked.`)), { label: "review", wide: true, run: () => true })
+      el("p", { class: "hint" }, `from ${FROM[solve.from] ?? "the command line or an older list"} · id ${solve.uid}. the id never changes, so its writeup stays linked.`),
+      el("p", { class: "hint" }, "did you solve it after the event was over? ",
+        el("button", { class: "back", type: "button", onclick: async (e) => {
+          e.target.closest("dialog").leave(null)
+          const { change: changePractice } = await import("./practice.js")
+          changePractice({ type: "classify", to: "archive", uid: solve.uid }, await api("/api/practice"), { title: "move it to the ctf archive?", label: "move it", text: "moved to the ctf archive.", again: async () => competitionPage(id) })
+        } }, "move it to the ctf archive"))), { label: "review", wide: true, run: () => true })
     if (sure) await change({ type: "edit", uid: solve.uid, row, notes }, "save this correction?", "save", "corrected.")
   }
 
@@ -255,7 +262,8 @@ export async function competitionPage(id) {
     let chosen = solve.suggestion?.id ?? ""
     const what = await modal(`a writeup for “${solve.name}”`, el("div", { class: "form" },
       el("div", { class: "choice" }, el("p", {}, "start a new private draft, with the details you already recorded."),
-        el("button", { class: "btn lav", type: "button", autofocus: true, onclick: (e) => e.target.closest("dialog").leave("draft") }, "create a draft")),
+        el("button", { class: "btn lav", type: "button", autofocus: true, onclick: (e) => e.target.closest("dialog").leave("draft") }, "create a draft"), " ",
+        el("button", { class: "btn", type: "button", onclick: (e) => { e.target.closest("dialog").leave(null); go("#/import") } }, "import a file first")),
       options.length > 0 && el("div", { class: "field" }, el("label", { for: "link-to" }, "or link one you already have"),
         picker("writeup", chosen, [["", "choose a writeup…"], ...options.map((w) => [w.id, `${w.title} · ${w.event} · ${w.status}`])], (v) => (chosen = v), { id: "link-to" }),
         solve.suggestion && el("p", { class: "hint" }, `“${solve.suggestion.title}” has the same name. is it this one?`))),

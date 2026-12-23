@@ -70,6 +70,7 @@ export function listWriteups(root: string) {
         title: (working ? headOf(fs.read("writeups", copy))?.title as string : text("title")) ?? id,
         category: text("category") ?? "misc",
         uid: text("uid"),
+        archive: data?.archive === true,
         solved: day(data?.solved),
         written: day(data?.written),
         published: day(data?.date),
@@ -145,7 +146,7 @@ export function solveList(root: string) {
 
 /* reading */
 
-export const META = ["title", "category", "solved", "solvedTime", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt"] as const
+export const META = ["title", "category", "solved", "solvedTime", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt", "archive"] as const
 
 function images(root: string, folders: string[], texts: string) {
   const seen = new Map<string, { name: string; ref: string; size: number; used: boolean }>()
@@ -218,6 +219,8 @@ const realDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date
 
 /** the website's schema, for the fields studio can set. empty means "remove" */
 export function check(key: string, value: unknown): unknown {
+  // on, or not written at all
+  if (key === "archive") return value === true || undefined
   const empty = value === "" || value === null || value === undefined || (Array.isArray(value) && value.length === 0)
   if (key === "title" || key === "category") {
     if (typeof value !== "string" || !value.trim()) throw new Invalid(`${key} is required`)

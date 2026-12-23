@@ -81,7 +81,7 @@ export function collectStatistics(root: string, now: Date) {
     }),
   }))
   const counted = competitions(recorded, writeups
-    .filter((w) => w.status === "published" && w.group.kind === "competition" && w.category !== "notes")
+    .filter((w) => w.status === "published" && w.group.kind === "competition" && w.category !== "notes" && !w.archive)
     .map((w) => ({ id: w.id, uid: w.uid, title: w.title, href: `/writeups/${w.id}`, category: w.category, slug: w.group.slug, event: w.group.name, day: w.solved })))
 
   const entered: Competition[] = events.map((e) => ({

@@ -246,6 +246,11 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await tab.run(`void $$(".stack-small input").forEach((b) => b.click())`)
     await tab.click("#make-drafts")
     await tab.until(`byText("h1", "came home")`)
+    // every new draft can be given its solve from here
+    await tab.click("#main li .btn", "link or record a solve")
+    await tab.until(`$(".link-panel") && $$(".record-choices [data-record]").length === 3`)
+    await tab.click("dialog[open] .ask-actions button", "cancel")
+    await tab.until(`!$("dialog[open]")`)
     const made = text("drafts/demo-ctf-2026/glass-key/index.md")
     ok(made.includes("draft: true") && made.includes("solved: 2026-05-02") && !/NOT-MINE|uid:/.test(made), "the draft is not what was chosen")
     ok((await total(tab)) === "128", "importing changed the number of solves")
@@ -1876,7 +1881,109 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
   await tab.until(`!$("#sheet") && $("#main").textContent.includes("studio is locked") && !$("#dock .nav") && !$("#nav .nav")`)
   await shot(tab, "nav-phone-locked")
   await tab.size(1366, 768)
-}], ["create, search and help: eight choices, words in two languages, keys that stay out of the way, and nothing while locked", async (tab) => {
+}], ["ctf archive: a draft becomes an old solve, counts once as practice and never as playing", async (tab) => {
+    const set = (selector: string, value: string) => tab.run(`void (() => { const e = $(${JSON.stringify(selector)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event(e.tagName === "SELECT" ? "change" : "input", { bubbles: true })) })()`)
+    const submit = () => tab.run(`void $("#main form button[type=submit]").click()`)
+    const closed = () => tab.until(`!$("dialog[open]")`)
+    const OLD = "drafts/harbor-demo-2023/tide-clock/index.md"
+    put("project/drafts/harbor-demo-2023/event.yaml", "name: Harbor Demo 2023\nkind: competition\n")
+    put(`project/${OLD}`, "---\ntitle: Tide Clock\ncategory: crypto\ndraft: true\n---\n\nwind it back an hour ^^\n")
+    await tab.goto(link())
+    await tab.size(1366, 768)
+    await tab.until(`$(".home") || $("#main")`)
+    const before = Number(await total(tab))
+    await shot(tab, "archive-1-dashboard-before")
+    await open(tab, "competitions", ".records")
+    await shot(tab, "archive-1-competitions-before")
+    const events = await tab.run(`$$("#main table.records tbody tr").length`)
+
+    // from the write-up: everything it already says is filled in
+    await open(tab, "edit/harbor-demo-2023/tide-clock", ".pane-edit .cm-content")
+    await tab.click("#link-record")
+    await tab.until(`$(".link-panel")`)
+    await shot(tab, "archive-2-link-panel")
+    await tab.click(`[data-record="archive"]`)
+    await tab.until(`$("#r-name")`)
+    ok(await tab.run(`$("#r-name").value === "Tide Clock" && $("#r-event").value === "Harbor Demo" && $("#r-year").value === "2023" && $("#r-category").value === "crypto"`), "the write-up's details were not filled in")
+    await set("#r-day", "02/05/2026")
+    await shot(tab, "archive-3-record-form")
+    await submit()
+    await tab.until(`$("dialog[open] button[type=submit]")`)
+    await shot(tab, "archive-4-summary")
+    await yes(tab)
+    await tab.until(`location.hash === "#/edit/harbor-demo-2023/tide-clock" && $(".pane-edit .cm-content") && !$("dialog[open]")`)
+    ok(text(OLD).includes("archive: true") && text(OLD).includes("uid: practice:") && text(OLD).includes("wind it back an hour ^^"), "the draft was not linked as an archived solve")
+
+    ok(Number(await total(tab)) === before + 1, "one solve, counted once")
+    ok(await tab.run(`$("#main").textContent.includes("private archive solve")`), "the dashboard should say what the website does not show")
+    await shot(tab, "archive-5-dashboard-after")
+    await open(tab, "competitions", ".records")
+    ok((await tab.run(`$$("#main table.records tbody tr").length`)) === events, "an archived solve added a competition")
+    await shot(tab, "archive-5-competitions-after")
+
+    // the same event again, without typing it twice: one without a date, one not solved yet
+    for (const [name, state] of [["Low Water", "solved"], ["Spring Tide", "doing"]]) {
+      await open(tab, "practice/archive", ".event")
+      await tab.click(".event .btn", "+ challenge")
+      await tab.until(`$("#r-name")`)
+      await set("#r-name", name)
+      await set("#r-category", "forensics")
+      if (state !== "solved") await set("#r-status", state)
+      await submit()
+      await yes(tab)
+      await closed()
+      await tab.until(`location.hash !== "#/record/archive" && !location.hash.startsWith("#/record")`)
+    }
+    await open(tab, "practice/archive", ".event")
+    const listed = await tab.run(`$(".event").textContent`)
+    ok(listed.includes("2 solved") && listed.includes("1 to go") && listed.includes("solved, date unknown") && listed.includes("in progress"), `the archive shows something else: ${listed}`)
+    ok(Number(await total(tab)) === before + 2, "an unsolved challenge must not count")
+    for (const theme of ["dark", "light"]) {
+      await open(tab, "practice/archive", ".event")
+      await tab.run(`void (document.documentElement.dataset.theme = "${theme}")`)
+      await shot(tab, `archive-6-archive-${theme}`)
+    }
+    await tab.run(`void (document.documentElement.dataset.theme = "dark")`)
+    await phone(tab, "archive")
+
+    // recording it a second time is noticed
+    await open(tab, "practice/archive", ".event")
+    await tab.click(".event .btn", "+ challenge")
+    await tab.until(`$("#r-name")`)
+    await set("#r-name", "Tide Clock")
+    await submit()
+    await tab.until(`$("dialog[open]")`)
+    ok(await tab.run(`/same|already/i.test($("dialog[open]").textContent)`), "a second record of the same challenge went unnoticed")
+    await shot(tab, "archive-7-duplicate")
+    await tab.click("dialog[open] .ask-actions button", "cancel")
+    await closed()
+    await phone(tab, "record")
+
+    // a new write-up asks which solve it is about, and goes on to the filled form
+    await open(tab, "new", "#f-about")
+    await tab.type("#f-title", "Neap Tide")
+    await set("#f-about", "archive")
+    await tab.click("#main form button[type=submit]")
+    await tab.until(`$("#r-name")?.value === "Neap Tide" && location.hash.startsWith("#/record/archive?writeup=")`)
+
+    // a competition solve you really got afterwards can be moved, after you see it
+    const played = Number(await total(tab))
+    await open(tab, "competition/demo-ctf-2026", ".solves")
+    await tab.click(".solves .section-name", "Tin Drum")
+    await tab.until(`byText("dialog[open] button", "move it to the ctf archive")`)
+    await shot(tab, "archive-8-move-offer")
+    await tab.click("dialog[open] button", "move it to the ctf archive")
+    await tab.until(`byText("dialog[open] h2", "move it to the ctf archive?")`)
+    await shot(tab, "archive-9-move-summary")
+    await yes(tab)
+    await closed()
+    ok(Number(await total(tab)) === played, "moving a solve changed how many there are")
+
+    // the website never learns the names
+    for (const file of ["data/practice.json", "data/activity/practice.json", "data/competitions.json"]) {
+      if (existsSync(join(root, file))) ok(!/Tide Clock|Low Water|Spring Tide|Harbor Demo/i.test(text(file)), `${file} names a private archive record`)
+    }
+  }],["create, search and help: eight choices, words in two languages, keys that stay out of the way, and nothing while locked", async (tab) => {
   const look = (theme: string) => tab.run(`void (document.documentElement.dataset.theme = "${theme}")`)
   const press = (key: string, more = "") => tab.run(`void (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true, cancelable: true, ${more} }))`)
   const ctrlK = () => press("k", `code: "KeyK", ctrlKey: true`)
@@ -1885,6 +1992,8 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
   const noOverflow = async (what: string) => ok((await tab.run(`(() => { const d = $("dialog.assist[open]"); return d ? d.scrollWidth - d.clientWidth : document.documentElement.scrollWidth - innerWidth })()`)) <= 0, `${what} scrolls sideways`)
   const OWN = "drafts/demo-ctf-2026/kite-string/index.md"
   put(`project/${OWN}`, "---\ntitle: Kite String\ncategory: crypto\ndraft: true\n---\n\nlet it out slowly.\n")
+  // earlier steps leave other tabs in front, and a tab behind them delivers no close events
+  await tab.ask("Page.bringToFront")
   await tab.goto(link())
   await tab.size(1366, 768)
   await tab.until(`$(".home") || $("#main")`)
@@ -1959,13 +2068,13 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
     await tab.until(ready)
     await tab.run(`void [...document.querySelectorAll("dialog[open]")].forEach((d) => (d.leave ? d.leave(null) : d.close()))`)
   }
-  await choose("practice", `location.hash === "#/practice/add" && $(".entry")`)
+  await choose("practice", `location.hash === "#/record/practice" && $("#r-name")`)
   await choose("import", `location.hash === "#/import" && $(".drop input")`)
   await choose("upcoming", `location.hash === "#/calendar/upcoming" && $("#u-name")`)
   await choose("project", `location.hash === "#/site/projects" && $("#project-name")`)
   await choose("competition", `$(".assist h2")?.textContent === "a competition"`)
   await choose("media", `$(".assist h2")?.textContent === "which draft is it for?"`)
-  await choose("old", `$(".assist")?.textContent.includes("not built yet") && !$('.assist a[href="#/competitions/add"]')`)
+  await choose("old", `location.hash === "#/record/archive" && $("#r-name") && !$("dialog.assist")`)
   cpSync(join(REPO, "data/site-content.json"), join(root, "data/site-content.json"))
   createProject(root, "Tiny Tool", "tiny-tool")
   await open(tab, "", ".home")

@@ -8,6 +8,7 @@ import { modal, review, savedNotice } from "./save-preview.js"
 import { interrupted, picker } from "./competitions.js"
 import { SAME } from "./entry-table.js"
 import { OTHER, rowOf } from "../services/practice/rows.ts"
+import { recordRoute } from "./record.js"
 
 export const load = () => api("/api/practice")
 const on = (route) => location.hash === route
@@ -52,16 +53,18 @@ export async function change(op, data, { title, label = "save", text, again, aft
   try {
     for (;;) {
       const { preview } = await send("/api/practice/plan", { op, base: data.base })
-      const open = op.type === "todo-solve" && preview.rows.find((r) => r.state === "decide")
+      const single = op.type === "todo-solve" || ((op.type === "add" || op.type === "archive") && op.rows?.length === 1)
+      const open = single && preview.rows.find((r) => r.state === "decide")
       if (!open) break
-      const same = open.ask === "same"
+      const same = open.ask !== "covered"
       let answer = ""
       const sure = await modal(same ? "is it the same one?" : "is it in the total already?", el("div", { class: "form" },
         el("p", { class: "soft" }, same ? `${open.why}: ${open.recorded}` : open.why),
-        picker("your answer", "", same ? SAME("decide") : COVERED, (v) => (answer = v))),
+        picker("your answer", "", open.ask === "elsewhere" ? [["", "what now?"], ["skip", "same one: don't add it"], ["add", "different: add it anyway"]] : same ? SAME("decide") : COVERED, (v) => (answer = v))),
         { label: "go on", run: () => { if (!answer) throw new Error("choose one first"); return true } })
       if (!sure) return false
-      op = { ...op, [same ? "decision" : "covered"]: answer }
+      const key = same ? "decision" : "covered"
+      op = op.type === "todo-solve" ? { ...op, [key]: answer } : { ...op, rows: [{ ...op.rows[0], [key]: answer }] }
     }
     done = await review(op, data.base, title, label, "practice")
   } catch (error) {
@@ -97,7 +100,7 @@ export const banners = (data, again) => [
     el("button", { class: "btn", type: "button", onclick: () => go("#/backups") }, "open backups"))),
 ]
 export const tabs = (data, here) => el("nav", { class: "tabs", "aria-label": "practice" },
-  [["#/practice", "platforms", data.platforms.length], ["#/practice/backlog", "backlog", data.backlog.filter((t) => t.status !== "solved" || t.revisit).length], ["#/practice/sync", "sync"]]
+  [["#/practice", "platforms", data.platforms.filter((p) => !p.archive).length], ["#/practice/archive", "ctf archive", data.platforms.filter((p) => p.archive).reduce((n, p) => n + p.total, 0)], ["#/practice/backlog", "backlog", data.backlog.filter((t) => t.status !== "solved" || t.revisit).length], ["#/practice/sync", "sync"]]
     .map(([to, label, n]) => el("a", { href: to, "aria-current": to === here ? "page" : undefined }, label, " ", n !== undefined && faint(String(n)))))
 
 /* the list */
@@ -127,7 +130,7 @@ export async function practicePage() {
   }
   function draw() {
     const q = filter.query.trim().toLowerCase()
-    const shown = data.platforms.filter((p) => filter.method === "all" || p.method === filter.method)
+    const shown = data.platforms.filter((p) => !p.archive && (filter.method === "all" || p.method === filter.method))
     const named = shown.filter((p) => !q || p.name.toLowerCase().includes(q)).sort((a, b) => SORTS[filter.sort](a, b) || a.name.localeCompare(b.name))
     const solves = q ? shown.flatMap((p) => p.items.filter((i) => `${i.name} ${i.category} ${(i.tags ?? []).join(" ")}`.toLowerCase().includes(q)).map((i) => [p, i])) : []
     list.replaceChildren(named.length
@@ -167,7 +170,21 @@ const versions = (data) => data.versions.length > 0 && !data.pending &&
 
 /* the settings of one */
 
+function eventForm(p) {
+  const fields = {}
+  const now = { event: p.archive.event, year: p.archive.year ?? "", repo: p.archive.repo ?? "", url: p.url ?? "", notes: p.notes ?? "" }
+  const text = (key, label, props = {}) => el("div", { class: "field" }, el("label", { for: `p-${key}` }, label),
+    el("input", { id: `p-${key}`, value: String(now[key]), ...props, oninput: (e) => (fields[key] = e.target.value.trim()) }))
+  return { fields, node: el("div", { class: "form" },
+    el("div", { class: "two" }, text("event", "event name", { autofocus: true }), text("year", "year", { inputmode: "numeric" })),
+    el("div", { class: "two" }, text("url", "event website", { placeholder: "https://" }), text("repo", "archive or repository", { placeholder: "https://" })),
+    el("label", { class: "confirm" }, el("input", { type: "checkbox", id: "p-public", checked: p.public, onchange: (e) => (fields.public = e.target.checked) }), "count its solves on the website"),
+    el("p", { class: "hint" }, "off: only you see it. on: numbers per category and the days join one “ctf archive” line. never event or challenge names."),
+    el("div", { class: "field" }, el("label", { for: "p-notes" }, "notes, private"), el("textarea", { id: "p-notes", rows: 3, value: now.notes, oninput: (e) => (fields.notes = e.target.value) }))) }
+}
+
 function settingsForm(p, { unused = [] } = {}) {
+  if (p?.archive) return eventForm(p)
   // your default is only filled in: it is on the form, and in the review
   const fields = !p && prefs.privacy.practicePublic ? { public: true } : {}
   const text = (key, label, props = {}) => el("div", { class: "field" }, el("label", { for: `p-${key}` }, label),
@@ -252,6 +269,8 @@ export async function platformPage(id) {
     const row = rowOf(s)
     let { notes = "", revisit = false } = s
     const input = (key, label, props) => el("div", { class: "field" }, el("label", { for: `s-${key}` }, label), el("input", { id: `s-${key}`, ...props, value: row[key], oninput: (e) => (row[key] = e.target.value) }))
+    const more = p.archive && { also: (s.also ?? []).join(", "), points: s.points === undefined ? "" : String(s.points), author: s.author ?? "", repo: s.repo ?? "" }
+    const extra = (key, label, props) => el("div", { class: "field" }, el("label", { for: `x-${key}` }, label), el("input", { id: `x-${key}`, ...props, value: more[key], oninput: (e) => (more[key] = e.target.value) }))
     const sure = await modal(s.name, el("div", { class: "form" },
       !synced && [input("name", "challenge or lab", { required: true, autofocus: true }),
         el("div", { class: "two" },
@@ -259,11 +278,15 @@ export async function platformPage(id) {
           p.levels ? el("div", { class: "field" }, el("label", { for: "s-difficulty" }, "difficulty"), picker("difficulty", row.difficulty, levelOptions(row.difficulty), (v) => (row.difficulty = v), { id: "s-difficulty" })) : input("difficulty", "difficulty"),
           input("day", "solved date", { placeholder: "dd/mm/yyyy, or empty", inputmode: "numeric" }), input("time", `time, ${zoneLabel()}`, { placeholder: "14:05" }))],
       el("div", { class: "two" }, input("url", "link", { placeholder: "https://" }), input("tags", "tags", { placeholder: "sqli, blind" })),
+      more && [el("div", { class: "two" }, extra("points", "original points", { inputmode: "numeric" }), extra("author", "challenge author")),
+        el("div", { class: "two" }, extra("also", "other categories"), extra("repo", "archive or repository link", { placeholder: "https://" }))],
       el("div", { class: "field" }, el("label", { for: "s-notes" }, "notes, private"), el("textarea", { id: "s-notes", rows: 3, value: notes, oninput: (e) => (notes = e.target.value) })),
+      more && el("p", { class: "hint" }, "did you solve it while the event was running? ",
+        el("button", { class: "back", type: "button", onclick: (e) => { e.target.closest("dialog").leave(null); change({ type: "classify", to: "competition", platform: id, ref: s.ref }, data, { title: "move it to competitions?", label: "move it", text: "moved to competitions.", again }) } }, "move it to competitions")),
       el("label", { class: "confirm" }, el("input", { type: "checkbox", checked: revisit, onchange: (e) => (revisit = e.target.checked) }), "worth another look (it still counts as solved)"),
       el("p", { class: "hint" }, synced ? "the solve itself comes from the sync and stays as it is. what you write here is kept next to it." : `from ${{ table: "a pasted table", backlog: "your backlog", hand: "studio" }[s.from] ?? "the command line or an older list"}. an unknown date stays empty.`)),
       { label: "review", wide: true, run: () => true })
-    if (sure) await save({ type: "edit", ref: s.ref, row, notes, revisit }, "save this?", "save", "saved.")
+    if (sure) await save({ type: "edit", ref: s.ref, row, notes, revisit, ...(more && { more }) }, "save this?", "save", "saved.")
   }
 
   async function addWriteup(s) {
@@ -271,7 +294,8 @@ export async function platformPage(id) {
     let chosen = ""
     const what = await modal(`a writeup for “${s.name}”`, el("div", { class: "form" },
       el("div", { class: "choice" }, el("p", {}, "start a new private draft, with what is recorded here."),
-        el("button", { class: "btn lav", type: "button", autofocus: true, onclick: (e) => e.target.closest("dialog").leave("draft") }, "create a draft")),
+        el("button", { class: "btn lav", type: "button", autofocus: true, onclick: (e) => e.target.closest("dialog").leave("draft") }, "create a draft"), " ",
+        el("button", { class: "btn", type: "button", onclick: (e) => { e.target.closest("dialog").leave(null); go("#/import") } }, "import a file first")),
       options.length > 0 && el("div", { class: "field" }, el("label", { for: "link-to" }, "or link one you already have"),
         picker("writeup", "", [["", "choose a writeup…"], ...options.map((w) => [w.id, `${w.title} · ${w.group} · ${w.status}`])], (v) => (chosen = v), { id: "link-to" })),
       el("p", { class: "hint" }, "platforms have rules about publishing solutions, and active machines are usually off limits. a draft is always fine.")),
@@ -356,12 +380,14 @@ export async function platformPage(id) {
 
   const extra = p.total - p.listed
   const fresh = freshness(p)
-  const facts = [METHODS[p.method][0], p.public ? "on the website, counts only" : "private", fresh?.[0]].filter(Boolean)
+  const facts = p.archive ? ["ctf archive", p.public ? "counted on the website, no names" : "private", "counts as practice"] : [METHODS[p.method][0], p.public ? "on the website, counts only" : "private", fresh?.[0]].filter(Boolean)
+  const waiting = p.archive ? data.backlog.filter((t) => t.platform === id && t.status !== "solved") : []
+  const home = p.archive ? ["#/practice/archive", "← ctf archive"] : ["#/practice", "← practice"]
   if (id === "cryptohack" || id === "pwncollege") facts[1] = "on the website"
   const link = (url) => el("a", { href: url, target: "_blank", rel: "noreferrer" }, url.replace(/^https?:\/\//, ""), " ↗")
   $("#main").replaceChildren(el("div", { class: "page" },
     el("header", { class: "bar" },
-      el("div", {}, el("button", { class: "back", type: "button", onclick: () => go("#/practice") }, "← practice"), el("h1", { class: "with-icon" }, icon(p.icon), p.name),
+      el("div", {}, el("button", { class: "back", type: "button", onclick: () => go(home[0]) }, home[1]), el("h1", { class: "with-icon" }, icon(p.icon), p.name),
         el("p", { class: "soft" }, facts.join(" · ")),
         el("p", { class: "with-icon tally" }, el("b", {}, count(p.total, "solve")), faint([p.heat ? `${dates(p)} in its calendar` : p.dated ? `${dates(p)} in the calendar` : "none with a date", extra > 0 && `${extra} not listed here`].filter(Boolean).join(" · "))),
         gap(p) && el("p", { class: "hint" }, p.heat ? `${gap(p)}. that is fine: ` : `${gap(p)}, so they are not in the calendar. they still count.`, p.heat && el("a", { href: "#numbers", onclick: (e) => { e.preventDefault(); document.getElementById("numbers").scrollIntoView({ block: "center" }) } }, "where the numbers come from"))),
@@ -369,8 +395,9 @@ export async function platformPage(id) {
         p.url && el("a", { class: "btn", href: p.url, target: "_blank", rel: "noreferrer" }, "website ↗"),
         el("button", { class: "btn", type: "button", disabled: blocked, onclick: (e) => attempt(e, editSettings) }, "edit details"),
         synced && el("button", { class: "btn solid", type: "button", disabled: blocked, onclick: (e) => attempt(e, async () => (await import("./sync.js")).checkFor([id])) }, "check for updates"),
-        !synced && el("button", { class: "btn", type: "button", disabled: Boolean(data.pending), onclick: (e) => attempt(e, editTotal) }, p.own === undefined ? "set a total" : "update the total"),
-        !synced && el("button", { class: "btn solid", type: "button", disabled: blocked, onclick: () => go(`${route}/add`) }, "add solves"))),
+        !synced && !p.archive && el("button", { class: "btn", type: "button", disabled: Boolean(data.pending), onclick: (e) => attempt(e, editTotal) }, p.own === undefined ? "set a total" : "update the total"),
+        p.archive && el("button", { class: "btn", type: "button", disabled: blocked, onclick: () => go(`${route}/add`) }, "add many"),
+        !synced && el("button", { class: "btn solid", type: "button", disabled: blocked, onclick: () => go(p.archive ? recordRoute("archive", { event: id }) : `${route}/add`) }, p.archive ? "add a challenge" : "add solves"))),
     banners({ ...data, platforms: [p] }, again),
     el("datalist", { id: "known-categories" }, categories.map((c) => el("option", { value: c }))),
     el("div", { class: "stack tight" },
@@ -380,15 +407,19 @@ export async function platformPage(id) {
         picker("show", view.state, Object.entries(STATES).map(([k, [label]]) => [k, label]), (v) => { view.state = v; draw() }),
         picker("sort by", view.sort, [["date", "newest first"], ["name", "name"], ["category", "category"], ...(synced ? [] : [["difficulty", "hardest first"]])], (v) => { view.sort = v; draw() })),
       undatedHint, batch, list),
+    waiting.length > 0 && section("not solved yet", "these count nothing until you solve them.",
+      el("ul", { class: "waiting" }, waiting.map((t) => el("li", {}, el("span", { class: "grow" }, t.name, " ", faint([t.category, { want: "not tried yet", doing: "in progress", stuck: "stuck" }[t.status]].filter(Boolean).join(" · "))),
+        el("a", { class: "back", href: "#/practice/backlog" }, "solved it? backlog")))),
+    ),
     el("div", { class: "columns" },
       section("only for you", undefined, el("div", { class: "private-notes" },
         p.username && el("p", {}, `username: ${p.username}`), p.profile && el("p", {}, link(p.profile)), p.notes && el("p", { class: "soft" }, p.notes),
         !(p.username || p.profile || p.notes) && el("p", { class: "empty" }, "no username, profile or notes."))),
       section("where the numbers come from", undefined,
-        el("p", { class: "soft", id: "numbers" }, `${METHODS[p.method][1]}.`),
+        el("p", { class: "soft", id: "numbers" }, p.archive ? "every row is one solve. it counts as practice, on the day you solved it." : `${METHODS[p.method][1]}.`),
         p.heat && el("p", { class: "sub" }, `${p.name} gives two things. its list of solved challenges has ${p.total}. its calendar only says how many per day: ${p.heat.count} on ${day(p.heat.days)}. ${p.heat.count === p.total ? "they match." : "it does not say which challenge was on which day, so the difference cannot be explained from here. studio shows both and corrects neither."}`),
         el("p", { class: "sub" }, p.source))),
-    (p.kind === "own" || (!synced && !p.total)) && el("details", {}, el("summary", {}, "remove this platform"),
+    (p.kind === "own" || (!synced && !p.total)) && el("details", {}, el("summary", {}, p.archive ? "remove this event" : "remove this platform"),
       el("p", { class: "soft" }, "its solves and notes go. drafts stay, and you can undo it afterwards."),
-      el("button", { class: "btn small", type: "button", disabled: blocked, onclick: (e) => attempt(e, () => change({ type: "platform-remove", platform: id }, data, { title: `remove “${p.name}”?`, label: "remove", text: `“${p.name}” is removed.`, again: () => moveTo("#/practice"), after: () => moveTo(route) })) }, "remove…"))))
+      el("button", { class: "btn small", type: "button", disabled: blocked, onclick: (e) => attempt(e, () => change({ type: "platform-remove", platform: id }, data, { title: `remove “${p.name}”?`, label: "remove", text: `“${p.name}” is removed.`, again: () => moveTo(home[0]), after: () => moveTo(route) })) }, "remove…"))))
 }

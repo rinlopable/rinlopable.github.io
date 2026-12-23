@@ -14,7 +14,7 @@ import { dateInput, previewTheme, ogCard } from "./parts.js"
 import { categoryPicker, slugOf } from "./writeups.js"
 
 const RENDER_AFTER_MS = 350
-const META = ["title", "category", "solved", "solvedTime", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt"]
+const META = ["title", "category", "solved", "solvedTime", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt", "archive"]
 
 const empty = (value) => value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0)
 const sameValue = (a, b) => (empty(a) && empty(b)) || JSON.stringify(a) === JSON.stringify(b)
@@ -454,12 +454,33 @@ export async function openEditor(id) {
     const same = free.filter((s) => s.uid === solve || s.eventSlug === slug)
     const here = list.solves.some((s) => s.eventSlug === slug) || doc.group.kind !== "competition" ? same : free
     if (!here.length) return null
+    if (doc.uid?.startsWith("practice:")) return null
     if (doc.uid && !doc.uid.startsWith("solve:")) return el("p", { class: "hint" }, `linked by its own uid: ${doc.uid}`)
     const locked = doc.recordedSolve && !doc.uid
     return field("competition solve", el("select", { disabled: locked, onchange: (e) => { solve = e.target.value; changed() } },
       el("option", { value: "" }, "not linked"),
       here.map((s) => el("option", { value: s.uid, selected: s.uid === solve }, `${s.name} · ${s.category}${s.eventSlug === slug ? "" : ` · ${s.event}`}`))),
       locked ? "linked in your solve list. change it on the competitions page" : "linked by the solve's stable id")
+  }
+
+  /** which solve this is about, and whether you solved it after its event */
+  function recordFields() {
+    if (meta.category === "notes") return []
+    return [
+      el("div", { class: "field" },
+        el("label", { class: "confirm" }, el("input", { type: "checkbox", id: "meta-archive", checked: Boolean(meta.archive), onchange: (e) => setMeta("archive", e.target.checked) }), "from the ctf archive"),
+        el("p", { class: "hint" }, "you solved it after the event. it then never counts as playing it.")),
+      doc.uid?.startsWith("practice:") ? el("p", { class: "hint" }, "linked to a solve in your practice list.")
+        : !doc.uid && !solve && el("button", { class: "btn", type: "button", id: "link-record", onclick: (e) => act(e.target, "", async () => {
+            if (!(await save())) throw new Error("save first, then link")
+            const { linkPanel } = await import("./record.js")
+            if (!(await linkPanel(id))) return
+            const fresh = await api(`/api/writeups/doc?${query}`)
+            doc.uid = fresh.uid
+            load(fresh)
+            drawInspector()
+          }) }, "link or record a solve"),
+    ].filter(Boolean)
   }
 
   function addressFields() {
@@ -512,6 +533,7 @@ export async function openEditor(id) {
       ...addressFields(),
       el("div", { class: "field" }, el("span", { class: "label-text" }, "category"), categoryPicker(meta.category, (v) => setMeta("category", v))),
       ...[solveField()].filter(Boolean),
+      ...recordFields(),
       field("challenge author", input("challengeAuthor")),
       date("solved", "solved date"),
       checked("solvedTime", "solved time, private", (value) => {

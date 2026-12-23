@@ -14,6 +14,9 @@ import { type OwnPlatform, practicePlatforms } from "../../src/lib/solved-page"
 import { interruptedIn } from "./journal"
 import { createSafeFs, type SafeFs } from "../server/safe-fs"
 import { backupStatus, pendingRecovery } from "./backup"
+import { keptSolves } from "./practice/archive"
+import { OWN, readFile } from "./practice/files"
+import type { Own } from "./practice/service"
 
 export type StudioWriteup = {
   id: string
@@ -59,6 +62,7 @@ function readWriteups(fs: SafeFs) {
         title: text("title") ?? id,
         category: text("category") ?? "misc",
         uid: text("uid"),
+        archive: data?.archive === true,
         solved: day(data?.solved),
         published: day(data?.date),
         // anything in drafts/, or not clearly published, is a draft
@@ -108,7 +112,7 @@ export function statistics(fs: SafeFs, now: Date) {
     sources
       .filter((w) => w.group.kind === "competition")
       .map((w) => ({
-        id: w.id, uid: w.uid, title: w.title, href: w.href, category: w.category as never,
+        id: w.id, uid: w.uid, archive: w.archive, title: w.title, href: w.href, category: w.category as never,
         slug: w.group.slug, event: w.group.name, day: w.solved,
       })),
   )
@@ -139,11 +143,14 @@ export function statistics(fs: SafeFs, now: Date) {
 
 export function loadDashboard({ root, backupDir, now }: { root: string; backupDir: string; now: Date }) {
   const { all, calendar: _, ...numbers } = statistics(createSafeFs(root), now)
+  const own = readFile<Partial<Own>>(root, OWN, {})
   const view = ({ id, title, group, category, draft, edited }: (typeof all)[number]): StudioWriteup => ({
     id, title, category, draft, edited, group: group.name,
   })
   return {
     ...numbers,
+    /** archived solves studio counts and the website does not */
+    kept: keptSolves({ about: {}, backlog: [], platforms: {}, ...own }),
     warnings: [...numbers.warnings, ...[readSettings(root).problem, siteZone(root).problem].flatMap((p) => (p ? [p] : []))],
     drafts: all.filter((w) => w.draft).map(view),
     published: all.filter((w) => !w.draft).map(view),
