@@ -297,7 +297,9 @@ async function showDashboard() {
 }
 
 const message = (text) => $("#main").replaceChildren(el("p", { class: "soft state" }, text))
-const LOCKED = "studio is locked. press enter in the terminal for a new link."
+const LOCKED = document.documentElement.dataset.desktop === undefined
+  ? "studio is locked. press enter in the terminal for a new link."
+  : "studio is locked. close this window, then open rinverse Studio again."
 
 function closeEditor() {
   editor?.destroy()
@@ -382,6 +384,8 @@ async function open() {
       try {
         const fresh = await api("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) })
         signIn({ token: fresh.token, csrf: fresh.csrf })
+        // a new link is you being here. an idle time from before must not lock it straight away
+        active()
         if (fresh.backupError) alert(`the automatic backup did not work: ${fresh.backupError}`)
       } catch (error) {
         // an old link in a tab that is still signed in is fine

@@ -1292,6 +1292,14 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await shot(tab, "settings-locked")
     await tab.goto(fourth.link())
     await tab.until(`!$("#veil") && $(".pane-edit .cm-content")`)
+    // a new link is you being here: a window that comes forward while it signs in must not lock it again
+    await tab.run(`void localStorage.setItem("studio-active", String(Date.now() - 16 * 60_000))`)
+    await tab.run(`void (() => { const real = window.fetch; window.fetch = async (...a) => {
+      if (String(a[0]).includes("/api/settings/start")) { window.fetch = real; document.dispatchEvent(new Event("visibilitychange")); await new Promise((r) => setTimeout(r, 500)) }
+      return real(...a) } })()`)
+    await tab.goto(fourth.link())
+    await Bun.sleep(1500)
+    ok(await tab.run(`!!sessionStorage.getItem("studio-session") && !$("#veil")`), "a fresh link was locked at once, on an old idle time")
     ok(!tab.problems.filter((p) => !p.includes("401")).length, tab.problems.join("\n"))
   }],
 
