@@ -1,5 +1,6 @@
 // The write-up list and the "new write-up" form.
-import { act, ago, api, art, confirmation, count, drawing, el, $, go, moveTo, notice, rows, section, send, when } from "./ui.js"
+import { act, ago, api, art, confirmation, count, drawing, el, $, go, menu, moveTo, notice, section, send, when } from "./ui.js"
+import { statePill } from "./publishing.js"
 import { prefs } from "./prefs.js"
 
 export const CATEGORIES = { crypto: "crypto", rev: "reverse", web: "web", forensics: "forensics", pwn: "pwn", misc: "misc", notes: "notes" }
@@ -20,7 +21,7 @@ export const categoryPicker = (selected, onchange) =>
   )
 
 // kept while you move around, gone when the tab closes
-const filter = { query: "", status: "all", category: "all", sort: "edited" }
+const filter = { query: "", status: "all", event: "all", category: "all", sort: "edited" }
 
 const select = (label, value, options, onchange) =>
   el(
@@ -32,38 +33,65 @@ const select = (label, value, options, onchange) =>
 /** the day something happened, for sorting by date; unknown goes last */
 const dated = (w) => w.solved ?? w.published ?? w.written ?? ""
 
+const STATUS = [
+  ["all", "every status", () => true],
+  ["draft", "private drafts", (w) => w.status === "draft"],
+  ["published", "published", (w) => w.status === "published"],
+  ["changes", "changes not published", (w) => w.working],
+  ["waiting", "waiting to push", (w) => w.stands?.state === "waiting" || w.stands?.state === "unpublishing"],
+  ["live", "live is different or missing", (w) => ["different", "missing", "online"].includes(w.stands?.live?.state)],
+]
+const SORTS = [["edited", "last edited"], ["date", "solved or published date"], ["title", "title"]]
+
 export async function writeupsPage() {
-  const data = await api("/api/writeups")
+  const [data, where] = await Promise.all([api("/api/writeups"), api("/api/publishing").catch(() => null)])
+  const stands = new Map(where?.articles.map((a) => [a.id, a]) ?? [])
+  for (const w of data.writeups) w.stands = stands.get(w.id)
+  const events = [...new Map(data.writeups.map((w) => [w.group.slug, w.group.name]))].sort((a, b) => a[1].localeCompare(b[1]))
+  if (filter.event !== "all" && !events.some(([slug]) => slug === filter.event)) filter.event = "all"
   const list = el("div")
 
   function draw() {
     const q = filter.query.trim().toLowerCase()
+    const wanted = STATUS.find(([key]) => key === filter.status)[2]
     const shown = data.writeups
-      .filter((w) => (filter.status === "all" || w.status === filter.status) && (filter.category === "all" || w.category === filter.category))
-      .filter((w) => !q || `${w.title} ${w.group.name}`.toLowerCase().includes(q))
-      .sort((a, b) => (filter.sort === "date" ? dated(b).localeCompare(dated(a)) : b.edited.localeCompare(a.edited)) || a.title.localeCompare(b.title))
-    list.replaceChildren(section("write-ups", shown.length, rows(shown.map(row), data.writeups.length ? "nothing matches that." : "nothing written yet. let's start ^^")))
+      .filter((w) => wanted(w) && (filter.event === "all" || w.group.slug === filter.event) && (filter.category === "all" || w.category === filter.category))
+      .filter((w) => !q || `${w.title} ${w.group.name} ${w.stands?.solve ?? ""}`.toLowerCase().includes(q))
+      .sort((a, b) => (filter.sort === "date" ? dated(b).localeCompare(dated(a)) : filter.sort === "edited" ? b.edited.localeCompare(a.edited) : 0) || a.title.localeCompare(b.title))
+    list.replaceChildren(section("write-ups", shown.length, shown.length ? el("ul", { class: "shelf" }, shown.map(row))
+      : el("p", { class: "empty" }, data.writeups.length ? "nothing matches that." : "nothing written yet. let's start ^^")))
   }
 
-  const row = (w) =>
-    el(
+  const action = (label, onclick) => el("button", { type: "button", onclick }, label)
+
+  const row = (w) => {
+    const deletable = (w.draft && w.path.startsWith("drafts/")) || w.working
+    const state = w.stands ? statePill(w.stands) : el("span", { class: w.draft ? "pill draft" : "pill" }, w.status)
+    const facts = [w.group.name, w.category, w.stands?.solve && `solve: ${w.stands.solve}`, w.published && `published ${w.published}`, !w.published && w.solved && `solved ${w.solved}`].filter(Boolean)
+    return el(
       "li",
       {},
       drawing("icon", art.icons[w.category]),
-      el("a", { class: "grow title", href: `#/edit/${w.id}` }, w.title, " ", el("span", { class: "faint" }, `· ${w.group.name}`)),
-      w.working && el("span", { class: "pill", title: "unpublished changes, kept apart from the published file" }, "working copy"),
-      el("span", { class: w.draft ? "pill draft" : "pill" }, w.status),
-      el("span", { class: "meta", title: when(w.edited) }, filter.sort === "date" ? dated(w) || "no date" : `edited ${ago(w.edited)}`),
-      el("button", { class: "back", type: "button", onclick: (e) => act(e.target, "copying…", async () => go(`#/edit/${(await send("/api/writeups/duplicate", { id: w.id })).id}`)) }, "duplicate"),
-      (w.draft && w.path.startsWith("drafts/")) || w.working
-        ? el("button", { class: "back", type: "button", onclick: (e) => act(e.target, "", () => remove(w)) }, w.draft ? "delete" : "discard changes")
-        : el("span", { class: "back spacer" }),
+      el("div", { class: "grow" },
+        el("a", { class: "title", href: `#/edit/${w.id}` }, w.title),
+        el("small", {}, facts.join(" · "))),
+      el("span", { class: "states" }, state, w.working && el("span", { class: "pill state-warn", title: "kept apart from the published file" }, "changes not published")),
+      el("span", { class: "meta", title: when(w.edited) }, `edited ${ago(w.edited)}`),
+      menu(w.title, [
+        action("edit", () => go(`#/edit/${w.id}`)),
+        action(w.draft ? "review & publish" : "review changes", () => go(`#/review/${w.id}`)),
+        action("history", () => go(`#/history/${w.id}`)),
+        action("duplicate", (e) => act(e.target, "copying…", async () => go(`#/edit/${(await send("/api/writeups/duplicate", { id: w.id })).id}`))),
+        !w.draft && !w.working && action("unpublish…", () => go(`#/unpublish/${w.id}`)),
+        deletable && action(w.working ? "discard changes…" : "delete draft…", (e) => act(e.target, "", () => remove(w))),
+      ].filter(Boolean), "⋯"),
     )
+  }
 
   async function remove(w) {
     const sure = await confirmation(
       w.working ? "discard the working copy?" : `delete “${w.title}”?`,
-      w.working ? "the published article stays as it is. your changes go to the trash, and a backup is made first." : "it goes to the trash, where you can bring it back. a backup is made first.",
+      w.working ? "the published article stays as it is. your changes go to the trash, and a backup is made first." : "it goes to the trash, where you can bring it back. a backup is made first. nothing on the website changes.",
       w.working ? "discard" : "delete",
     )
     if (!sure) return
@@ -90,14 +118,16 @@ export async function writeupsPage() {
     el(
       "div",
       { class: "page" },
-      el("header", { class: "bar" }, el("h1", {}, "write-ups"), el("button", { class: "btn solid", type: "button", onclick: () => go("#/new") }, "new writeup")),
+      el("header", { class: "bar" }, el("h1", {}, "write-ups"),
+        el("span", { class: "actions" }, el("a", { class: "btn", href: "#/import" }, "import a file"), el("button", { class: "btn solid", type: "button", onclick: () => go("#/new") }, "new writeup"))),
       el(
         "div",
         { class: "filters" },
-        el("input", { type: "search", placeholder: "search title or event", "aria-label": "search title or event", value: filter.query, oninput: (e) => { filter.query = e.target.value; draw() } }),
-        select("status", filter.status, [["all", "drafts and published"], ["draft", "drafts"], ["published", "published"]], (v) => { filter.status = v; draw() }),
+        el("input", { type: "search", placeholder: "search title, event or solve", "aria-label": "search title, event or solve", value: filter.query, oninput: (e) => { filter.query = e.target.value; draw() } }),
+        select("status", filter.status, STATUS, (v) => { filter.status = v; draw() }),
+        select("event", filter.event, [["all", "every event"], ...events], (v) => { filter.event = v; draw() }),
         select("category", filter.category, [["all", "every category"], ...Object.entries(CATEGORIES)], (v) => { filter.category = v; draw() }),
-        select("sort by", filter.sort, [["edited", "last edited"], ["date", "date"]], (v) => { filter.sort = v; draw() }),
+        select("sort by", filter.sort, SORTS, (v) => { filter.sort = v; draw() }),
       ),
       list,
       trash,

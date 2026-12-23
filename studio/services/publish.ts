@@ -20,6 +20,7 @@ import { readAliases } from "./import/aliases"
 import { explain } from "./failure"
 import { joinDocument, patchFrontmatter, readHead, splitDocument } from "./frontmatter"
 import { places } from "./history"
+import { effects } from "./publishing"
 import { type Changes, createJournal, requireQuiet } from "./journal"
 import { HIDDEN, look, telling } from "./media/image"
 import { pathOf } from "./media/refs"
@@ -434,6 +435,11 @@ export function plan(root: string, input: Request, now: Date) {
     return { meta, body: p.body.replaceAll("\r\n", "\n") }
   }
   const after = changes.get(destination)!.toString("utf8")
+  // what the website's numbers do. a list that cannot be counted is said elsewhere
+  let numbers: ReturnType<typeof effects> | null = null
+  try {
+    numbers = effects(root, changes, now)
+  } catch {}
 
   return {
     changes,
@@ -444,6 +450,10 @@ export function plan(root: string, input: Request, now: Date) {
       next,
       action,
       date,
+      effects: numbers,
+      /** never been public before */
+      isNew: action === "publish" && !originalDate,
+      archive: data.archive === true,
       title: String(data.title ?? ""),
       category: String(data.category ?? ""),
       group: groupName,

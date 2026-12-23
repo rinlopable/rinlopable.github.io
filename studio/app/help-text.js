@@ -25,6 +25,7 @@ export const PAGE_WORDS = {
   statistics: "statistik angka numbers chart total",
   projects: "proyek portfolio",
   "site editor": "website situs words homepage navigation edit site",
+  publishing: "publish push commit git deploy live online website not showing terbit tayang",
   settings: "pengaturan preferences privacy password lock theme connection",
   backups: "backup cadangan restore copy pulihkan",
   help: "bantuan cara how to guide",
@@ -119,6 +120,14 @@ export const PAGE_HELP = {
     public: "only published projects, after you commit and push.",
     next: [["site editor", "#/site"]],
   },
+  publishing: {
+    what: "where your work is: private, published here, waiting for you to push, or live.",
+    can: ["see which public files changed and copy the git commands", "say you pushed them", "check whether an article is online as you wrote it"],
+    start: "publish a write-up first. then come here for the commands.",
+    counts: "nothing. this page changes no number.",
+    public: "only what you commit and push yourself. checking only reads your public website.",
+    next: [["write-ups", "#/writeups"], ["backups", "#/backups"]],
+  },
   "site editor": {
     what: "the words, links and numbers of your website.",
     can: ["edit a private draft of the site", "preview it", "review every change, then apply"],
@@ -155,7 +164,7 @@ export const PAGE_HELP = {
 
 export const ANSWERS = [
   { q: "why is my write-up not on the website?", words: "not showing on website missing online publish push deploy tidak muncul",
-    steps: ["open the write-up and check it says published, not draft.", "publishing only writes files on this computer. commit and push them yourself.", "wait for github to build the site, then reload it."], next: ["write-ups", "#/writeups"] },
+    steps: ["open the write-up and check it says published, not draft.", "publishing only writes files on this computer. the publishing page lists them and gives the commands to commit and push.", "wait for github to build the site, then press check there."], next: ["publishing", "#/publishing"] },
   { q: "how do I publish a write-up?", words: "publish terbit terbitkan online",
     steps: ["open the draft in the editor.", "press publish and read the review.", "confirm, then commit and push."], next: ["write-ups", "#/writeups"] },
   { q: "how do I add a solve I just finished?", words: "tambah soal latihan add solve log",

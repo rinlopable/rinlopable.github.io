@@ -5,7 +5,7 @@
 export const GROUPS = [
   ["workspace", [["home", "trophy", "#/"], ["write-ups", "page", "#/writeups"], ["import", "misc", "#/import"], ["media", "forensics", "#/media"]]],
   ["ctf", [["competitions", "pwn", "#/competitions"], ["practice", "crypto", "#/practice"], ["upcoming", "web", "#/calendar/upcoming"], ["activity", "calendar", "#/calendar"], ["statistics", "chart", "#/statistics"]]],
-  ["website", [["projects", "rev", "#/site/projects"], ["site editor", "brush", "#/site"]]],
+  ["website", [["projects", "rev", "#/site/projects"], ["site editor", "brush", "#/site"], ["publishing", "web", "#/publishing"]]],
   ["system", [["settings", "gear", "#/settings"], ["backups", "box", "#/backups"], ["help", "ask", "#/help"]]],
 ]
 
@@ -15,6 +15,7 @@ export const PHONE = ["home", "write-ups", "practice"]
 // the first that fits wins, so the longer of two routes comes first
 const ROUTES = [
   [/^#\/(writeups|new|edit|history|review|unpublish)(\/|$)/, "write-ups"],
+  [/^#\/publishing(\/|$)/, "publishing"],
   [/^#\/import(\/|$)/, "import"],
   [/^#\/media(\/|$)/, "media"],
   [/^#\/competitions?(\/|$)/, "competitions"],

@@ -9,7 +9,8 @@ import * as md from "./commands.js"
 import { button, formattingToolbar, group, sourceEditing } from "./source.js"
 import { importPictures, markdownFor, pictureFiles, picturePicker, reviewMedia } from "./media-tools.js"
 import { prefs as chosen } from "./prefs.js"
-import { act, ago, api, art, confirmation, count, dialog, drawing, el, $, go, notice, remember, send, size } from "./ui.js"
+import { act, ago, api, art, confirmation, count, dialog, drawing, el, $, go, menu, notice, remember, send, size } from "./ui.js"
+import { stateOf } from "./publishing.js"
 import { dateInput, previewTheme, ogCard } from "./parts.js"
 import { categoryPicker, slugOf } from "./writeups.js"
 
@@ -104,7 +105,7 @@ export async function openEditor(id) {
     }
   }
 
-  const STATUS = { saved: "saved", saving: "saving…", unsaved: "unsaved", error: "not saved", conflict: "conflict", locked: "locked" }
+  const STATUS = { saved: "saved", saving: "saving…", unsaved: "unsaved changes", error: "not saved!", conflict: "not saving: conflict", locked: "kept in browser: locked" }
   function setStatus(next, why) {
     status = next
     chip.textContent = STATUS[next]
@@ -409,6 +410,8 @@ export async function openEditor(id) {
     if (key === "title" || key === "category") drawCard()
   }
 
+  const part = (title, ...children) => el("section", { class: "part-of-details" }, el("h3", {}, title), ...children)
+
   const field = (label, control, hint) => {
     const fieldId = `m-${slugOf(label)}`
     control.id = fieldId
@@ -418,21 +421,21 @@ export async function openEditor(id) {
   const input = (key, props = {}) => el("input", { value: meta[key] ?? "", oninput: (e) => setMeta(key, e.target.value), ...props })
 
   /** half-typed values are not applied; they say why instead */
-  function checked(key, label, parse, props) {
+  function checked(key, label, parse, props, hint) {
     const error = el("p", { class: "field-error", role: "alert" })
     const control = el("input", { ...props, onchange: (e) => {
       const result = parse(e.target.value.trim(), e.target)
       error.textContent = result.error ?? ""
       if (!result.error) setMeta(key, result.value)
     } })
-    const node = field(label, control)
+    const node = field(label, control, hint)
     node.append(error)
     return node
   }
 
-  const date = (key, label) => {
+  const date = (key, label, hint) => {
     const { input: control, note } = dateInput(meta[key] ?? "", (iso) => setMeta(key, iso))
-    const node = field(label, control)
+    const node = field(label, control, hint)
     node.append(note)
     return node
   }
@@ -466,6 +469,7 @@ export async function openEditor(id) {
   /** which solve this is about, and whether you solved it after its event */
   function recordFields() {
     if (meta.category === "notes") return []
+    // said once, where the choice is made
     // a published article changes together with its records, so it has a way of its own
     const move = doc.status === "published" && !doc.working && !doc.uid?.startsWith("practice:") && el("button", { class: "btn", type: "button", id: "reclassify", onclick: (e) => act(e.target, "", async () => {
       const { reclassifyForm } = await import("./record.js")
@@ -477,6 +481,7 @@ export async function openEditor(id) {
     }) }, "make it archived practice")
     return [
       move,
+      !doc.uid && !solve && el("p", { class: "hint" }, "linking says which solve this is about, so it is counted once."),
       el("div", { class: "field" },
         el("label", { class: "confirm" }, el("input", { type: "checkbox", id: "meta-archive", checked: Boolean(meta.archive), onchange: (e) => setMeta("archive", e.target.checked) }), "from the ctf archive"),
         el("p", { class: "hint" }, "you solved it after the event. it then never counts as playing it.")),
@@ -539,30 +544,34 @@ export async function openEditor(id) {
     const scroll = inspector.scrollTop
     inspector.replaceChildren(
       el("h2", {}, "details"),
-      checked("title", "title", (value) => (value ? { value } : { error: "a title is needed" }), { value: meta.title ?? "" }),
-      ...addressFields(),
-      el("div", { class: "field" }, el("span", { class: "label-text" }, "category"), categoryPicker(meta.category, (v) => setMeta("category", v))),
-      ...[solveField()].filter(Boolean),
-      ...recordFields(),
-      field("challenge author", input("challengeAuthor")),
-      date("solved", "solved date"),
-      checked("solvedTime", "solved time, private", (value) => {
-        const m = value.match(/^(\d{1,2})[:.](\d\d)$/)
-        return !value ? { value: "" } : m && m[1] < 24 && m[2] < 60 ? { value: `${m[1].padStart(2, "0")}:${m[2]}` } : { error: "like 14:05, or empty" }
-      }, { value: meta.solvedTime ?? "", placeholder: "14:05" }),
-      date("written", "written date"),
-      field("difficulty", input("difficulty", { placeholder: "easy, medium…" })),
-      checked("points", "points", (value) => (value === "" || Number(value) >= 0 ? { value: value === "" ? "" : Number(value) } : { error: "a number, or empty" }), { inputmode: "numeric", value: meta.points ?? "" }),
-      checked("tags", "tags", (value) => {
-        const list = value.split(/[,\s]+/).filter(Boolean)
-        return list.every((t) => /^[a-z0-9][a-z0-9.+_-]*$/.test(t)) ? { value: list } : { error: "lowercase letters, numbers and dashes" }
-      }, { value: (meta.tags ?? []).join(", "), placeholder: "rsa, lattice" }),
-      field("description", el("textarea", { rows: 3, value: meta.description ?? "", oninput: (e) => setMeta("description", e.target.value) })),
-      field("cover image", el("select", { onchange: (e) => setMeta("cover", e.target.value) },
-        el("option", { value: "" }, "none"), images.map((i) => el("option", { value: i.ref, selected: i.ref === meta.cover }, i.name)))),
-      field("cover alt text", input("coverAlt")),
-      imageList(),
-      cardBox,
+      part("needed to publish",
+        checked("title", "title", (value) => (value ? { value } : { error: "a title is needed" }), { value: meta.title ?? "" }, "the heading, and the name in lists."),
+        el("div", { class: "field" }, el("span", { class: "label-text" }, "category"), categoryPicker(meta.category, (v) => setMeta("category", v)), el("p", { class: "hint" }, "picks its icon and where it is counted."))),
+      part("event and address", ...addressFields()),
+      meta.category !== "notes" && part("solve", ...[solveField()].filter(Boolean), ...recordFields()),
+      part("optional, shown on the website",
+        field("description", el("textarea", { rows: 3, value: meta.description ?? "", oninput: (e) => setMeta("description", e.target.value) }), "a line or two for link previews, lists and rss."),
+        date("solved", "solved date", "puts it on your activity calendar. leave empty if you don't know."),
+        date("written", "written date", "shown on the article. counts nothing."),
+        field("challenge author", input("challengeAuthor")),
+        field("difficulty", input("difficulty", { placeholder: "easy, medium…" })),
+        checked("points", "points", (value) => (value === "" || Number(value) >= 0 ? { value: value === "" ? "" : Number(value) } : { error: "a number, or empty" }), { inputmode: "numeric", value: meta.points ?? "" }),
+        checked("tags", "tags", (value) => {
+          const list = value.split(/[,\s]+/).filter(Boolean)
+          return list.every((t) => /^[a-z0-9][a-z0-9.+_-]*$/.test(t)) ? { value: list } : { error: "lowercase letters, numbers and dashes" }
+        }, { value: (meta.tags ?? []).join(", "), placeholder: "rsa, lattice" }, "each one gets a page listing its write-ups.")),
+      part("pictures",
+        imageList(),
+        field("cover image", el("select", { onchange: (e) => setMeta("cover", e.target.value) },
+          el("option", { value: "" }, "none"), images.map((i) => el("option", { value: i.ref, selected: i.ref === meta.cover }, i.name))), "the picture on top of the article."),
+        field("cover alt text", input("coverAlt"), "what the cover shows, for screen readers."),
+        cardBox),
+      part("private, never published",
+        checked("solvedTime", "solved time, private", (value) => {
+          const m = value.match(/^(\d{1,2})[:.](\d\d)$/)
+          return !value ? { value: "" } : m && m[1] < 24 && m[2] < 60 ? { value: `${m[1].padStart(2, "0")}:${m[2]}` } : { error: "like 14:05, or empty" }
+        }, { value: meta.solvedTime ?? "", placeholder: "14:05" })),
+      doc.status === "published" && el("p", { class: "hint" }, "unpublish takes it off the website and keeps your text as a draft. it needs a push to show."),
       el("div", { class: "inspector-actions" },
         el("button", { class: "btn", type: "button", onclick: (e) => act(e.target, "copying…", async () => {
           if (!(await save())) throw new Error("save first, then duplicate")
@@ -592,6 +601,15 @@ export async function openEditor(id) {
 
   const toolbar = formattingToolbar(() => view, () => picker.click())
 
+  // where the article is, said under the same words as the publishing page
+  const where = el("a", { class: "pill where", href: "#/publishing", title: "open publishing" }, doc.status === "published" ? "published here" : "private draft")
+  api("/api/publishing").then((found) => {
+    const stands = found.articles.find((a) => a.id === id)
+    if (!stands) return
+    const [text, tone] = stateOf(stands)
+    where.textContent = text
+    where.className = `pill where state-${tone}`
+  }).catch(() => {})
   const chip = el("span", { class: "status", "aria-live": "polite" })
   const words = el("span", { class: "faint words" })
   function updateCount() {
@@ -615,7 +633,7 @@ export async function openEditor(id) {
     themeToggle.textContent = themeLabel()
     frame.contentWindow?.postMessage({ type: "theme", theme: previewTheme() }, "*")
   }, { "data-preview-theme": "" })
-  const toolbarToggle = button("Aa", "show or hide the formatting toolbar", () => {
+  const toolbarToggle = button("formatting bar", "show or hide the formatting toolbar", () => {
     pref("toolbar", prefs.toolbar === false)
     applyPanels()
   })
@@ -634,10 +652,11 @@ export async function openEditor(id) {
       button("←", "back to writeups", () => go("#/writeups")),
       drawing("icon", art.icons[meta.category]),
       el("span", { class: "doc-title" }, meta.title),
+      where,
       chip, words, el("span", { class: "spacer" }),
-      group(...deviceButtons, themeToggle, syncToggle),
       group(...modeButtons),
-      group(toolbarToggle, focusButton, inspectorToggle),
+      menu("view", [...deviceButtons, themeToggle, syncToggle, toolbarToggle], "view"),
+      el("span", { class: "tool-group leave" }, focusButton, inspectorToggle),
       el("button", { class: "tool", type: "button", title: "earlier versions", onclick: () => go(`#/history/${id}`) }, "history"),
       el("button", { class: "btn solid publish", type: "button", title: "check everything before it becomes public", onclick: () => go(`#/review/${id}`) },
         doc.status === "published" ? "review changes" : "review & publish"),

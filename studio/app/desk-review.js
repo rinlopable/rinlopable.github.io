@@ -84,6 +84,11 @@ export async function reviewDrafts(desk, host, message) {
   } })
   const names = drafts.filter((d) => leftoversOf(desk, desk.byId(d.section)).length)
 
+  /** optional details the document did not say */
+  const missingOf = (d) => Object.entries(LABELS)
+    .filter(([key]) => ["solved", "written", "difficulty", "points", "challengeAuthor", "tags", "description"].includes(key) && !String(d.meta[key] ?? "").length)
+    .map(([, label]) => label)
+
   const card = (d) => {
     const problems = d.errors.length + d.duplicates.length + (d.record.problem ? 1 : 0)
     return el("article", { class: problems ? "draft-card stuck" : "draft-card", "aria-label": d.title || "no title yet" },
@@ -92,6 +97,7 @@ export async function reviewDrafts(desk, host, message) {
         el("span", { class: "spacer" }), el("button", { class: "back", type: "button", onclick: () => { desk.closeReview(); desk.open(d.section, { page: true }) } }, "go back to it")),
       el("p", { class: "path small" }, d.event.slug ? d.path : `drafts/…/${d.id.slice(1)}/index.md`),
       el("p", { class: "faint" }, [pagesText(d.pages), count(d.words, "word"), count(d.pictures.length, "picture"), d.held.length && `${d.held.length} held back`].filter(Boolean).join(" · ")),
+      missingOf(d).length > 0 && el("p", { class: "hint not-found" }, `not found, left empty: ${missingOf(d).join(", ")}. optional, you can add them in the editor.`),
       d.errors.map((e) => el("p", { class: "field-error" }, e, " ", el("button", { class: "back", type: "button", onclick: () => desk.goToField(d.section, /event/.test(e) ? "d-event" : /address/.test(e) ? "d-slug" : /category/.test(e) ? "d-category" : /cover/.test(e) ? "d-cover" : "d-title") }, "fix it"))),
       d.duplicates.length > 0 && el("div", { class: "field" }, el("p", { class: "field-error" }, "this may already be a write-up. nothing is ever overwritten, so choose what to do:"),
         duplicateList(desk, desk.work.sections.find((s) => s.id === d.section), d.duplicates, again)),
@@ -170,10 +176,10 @@ function done({ drafts, kept, leftover, solves, competition, change }, event) {
           await go("#/writeups")
         }) }, "undo the whole import")),
       change && el("p", { class: "hint" }, "undo removes these drafts and their solves together. it stays available under backups until you edit one of the files."),
-      el("p", { class: "soft" }, `private drafts, ready to be polished. ${kept ? "the import is still open under import." : leftover ? "studio's copies of the document are still in use, and go when you start studio again." : "studio's copies of the document are gone."}`)),
+      el("p", { class: "soft" }, `private drafts, ready to be polished: open one, read it through, then “review & publish” when you want it online. ${kept ? "the import is still open under import." : leftover ? "studio's copies of the document are still in use, and go when you start studio again." : "studio's copies of the document are gone."}`)),
     el("ul", {}, drafts.map((d) => el("li", {}, el("span", { class: "grow" }, d.title, el("br"), el("span", { class: "path small" }, `drafts/${d.id}/`)),
       el("button", { class: "btn", type: "button", "aria-label": `link or record a solve for ${d.title}`, onclick: (e) => act(e.target, "", async () => (await import("./record.js")).linkPanel(d.id)) }, "link or record a solve"),
-      el("button", { class: "btn lav", type: "button", onclick: () => go(`#/edit/${d.id}`) }, "open editor")))),
+      el("button", { class: "btn lav", type: "button", onclick: () => go(`#/edit/${d.id}`) }, "open draft")))),
     el("div", { class: "actions" },
       el("button", { class: "btn solid", type: "button", onclick: () => go("#/writeups") }, "view all writeups"),
       el("button", { class: "btn", type: "button", onclick: () => go("#/import") }, kept ? "back to import" : "import another")),

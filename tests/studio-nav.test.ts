@@ -12,7 +12,7 @@ describe("studio navigation", () => {
     expect(GROUPS.map(([group, items]) => [group, items.map(([name]) => name)])).toEqual([
       ["workspace", ["home", "write-ups", "import", "media"]],
       ["ctf", ["competitions", "practice", "upcoming", "activity", "statistics"]],
-      ["website", ["projects", "site editor"]],
+      ["website", ["projects", "site editor", "publishing"]],
       ["system", ["settings", "backups", "help"]],
     ])
     for (const name of PHONE) expect(ITEMS.map(([n]) => n)).toContain(name)
@@ -35,6 +35,7 @@ describe("studio navigation", () => {
       statistics: ["#/statistics", "#/statistics/practice"],
       projects: ["#/site/projects", "#/site/project/tiny-tool"],
       "site editor": ["#/site", "#/site/home", "#/site/review", "#/site/preview"],
+      publishing: ["#/publishing"],
       settings: ["#/settings", "#/settings/backup", "#/settings/privacy"],
       backups: ["#/backups"],
       help: ["#/help", "#/help/2"],

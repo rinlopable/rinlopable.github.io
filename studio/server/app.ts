@@ -15,6 +15,7 @@ import { join } from "node:path"
 import { catScript, catStyles, loadArt } from "../services/art"
 import { createBackup, dailyBackup, Invalid, listBackups, pendingRecovery, planRestore, recover, resolveBackupDir, restore } from "../services/backup"
 import { loadHome } from "../services/home"
+import { checkLive, markPushed, publishingState, publishingView } from "../services/publishing"
 import { searchIndex } from "../services/search"
 import { previewExtras, previewStyles, renderArticle } from "../services/render"
 import {
@@ -125,6 +126,10 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       headers: { ...SECURITY, "content-type": "application/json; charset=utf-8" },
     })
 
+  // from the first start on, studio knows what has changed since
+  try {
+    publishingState(root, now())
+  } catch {}
   const imports = importRoutes(root, backupDir, now, reply)
   const ctfd = createCtfd(root, now, net)
   const syncs = createSync(root, backupDir, now, net)
@@ -320,6 +325,28 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
 
   const body = async (request: Request) => ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
 
+  /** what you say you pushed, and what the live website has. neither touches your content */
+  async function standing(request: Request, pathname: string) {
+    const input = await body(request)
+    const word = (value: unknown) => {
+      if (typeof value !== "string") throw new Invalid("something is missing in that request")
+      return value
+    }
+    if (pathname === "/api/publishing/pushed") {
+      if (input.confirm !== true || !Array.isArray(input.files)) return reply(400, { error: "say which files you pushed" })
+      const files = input.files.map((f) => {
+        const { path, sha } = (f ?? {}) as { path?: unknown; sha?: unknown }
+        return { path: word(path), sha: typeof sha === "string" ? sha : null }
+      })
+      return reply(200, markPushed(root, now(), files))
+    }
+    if (pathname === "/api/publishing/check") {
+      if (!Array.isArray(input.ids)) return reply(400, { error: "say which write-ups to look for" })
+      return reply(200, { results: await checkLive(root, now(), input.ids.slice(0, 500).map(word), net?.get ?? fetch) })
+    }
+    return reply(404, { error: "not found" })
+  }
+
   /** backups, restore and recovery */
   async function backups(request: Request, pathname: string) {
     const dir = resolveBackupDir(root, backupDir)
@@ -399,6 +426,8 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       }
       if (publishing && pathname !== "/api/render") return reply(409, { error: "publishing is running. try again in a moment" })
       if (pathname === "/api/undo/plan" || pathname === "/api/undo/save") return undo(request, pathname)
+      // before "publish", which would take these too
+      if (/^\/api\/publishing\//.test(pathname)) return standing(request, pathname)
       if (/^\/api\/(history|publish|og)/.test(pathname)) return workflow(request, url)
       if (/^\/api\/import(\/|$)/.test(pathname)) return imports(request, url)
       if (/^\/api\/competitions(\/|$)/.test(pathname)) return competitions(request, url)
@@ -414,6 +443,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
 
     if (pathname === "/api/session") return reply(200, {})
     if (pathname === "/api/undo") return reply(200, { changes: recentUndo(root) })
+    if (pathname === "/api/publishing") return reply(200, publishingView(root, now()))
     if (pathname === "/api/dashboard") return reply(200, loadHome({ root, backupDir, now: now(), imports: imports.list }))
     if (pathname === "/api/search" && request.method === "GET") return reply(200, searchIndex(root, now()))
     // read only: there is nothing to post to

@@ -428,7 +428,8 @@ describe("making the drafts", () => {
     // nothing from the section that was not chosen, and nothing of the source, anywhere in the project
     const everything = every(root).map((f) => readFileSync(join(root, f), "latin1")).join("\n")
     for (const word of ["NOT-MINE", "picture-03", "SOURCE-DOCUMENT", "picture-02.png"]) expect(everything).not.toContain(word)
-    expect(every(join(root, ".studio"))).toEqual([])
+    // what studio noted when it started, for the publishing page
+    expect(every(join(root, ".studio")).filter((file) => file !== "publishing.json")).toEqual([])
     // solves and existing drafts are as they were
     expect(get("data/activity/private/ctfd.json")).toBe(solves)
     expect(get("drafts/demo-ctf/existing/index.md")).toEndWith("mine\n")

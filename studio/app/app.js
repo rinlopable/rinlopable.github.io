@@ -18,6 +18,7 @@ import { backlogPage } from "./practice-backlog.js"
 import { calendarPage, refreshCalendar } from "./calendar.js"
 import { comingUp, editForm, refreshUpcoming } from "./upcoming.js"
 import { homePage } from "./home.js"
+import { publishingPage } from "./publishing.js"
 import { mediaImagePage, mediaPage, refreshMedia } from "./media.js"
 import { refreshStatistics, statisticsPage } from "./statistics.js"
 import { lookForUpdates, syncPage, syncReviewPage } from "./sync.js"
@@ -273,6 +274,7 @@ async function show() {
     else if (route.startsWith("#/review/")) await reviewPage(decodeURIComponent(route.slice(9)))
     else if (route.startsWith("#/unpublish/")) await reviewPage(decodeURIComponent(route.slice(12)), true)
     else if (route === "#/writeups") await writeupsPage()
+    else if (route === "#/publishing") await publishingPage()
     else if (route === "#/new") await newWriteup()
     else if (route === "#/import") await importPage(pixelCat)
     else if (route.startsWith("#/import/")) editor = await openImport(route.slice(9), (opened) => (editor = opened))

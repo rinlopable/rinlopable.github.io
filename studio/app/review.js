@@ -49,6 +49,25 @@ export async function interruptedPublish(after) {
     el("button", { class: "btn", type: "button", onclick: fix("undo") }, "undo it"))
 }
 
+const NUMBERS = { practice: "practice solves", competition: "competition solves", activity: "calendar activity" }
+
+/** the short answer, before the details */
+function outcome(review, action) {
+  const kind = action === "unpublish" ? "leaves the website. your text becomes a private draft again, nothing is deleted."
+    : action === "update" ? "an update of an article that is already published."
+    : review.isNew ? "a new article." : "published again, with its earlier date."
+  const moved = (review.effects ?? []).filter((e) => e.from !== e.to)
+  const same = (review.effects ?? []).filter((e) => e.from === e.to)
+  const numbers = !review.effects ? "studio could not count them just now."
+    : [...moved.map((e) => `${NUMBERS[e.key]} ${e.from} → ${e.to}`), same.length && `${same.map((e) => NUMBERS[e.key]).join(", ")} unchanged`].filter(Boolean).join(" · ")
+  const line = (name, value) => el("tr", {}, el("th", { scope: "row" }, name), el("td", {}, value))
+  return el("table", { class: "summary outcome-lines" }, el("tbody", {},
+    line("this is", kind),
+    review.archive && line("classification", "ctf archive: practice, never a competition you played."),
+    line("your numbers", numbers),
+    line("then", action === "unpublish" ? "commit and push. the page goes away when the new build is live." : "commit and push. the publishing page shows the commands.")))
+}
+
 export async function reviewPage(id, unpublish) {
   const here = () => location.hash === `#/${unpublish ? "unpublish" : "review"}/${id}`
   const broken = await interruptedPublish(() => reviewPage(id, unpublish))
@@ -131,6 +150,7 @@ export async function reviewPage(id, unpublish) {
     $("#main").replaceChildren(el("div", { class: "page" },
       el("header", {}, back, el("h1", {}, words.title),
         el("p", { class: "soft" }, "nothing has changed yet. this prepares files on your computer; the website changes only after you commit and push.")),
+      outcome(review, action),
       el("div", { class: "columns" },
         el("div", { class: "stack" },
           summary,
@@ -171,6 +191,7 @@ export async function reviewPage(id, unpublish) {
       el("p", { class: "soft" }, "your files are ready and the site builds. it is not live yet: review the changes, then commit and push them yourself."),
       el("section", {}, el("h2", {}, "files changed"), el("ul", { class: "files" }, review.files.map((f) => el("li", {}, el("span", { class: "pill" }, f.change === "add" ? "new" : f.change), " ", f.path)))),
       el("div", { class: "actions" },
+        el("button", { class: "btn solid", type: "button", id: "to-publishing", onclick: () => go("#/publishing") }, "commit and push…"),
         el("button", { class: "btn lav", type: "button", onclick: () => go(`#/edit/${next}`) }, "open the article"),
         el("button", { class: "btn", type: "button", onclick: () => go("#/writeups") }, "all write-ups")))
   }

@@ -111,7 +111,7 @@ export async function importPage(makeCat) {
   async function look() {
     const status = await api("/api/import/converter")
     const pictures = ".png,.jpg,.jpeg,.gif,.webp"
-    const title = el("p", { class: "drop-title" }, "drop an old writeup here")
+    const title = el("p", { class: "drop-title" }, "drop markdown or a document here")
     const local = el("p", { class: "hint" }, "pictures in a markdown file come along when you choose them together with it.")
     // markdown needs no converter, so it works before that is set up
     top.replaceChildren(...(status.ready
@@ -130,10 +130,14 @@ export async function importPage(makeCat) {
 
   $("#main").replaceChildren(el("div", { class: "page" },
     el("header", { class: "hero" },
-      el("div", {}, el("h1", {}, "import"), el("p", { class: "soft" }, "bring an old writeup home. you pick the parts that are yours, and they become private drafts. in the last look you can record each one as a solve, or link one you have.")),
+      el("div", {}, el("h1", {}, "import documents or markdown"), el("p", { class: "soft" }, "bring an old writeup home. it becomes a private draft, with your words as you wrote them.")),
       cat?.()),
     pending && interrupted(pending),
     top,
+    el("ol", { class: "import-steps", "aria-label": "how it goes" },
+      el("li", {}, el("b", {}, "1. choose"), "markdown (with its pictures), pdf or word."),
+      el("li", {}, el("b", {}, "2. check"), "pick your parts and fix the details studio found."),
+      el("li", {}, el("b", {}, "3. keep"), "they become private drafts. record or link the solve there too.")),
     el("div", { class: "columns" },
       section("not finished yet", imports.length, imports.length ? el("ul", {}, imports.map(row)) : el("p", { class: "empty" }, "nothing waiting. a clean desk ^^")),
       section("good to know", undefined, el("ul", { class: "plain" },

@@ -22,6 +22,9 @@ import { mediaProject, terminal } from "../fixtures/media"
 import { statisticsProject } from "../fixtures/statistics"
 import { makeTemp, removeTemp } from "../../studio/services/temp"
 import { openBrowser, type Tab } from "./chrome"
+import { HOME_NOW, homeProject } from "../fixtures/home"
+import { writeupVersion } from "../../src/lib/writeup-version"
+import { listWriteups } from "../../studio/services/writeups"
 
 const REPO = join(import.meta.dir, "../..")
 const base = makeTemp("studio-browser-", REPO)
@@ -170,7 +173,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
   ["navigation: every page opens, laptop and phone width, and nothing runs off the side", async (tab) => {
     for (const [width, height] of [[1366, 768], [1920, 1080], [390, 844]]) {
       await tab.size(width, height)
-      for (const [route, ready] of [["", ".home"], ["writeups", ".filters"], ["new", "#f-title"], ["import", ".drop input"], ["competitions", ".records"], ["competition/demo-ctf-2026", ".solves"], ["competitions/add", ".entry"], ["competitions/new", "#k-name"], ["practice", ".records"], ["practice/new", "#p-name"], ["practice/add", ".entry"], ["practice/backlog", "#todo-names"], ["practice/sync", ".sync"], ["competition/demo-ctf-2026/ctfd", "#ctfd-token"], ["platform/picoctf", ".solves"], ["platform/cryptohack", ".records"], ["platform/portswigger/add", ".entry"], ["media", ".page.media"], ["calendar", ".cal-year"], ["calendar/look", ".tabs"], ["calendar/undated", ".tabs"], ["calendar/upcoming", ".page.up .tabs"], ["calendar/upcoming/discover", ".source"], ["calendar/upcoming/schedule", ".segments"], ["backups", ".path"], ["settings", ".settings form"], ["settings/connections", ".connection"], ["settings/editor", ".type-sample"], ["settings/privacy", ".open-list"], ["settings/backup", ".facts-list"], ["settings/about", ".facts-list"]]) {
+      for (const [route, ready] of [["", ".home"], ["writeups", ".filters"], ["publishing", ".publishing"], ["new", "#f-title"], ["import", ".drop input"], ["competitions", ".records"], ["competition/demo-ctf-2026", ".solves"], ["competitions/add", ".entry"], ["competitions/new", "#k-name"], ["practice", ".records"], ["practice/new", "#p-name"], ["practice/add", ".entry"], ["practice/backlog", "#todo-names"], ["practice/sync", ".sync"], ["competition/demo-ctf-2026/ctfd", "#ctfd-token"], ["platform/picoctf", ".solves"], ["platform/cryptohack", ".records"], ["platform/portswigger/add", ".entry"], ["media", ".page.media"], ["calendar", ".cal-year"], ["calendar/look", ".tabs"], ["calendar/undated", ".tabs"], ["calendar/upcoming", ".page.up .tabs"], ["calendar/upcoming/discover", ".source"], ["calendar/upcoming/schedule", ".segments"], ["backups", ".path"], ["settings", ".settings form"], ["settings/connections", ".connection"], ["settings/editor", ".type-sample"], ["settings/privacy", ".open-list"], ["settings/backup", ".facts-list"], ["settings/about", ".facts-list"]]) {
         await open(tab, route, ready)
         const wide = await tab.run("document.documentElement.scrollWidth - innerWidth")
         ok(wide <= 0, `#/${route} is ${wide}px too wide at ${width}px`)
@@ -1669,7 +1672,8 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await tab.until(`$(".pane-preview iframe[data-shown]")`)
     for (const [mode, device] of [["split", "desktop"], ["split", "mobile"], ["preview", "mobile"], ["preview", "desktop"]]) {
       await tab.click(`[data-mode=${mode}]`)
-      await tab.click(`[data-device=${device}]`)
+      await tab.click(".editor-top .menu > summary")
+    await tab.click(`[data-device=${device}]`)
       await tab.until(`(r => r.width > 300 && r.height > 300)($(".pane-preview iframe").getBoundingClientRect())`)
       ok((await tab.run("document.documentElement.scrollWidth - innerWidth")) <= 0, `the editor is too wide in ${mode} ${device}`)
     }
@@ -1855,7 +1859,7 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
     await shot(tab, `nav-phone-home-${theme}`)
     await tab.click("#dock .nav", "all")
     await tab.until(`$("#sheet")?.open`)
-    ok((await tab.run(`$$("#sheet .nav").length`)) === 14, "everything should be in the sheet")
+    ok((await tab.run(`$$("#sheet .nav").length`)) === 15, "everything should be in the sheet")
     ok(await tab.run(`["theme", "lock studio"].every((t) => byText("#sheet .btn", t))`), "theme and lock belong in the sheet")
     await shot(tab, `nav-phone-all-${theme}`)
     await tab.click("#sheet .quiet")
@@ -2250,6 +2254,104 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
   ok((await tab.run(`getComputedStyle($("a.resume")).outlineStyle`)) !== "none", "no focus ring on the card")
   for (const type of ["keyDown", "keyUp"]) await tab.ask("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" && { text: "\r" }) })
   await tab.until(`location.hash === "${to}" && $(".pane-edit .cm-content")`)
+}], ["publishing: review, publish, commands, pushed, checked live, unpublished and restored", async () => {
+  const work = join(base, "publishing")
+  cpSync(join(root, "src"), join(work, "src"), { recursive: true, filter: (from) => !/content[\\/](writeups|projects)/.test(from) })
+  homeProject(work, join(base, "backups-publishing"))
+  // a made-up website: it holds whatever was last "deployed", and can be unplugged
+  let online: Record<string, unknown> | null = {}
+  const deploy = () => (online = Object.fromEntries(listWriteups(work).filter((w) => !w.draft).map((w) => [w.id, { version: writeupVersion(work, w.path), title: w.title }])))
+  const asked: string[] = []
+  const site = startStudio({ root: work, backupDir: join(base, "backups-publishing"), port: 0, now: () => HOME_NOW, build: async () => ({ ok: true, log: "" }), net: { get: async (at: string) => {
+    asked.push(new URL(at).pathname)
+    if (!online) throw new Error("offline")
+    return new URL(at).pathname === "/writeups-version.json" ? Response.json(online) : new Response("no", { status: 404 })
+  } } })
+  const tab = await signIn(site.link)
+  const fits = async (what: string) => ok((await tab.run("document.documentElement.scrollWidth - innerWidth")) <= 0, `${what} scrolls sideways`)
+  const both = async (name: string) => {
+    for (const [device, width, height] of [["desktop", 1440, 900], ["phone", 390, 844]] as const) {
+      await tab.size(width, height)
+      await Bun.sleep(150)
+      await fits(`${name} on ${device}`)
+      for (const theme of ["dark", "light"]) {
+        await tab.run(`void (document.documentElement.dataset.theme = "${theme}")`)
+        await shot(tab, `13e-${name}-${device}-${theme}`)
+      }
+    }
+    await tab.run(`void delete document.documentElement.dataset.theme`)
+    await tab.size(1366, 768)
+  }
+  const publishIt = async (route: string) => {
+    await open(tab, route, ".publish-bar")
+    await tab.run(`void $$('.publish-bar input[type="checkbox"], .confirm input').forEach((b) => b.checked || b.click())`)
+    await tab.click(".publish-bar .btn.solid")
+    await yes(tab)
+    await tab.until(`$("#to-publishing")`)
+  }
+  const row = (title: string) => `$$(".articles li").find((l) => l.querySelector(".title").textContent === ${JSON.stringify(title)})`
+
+  await open(tab, "publishing", ".publishing")
+  ok(await tab.run(`!$(".commands") && byText("#to-push", "nothing changed")`), "nothing should wait at first")
+  await both("publishing-quiet")
+
+  await open(tab, "writeups", ".shelf")
+  await both("writeups")
+  await tab.run(`void ($('select[aria-label="status"]').value = "draft", $('select[aria-label="status"]').dispatchEvent(new Event("change")))`)
+  ok(await tab.run(`$$(".shelf li").length > 0 && $$(".shelf .states").every((s) => s.textContent.includes("private draft"))`), "the draft filter shows something else")
+  await tab.run(`void ($('select[aria-label="status"]').value = "all", $('select[aria-label="status"]').dispatchEvent(new Event("change")))`)
+
+  await open(tab, "edit/demo-ctf-2026/tin-drum", ".pane-edit .cm-content")
+  await tab.until(`$(".where").textContent === "private draft"`)
+  await both("editor")
+  await open(tab, "edit/demo-ctf-2026/tin-drum", ".pane-edit .cm-content")
+  await tab.click(".editor-top .menu > summary")
+  ok(await tab.run(`$$(".editor-top .menu-items button").length >= 4`), "the view menu is missing its choices")
+
+  await open(tab, "review/demo-ctf-2026/tin-drum", ".outcome-lines")
+  ok(await tab.run(`byText(".outcome-lines", "a new article") && byText(".outcome-lines", "your numbers")`), "the review does not say what will happen")
+  await both("review")
+  await publishIt("review/demo-ctf-2026/tin-drum")
+  await tab.click("#to-publishing")
+  await tab.until(`$(".commands")`)
+  const commands = await tab.run(`$$(".commands code").map((c) => c.textContent).join("\\n")`) as string
+  ok(commands.includes("src/content/writeups/demo-ctf-2026/tin-drum/index.md") && !/drafts\/|\.studio|private|git add \./.test(commands), `the commands are wrong:\n${commands}`)
+  ok(await tab.run(`${row("Tin Drum")}.textContent.includes("waiting to push")`), "it should be waiting")
+  await both("publishing-waiting")
+
+  await tab.click("#mark-pushed")
+  await yes(tab)
+  await tab.until(`!$(".commands") && ${row("Tin Drum")}.textContent.includes("pushed, you said")`)
+
+  // the site has not been built yet, so it is not verified
+  await tab.run(`void ${row("Tin Drum")}.querySelector("button").click()`)
+  await tab.until(`${row("Tin Drum")}?.textContent.includes("not on the live site")`)
+  deploy()
+  await tab.click("#main .btn.solid", "check all on the live site")
+  await tab.until(`${row("Tin Drum")}?.textContent.includes("verified live")`)
+  await both("publishing-live")
+  ok(asked.every((path) => path === "/writeups-version.json"), `studio asked for more than it needs: ${asked.join(" ")}`)
+
+  // an older copy online
+  ;(online!["demo-ctf-2026/tin-drum"] as { version: string }).version = "older"
+  await tab.click("#main .btn.solid", "check all on the live site")
+  await tab.until(`${row("Tin Drum")}?.textContent.includes("live version differs")`)
+  online = null
+  await tab.click("#main .btn.solid", "check all on the live site")
+  await tab.until(`byText(".articles", "could not be reached")`)
+  ok(!await tab.run(`byText(".articles", "verified live")`), "offline must not stay verified")
+
+  deploy()
+  await publishIt("unpublish/demo-ctf-2026/tin-drum")
+  await tab.click("#to-publishing")
+  await tab.until(`${row("Tin Drum")}?.textContent.includes("unpublished here, not pushed")`)
+  ok(existsSync(join(work, "drafts/demo-ctf-2026/tin-drum/index.md")), "unpublishing lost the text")
+  await tab.run(`void ${row("Tin Drum")}.querySelector("button").click()`)
+  await tab.until(`${row("Tin Drum")}?.textContent.includes("still on the live site")`)
+  await publishIt("review/demo-ctf-2026/tin-drum")
+  ok(existsSync(join(work, "src/content/writeups/demo-ctf-2026/tin-drum/index.md")), "it could not be published again")
+  ok(!tab.problems.length, tab.problems.join("\n"))
+  site.server.stop(true)
 }])
 let failed = 0
 const main = await signIn()
