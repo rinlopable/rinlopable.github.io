@@ -16,20 +16,17 @@ const SCOPES = {
   competitions: { files: ["data/competitions.json"] },
   practice: { files: ["data/practice.json"] },
   art: { files: ["src/components/CatArt.astro", "src/components/PixelCat.astro"] },
-  // the website's own look, for the article preview
+  // the website's own look, for the article preview. any stylesheet of the site may be
+  // imported by its layout, so the folder is allowed rather than a list that falls behind
   site: {
     files: [
       "src/layouts/Layout.astro",
+      "src/components/Breadcrumbs.astro",
       "src/components/ProseExtras.astro",
       "src/components/ThemeToggle.astro",
       "src/pages/writeups/[event]/[challenge].astro",
-      "src/styles/reset.css", "src/styles/fonts.css", "src/styles/color.css", "src/styles/typography.css",
-      "src/styles/typography-headings.css", "src/styles/typography-inline.css", "src/styles/typography-lists.css",
-      "src/styles/typography-block.css", "src/styles/typography-tables.css", "src/styles/typography-math.css",
-      "src/styles/callout.css", "src/styles/layout.css", "src/styles/icon-button.css", "src/styles/bar.css",
-      "src/styles/shape.css", "src/styles/site.css", "src/styles/writeups.css", "src/styles/pixel-icons.css",
-      "src/styles/touch.css", "src/styles/spoiler.css", "src/styles/lightbox.css",
     ],
+    dirs: ["src/styles"], deep: false, name: /\.css$/,
   },
 } as const
 
@@ -41,7 +38,8 @@ export function createSafeFs(root: string) {
   function allowed(scope: Scope, path: string) {
     const rule = SCOPES[scope]
     if (!safePath(path)) return false
-    if ("files" in rule) return (rule.files as readonly string[]).includes(path)
+    if ("files" in rule && (rule.files as readonly string[]).includes(path)) return true
+    if (!("dirs" in rule)) return false
     return rule.dirs.some((dir) => {
       if (!path.startsWith(`${dir}/`)) return false
       const inside = path.slice(dir.length + 1)
@@ -67,9 +65,10 @@ export function createSafeFs(root: string) {
     root: base,
     list(scope: Scope): string[] {
       const rule = SCOPES[scope]
-      const found = "files" in rule
-        ? rule.files.filter((f) => existsSync(join(base, f)))
-        : rule.dirs.flatMap((dir) => walk(dir, rule.deep))
+      const found = [
+        ...("files" in rule ? rule.files.filter((f) => existsSync(join(base, f))) : []),
+        ...("dirs" in rule ? rule.dirs.flatMap((dir) => walk(dir, rule.deep)) : []),
+      ]
       return found.filter((path) => allowed(scope, path) && !linked(base, path)).sort()
     },
     read: (scope: Scope, path: string) => readFileSync(locate(scope, path), "utf8"),

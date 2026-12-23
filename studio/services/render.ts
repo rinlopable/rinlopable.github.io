@@ -45,7 +45,8 @@ export type Article = { body: string; meta: Record<string, unknown>; group: stri
 
 /** the same header as src/pages/writeups/[event]/[challenge].astro, without links */
 function header({ meta, group, draft, body }: Article) {
-  const category = String(meta.category ?? "")
+  const also = Array.isArray(meta.also) ? meta.also : []
+  const categories = [...new Set([meta.category, ...also].map(String))].filter((c): c is Category => Object.hasOwn(CATEGORIES, c))
   const minutes = Math.max(1, Math.ceil(body.split(/\s+/).filter(Boolean).length / 200))
   const dates = (["solved", "written", "date", "imported", "updated"] as const).flatMap((key) => {
     const value = meta[key]
@@ -62,12 +63,13 @@ function header({ meta, group, draft, body }: Article) {
     meta.challengeAuthor && `challenge by ${meta.challengeAuthor}`,
   ].filter(Boolean)
   const tags = Array.isArray(meta.tags) ? meta.tags : []
-  const known = category in CATEGORIES ? (category as Category) : undefined
+  const title = escape(meta.title ?? "untitled")
 
-  return `<header>
-<h1>${escape(meta.title ?? "untitled")}</h1>
+  return `<nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a>writeups</a></li><li><a>${escape(group)}</a></li><li><a aria-current="page">${title}</a></li></ol></nav>
+<header>
+<h1>${title}</h1>
 <post-meta>
-${known ? `<span><a class="category">${icon(known)}${CATEGORIES[known]}</a></span>` : ""}
+${categories.length ? `<span>${categories.map((c) => `<a class="category">${icon(c)}${CATEGORIES[c]}</a>`).join(" + ")}</span>` : ""}
 <span><a>${escape(group)}</a></span>
 <span>${minutes} min read</span>
 </post-meta>
@@ -99,6 +101,8 @@ export async function previewStyles(fs: SafeFs) {
     [...read(path).matchAll(/^import "@\/(styles\/[\w.-]+\.css)"/gm)].map((m) => read(`src/${m[1]}`))
   const styleOf = (path: string) =>
     [...read(path).matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1].replace(/:global\(([^)]*)\)/g, "$1"))
+  // astro keeps a component's styles to itself; here they need a fence, or `ol` would mean every list
+  const fenced = (path: string, fence: string) => styleOf(path).map((css) => `${fence} {${css}}`)
   const code = await ecRenderer
 
   return [
@@ -106,6 +110,7 @@ export async function previewStyles(fs: SafeFs) {
     ...imports("src/components/ProseExtras.astro"),
     ...styleOf("src/layouts/Layout.astro"),
     ...styleOf("src/pages/writeups/[event]/[challenge].astro"),
+    ...fenced("src/components/Breadcrumbs.astro", ".breadcrumbs"),
     ...styleOf("src/components/ThemeToggle.astro").map((css) => css.replace(/theme-toggle/g, "none")),
     code.baseStyles,
     code.themeStyles,
@@ -116,8 +121,10 @@ export async function previewStyles(fs: SafeFs) {
     .replaceAll('url("../assets/fonts/', 'url("/preview/fonts/')
 }
 
-/** the site's own spoiler and lightbox behaviour, made re-runnable */
-export function previewExtras(fs: SafeFs) {
+/** the site's own spoiler and lightbox behaviour, made re-runnable, and the code blocks' copy buttons */
+export async function previewExtras(fs: SafeFs) {
+  // expressive-code watches the page for new blocks by itself
+  const code = (await ecRenderer).jsModules.join("\n")
   const script = fs.read("site", "src/components/ProseExtras.astro").match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? ""
-  return `window.enhanceArticle = () => {\n${new Bun.Transpiler({ loader: "ts" }).transformSync(script)}\n}\n`
+  return `${code}\n;window.enhanceArticle = () => {\n${new Bun.Transpiler({ loader: "ts" }).transformSync(script)}\n}\n`
 }

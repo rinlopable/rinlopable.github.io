@@ -512,7 +512,7 @@ async function projectEditor(slug) {
       const name = ref.replace(/^\.\//, "")
       if (doc.pictures.includes(name)) images[ref] = await source(name)
     }
-    const frame = el("iframe", { class: "article-frame", sandbox: "allow-scripts", src: "/preview.html", title: "description preview" })
+    const frame = el("iframe", { class: "article-frame", sandbox: "allow-scripts", allow: "clipboard-write", src: "/preview.html", title: "description preview" })
     const ready = (event) => {
       if (!frame.isConnected) return removeEventListener("message", ready)
       if (event.source !== frame.contentWindow || event.data?.type !== "ready") return

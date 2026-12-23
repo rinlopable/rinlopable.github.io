@@ -1,6 +1,6 @@
 // Pieces shared by the editor, the history page and the review page.
 import { prefs } from "./prefs.js"
-import { api, el, send } from "./ui.js"
+import { api, el, send, remember } from "./ui.js"
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -44,6 +44,15 @@ export function dateInput(value, onchange, props = {}) {
 export const effectiveTheme = () =>
   document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
 
+/** the preview follows studio, unless a theme of its own was chosen in the editor */
+export const previewTheme = () => remember.get("studio-editor", {}).previewTheme || effectiveTheme()
+
+// a frame is shown once its page is drawn, so an unstyled or white one is never seen
+addEventListener("message", (event) => {
+  if (event.data?.type !== "shown") return
+  for (const frame of document.querySelectorAll('iframe[src="/preview.html"]')) if (frame.contentWindow === event.source) frame.dataset.shown = ""
+})
+
 /** image bytes of one article, as data urls the sandbox can show */
 export async function loadAssets(id, refs, cache) {
   await Promise.all(refs.filter((ref) => !cache.has(ref)).map(async (ref) => {
@@ -54,14 +63,14 @@ export async function loadAssets(id, refs, cache) {
 
 /** a one-off article preview in its own sandboxed frame */
 export function articleFrame(id, { meta, body }, group, draft) {
-  const frame = el("iframe", { class: "article-frame", sandbox: "allow-scripts", src: "/preview.html", title: "article preview" })
+  const frame = el("iframe", { class: "article-frame", sandbox: "allow-scripts", allow: "clipboard-write", src: "/preview.html", title: "article preview" })
   const ready = async (event) => {
     if (!frame.isConnected) return removeEventListener("message", ready)
     if (event.source !== frame.contentWindow || event.data?.type !== "ready") return
     const result = await send("/api/render", { body, meta, group, draft })
     const assets = new Map()
     await loadAssets(id, result.assets, assets)
-    frame.contentWindow?.postMessage({ type: "show", html: result.html, images: Object.fromEntries(assets), theme: effectiveTheme(), still: document.documentElement.dataset.motion === "reduce" }, "*")
+    frame.contentWindow?.postMessage({ type: "show", html: result.html, images: Object.fromEntries(assets), theme: previewTheme(), still: document.documentElement.dataset.motion === "reduce" }, "*")
   }
   addEventListener("message", ready)
   return frame

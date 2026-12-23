@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { createApp } from "../studio/server/app"
-import { renderArticle } from "../studio/services/render"
+import { createSafeFs } from "../studio/server/safe-fs"
+import { previewStyles, renderArticle } from "../studio/services/render"
+import { makeTemp } from "../studio/services/temp"
 
 const PORT = 4998
 const HOST = `127.0.0.1:${PORT}`
@@ -17,7 +18,7 @@ const put = (path: string, content: string) => {
 }
 
 beforeAll(() => {
-  dir = mkdtempSync(join(tmpdir(), "studio-preview-"))
+  dir = makeTemp("studio-preview-")
   root = join(dir, "project")
   put(".gitignore", "/drafts/\n/.studio/\ndata/activity/private/\n")
   put("drafts/demo/event.yaml", "name: Demo\n")
@@ -118,5 +119,28 @@ describe("preview frame and write-up routes", () => {
     for (const path of ["/", "/app.js", "/preview.js"]) expect((await a.fetch(request(path))).status).toBe(200)
     const page = await (await a.fetch(request("/"))).text()
     expect(page).not.toContain("__NONCE__")
+  })
+})
+
+/* against this repository itself, read only: a made-up project would not notice a new stylesheet */
+describe("the preview's styles", () => {
+  const REPO = join(import.meta.dir, "..")
+
+  test("every stylesheet the website's layout imports is in them", async () => {
+    const css = await previewStyles(createSafeFs(REPO))
+    const layout = readFileSync(join(REPO, "src/layouts/Layout.astro"), "utf8")
+    const imported = [...layout.matchAll(/^import "@\/(styles\/[\w.-]+\.css)"/gm)].map((m) => m[1])
+    expect(imported.length).toBeGreaterThan(10)
+    for (const file of imported) {
+      const first = readFileSync(join(REPO, "src", file), "utf8").split("\n").find((l) => l.trim().endsWith("{"))!
+      expect({ file, found: css.includes(first.replace(/\r$/, "")) }).toEqual({ file, found: true })
+    }
+  })
+
+  test("are served, as a stylesheet and not an error", async () => {
+    const served = createApp({ root: REPO, backupDir: join(dir, "backups"), port: PORT })
+    const res = await served.fetch(request("/preview.css"))
+    expect(res.status).toBe(200)
+    expect(res.headers.get("content-type")).toStartWith("text/css")
   })
 })

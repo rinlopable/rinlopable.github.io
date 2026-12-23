@@ -10,7 +10,7 @@ import { button, formattingToolbar, group, sourceEditing } from "./source.js"
 import { importPictures, markdownFor, pictureFiles, picturePicker, reviewMedia } from "./media-tools.js"
 import { prefs as chosen } from "./prefs.js"
 import { act, ago, api, art, confirmation, count, dialog, drawing, el, $, go, notice, remember, send, size } from "./ui.js"
-import { dateInput, effectiveTheme, ogCard } from "./parts.js"
+import { dateInput, previewTheme, ogCard } from "./parts.js"
 import { categoryPicker, slugOf } from "./writeups.js"
 
 const RENDER_AFTER_MS = 350
@@ -330,7 +330,7 @@ export async function openEditor(id) {
 
   /* ---- preview ---- */
 
-  const frame = el("iframe", { sandbox: "allow-scripts", src: "/preview.html", title: "article preview" })
+  const frame = el("iframe", { sandbox: "allow-scripts", allow: "clipboard-write", src: "/preview.html", title: "article preview" })
   const assets = new Map()
   let sent = new Set()
   let ready = false
@@ -354,7 +354,7 @@ export async function openEditor(id) {
       const fresh = Object.fromEntries(result.assets.filter((ref) => assets.has(ref) && !sent.has(ref)).map((ref) => [ref, assets.get(ref)]))
       Object.keys(fresh).forEach((ref) => sent.add(ref))
       const keys = md.blocks(view.state.doc).map((b) => b.key)
-      frame.contentWindow.postMessage({ type: "show", html: result.html, images: fresh, theme: effectiveTheme(), still: document.documentElement.dataset.motion === "reduce", blocks: keys }, "*")
+      frame.contentWindow.postMessage({ type: "show", html: result.html, images: fresh, theme: previewTheme(), still: document.documentElement.dataset.motion === "reduce", blocks: keys }, "*")
       dismiss("preview")
     } catch (error) {
       if (error.status !== 401) banner("preview", `the preview could not be made: ${error.message}`)
@@ -575,6 +575,14 @@ export async function openEditor(id) {
     follow()
   }, { "aria-pressed": String(!!prefs.sync) })
   const deviceButtons = ["desktop", "mobile"].map((name) => button(name, `${name} width`, () => setDevice(name), { "data-device": name }))
+  // auto is studio's own theme; light and dark only change the preview
+  const themes = ["", "light", "dark"]
+  const themeLabel = () => `theme: ${prefs.previewTheme || "auto"}`
+  const themeToggle = button(themeLabel(), "preview theme: follow studio, light or dark", () => {
+    pref("previewTheme", themes[(themes.indexOf(prefs.previewTheme || "") + 1) % themes.length])
+    themeToggle.textContent = themeLabel()
+    frame.contentWindow?.postMessage({ type: "theme", theme: previewTheme() }, "*")
+  }, { "data-preview-theme": "" })
   const toolbarToggle = button("Aa", "show or hide the formatting toolbar", () => {
     pref("toolbar", prefs.toolbar === false)
     applyPanels()
@@ -595,7 +603,7 @@ export async function openEditor(id) {
       drawing("icon", art.icons[meta.category]),
       el("span", { class: "doc-title" }, meta.title),
       chip, words, el("span", { class: "spacer" }),
-      group(...deviceButtons, syncToggle),
+      group(...deviceButtons, themeToggle, syncToggle),
       group(...modeButtons),
       group(toolbarToggle, focusButton, inspectorToggle),
       el("button", { class: "tool", type: "button", title: "earlier versions", onclick: () => go(`#/history/${id}`) }, "history"),
@@ -726,7 +734,7 @@ export async function openEditor(id) {
     locked,
     resume,
     check: () => check().catch(() => {}),
-    theme: () => frame.contentWindow?.postMessage({ type: "theme", theme: effectiveTheme(), still: document.documentElement.dataset.motion === "reduce" }, "*"),
+    theme: () => frame.contentWindow?.postMessage({ type: "theme", theme: previewTheme(), still: document.documentElement.dataset.motion === "reduce" }, "*"),
     async leave() {
       if (!dirty()) return true
       if (status !== "conflict" && status !== "locked" && (await save())) return true

@@ -54,7 +54,19 @@ function show({ html, images, theme, still, blocks: keys }) {
   main.querySelectorAll("details").forEach((node, i) => {
     if (i < before.details.length) node.open = before.details[i]
   })
+  contentsRoom()
   scrollTo({ top: y, behavior: "instant" })
+  tell({ type: "shown" })
+}
+
+/** an article with sections has its contents beside it on the website, and a wider page for them.
+    the same room is kept here, so lines break where they will */
+function contentsRoom() {
+  document.querySelector("page-toc")?.remove()
+  if (!main.querySelector("prose-content :is(h2, h3, h4)")) return
+  const contents = document.createElement("page-toc")
+  contents.append(document.createElement("nav"))
+  main.before(contents)
 }
 
 const fingerprint = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "")

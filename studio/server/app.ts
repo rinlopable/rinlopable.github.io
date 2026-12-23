@@ -172,7 +172,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     if (pathname === "/cat.css") return serve(catStyles(createSafeFs(root)), css)
     if (pathname === "/cat.js") return serve(catScript(createSafeFs(root)), js)
     if (pathname === "/preview.css") return serve(await previewStyles(createSafeFs(root)), css, FRAME)
-    if (pathname === "/preview-extras.js") return serve(previewExtras(createSafeFs(root)), js, FRAME)
+    if (pathname === "/preview-extras.js") return serve(await previewExtras(createSafeFs(root)), js, FRAME)
     if (icon && pathname === "/favicon.svg") return serve(readFileSync(icon), "image/png")
     const file = Object.hasOwn(FILES, pathname) ? FILES[pathname] : undefined
     if (!file) return reply(404, { error: "not found" })
