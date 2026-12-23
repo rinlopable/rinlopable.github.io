@@ -16,22 +16,26 @@
       {
         "uid": "qrsekuwjafcp",
         "category": "crypto",
-        "day": "2026-10-25"
+        "day": "2026-10-25",
+        "writeup": "schematics-ctf-2026-penyisihan/black-tulip"
       },
       {
         "uid": "embfmdbmcglx",
         "category": "crypto",
-        "day": "2026-10-25"
+        "day": "2026-10-25",
+        "writeup": "schematics-ctf-2026-penyisihan/true-seeing"
       },
       {
         "uid": "ctbvxjpusvmt",
         "category": "crypto",
-        "day": "2026-10-25"
+        "day": "2026-10-25",
+        "writeup": "schematics-ctf-2026-penyisihan/gold-gold-gold"
       },
       {
         "uid": "enghofsibrti",
         "category": "misc",
-        "day": "2026-10-25"
+        "day": "2026-10-25",
+        "writeup": "schematics-ctf-2026-penyisihan/jail"
       }
     ]
   }

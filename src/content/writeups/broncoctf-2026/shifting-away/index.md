@@ -5,11 +5,11 @@ solved: 2026-12-23
 written: 2026-12-23
 difficulty: easy
 tags: [aesar-cipher, progressive-caesar, python, dcode]
-description: "I'm slowly shifting, shifting afar Char after char, char after char I'm slowly shifting (shifting afar)\n\nAnd it feels like I'm fighting Underscores against the stream Braces against the stream\n\n(Source Material: Mr. Probz, 2013)\n\nbqmkyj{Ldfmam_Nfd_Abxjpb_Thhdqeia_Snqn_Vzey_Bok_TdudakQkwfy_Kkhxbte_Yo_Jnfvdeueqq}"
 challengeAuthor: yoshie
 uid: practice:samhynmvznmf
 archive: true
 date: 2026-12-23
+updated: 2026-12-23
 ---
 
 ---
@@ -20,6 +20,14 @@ tags: [caesar-cipher, progressive-caesar, python, dcode]
 description: A progressive Caesar cipher with a little issue involving special characters.
 draft: true
 ---
+
+>I'm slowly shifting, shifting afar Char after char, char after char I'm slowly shifting (shifting afar)
+>
+>And it feels like I'm fighting Underscores against the stream Braces against the stream
+>
+>(Source Material: Mr. Probz, 2013)
+>
+>bqmkyj{Ldfmam_Nfd_Abxjpb_Thhdqeia_Snqn_Vzey_Bok_TdudakQkwfy_Kkhxbte_Yo_Jnfvdeueqq}
 
 ## initial analysis
 

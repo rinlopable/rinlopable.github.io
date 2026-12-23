@@ -1,0 +1,13 @@
+[
+  {
+    "name": "ctf archive",
+    "icon": "misc",
+    "total": 1,
+    "categories": [
+      [
+        "crypto",
+        1
+      ]
+    ]
+  }
+]
