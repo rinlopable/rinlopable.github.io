@@ -78,8 +78,8 @@ const extra = [
   <article>
     <Breadcrumbs
       trail={[
-        SECTION_LINKS.find((l) => l.href === "/writeups") ?? { href: "/writeups", label: "writeups" },
-        { label: group.name, href: `/writeups/${group.slug}` },
+        SECTION_LINKS.find((l) => l.href === "/writeups/") ?? { href: "/writeups/", label: "writeups" },
+        { label: group.name, href: `/writeups/${group.slug}/` },
         { label: item.title, href: item.href },
       ]}
     />
@@ -88,10 +88,10 @@ const extra = [
       <post-meta>
         <span>
           {item.categories.map((key, i) => (
-            <>{i > 0 && " + "}<a class="category" href={`/writeups?category=${key}`} data-pixel-hover><PixelIcon name={key} />{CATEGORIES[key]}</a></>
+            <>{i > 0 && " + "}<a class="category" href={`/writeups/?category=${key}`} data-pixel-hover><PixelIcon name={key} />{CATEGORIES[key]}</a></>
           ))}
         </span>
-        <span><a href={`/writeups/${group.slug}`}>{group.name}</a></span>
+        <span><a href={`/writeups/${group.slug}/`}>{group.name}</a></span>
         <span>{item.minutes} min read</span>
       </post-meta>
       {(shown.length > 0 || data.draft) && (
@@ -107,7 +107,7 @@ const extra = [
             {extra.map((text) => <span>{text}</span>)}
             {item.tags.length > 0 && (
               <post-tags>
-                {item.tags.map((tag) => <a href={`/tags/${tag}`}>#{tag}</a>)}
+                {item.tags.map((tag) => <a href={`/tags/${tag}/`}>#{tag}</a>)}
               </post-tags>
             )}
           </post-meta>

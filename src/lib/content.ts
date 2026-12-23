@@ -61,7 +61,7 @@ export async function getWriteups({ drafts = false } = {}): Promise<Writeup[]> {
 
       return {
         id,
-        href: `/writeups/${id}`,
+        href: `/writeups/${id}/`,
         entry,
         group,
         title: data.title,

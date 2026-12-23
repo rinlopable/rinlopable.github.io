@@ -19,8 +19,8 @@ const { tag, posts } = Astro.props
 
 <Layout
   crumbs={[
-    { label: "tags", href: "/tags" },
-    { label: `#${tag}`, href: `/tags/${tag}` },
+    { label: "tags", href: "/tags/" },
+    { label: `#${tag}`, href: `/tags/${tag}/` },
   ]}
 >
   <MetaPage

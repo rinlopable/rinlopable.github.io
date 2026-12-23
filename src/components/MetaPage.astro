@@ -11,11 +11,13 @@ type Props = {
   noindex?: boolean
   /** nothing to show yet: stays out of the sitemap */
   empty?: boolean
+  /** an error page has no address of its own, so it claims none */
+  nowhere?: boolean
   /** which drawn social card, when the page has its own */
   card?: string
 }
 
-const { title, description = SITE.description, noindex = false, empty = false, card = "default" } = Astro.props
+const { title, description = SITE.description, noindex = false, empty = false, nowhere = false, card = "default" } = Astro.props
 
 const base = Astro.site ?? new URL(Astro.url.origin)
 // the home page may have its own words for a shared link
@@ -27,7 +29,7 @@ const canonical = new URL(Astro.url.pathname, base)
 
 <title>{fullTitle}</title>
 <meta name="description" content={description}>
-<link rel="canonical" href={canonical}>
+{!nowhere && <link rel="canonical" href={canonical}>}
 {noindex && <meta name="robots" content="noindex, nofollow" />}
 {empty && <meta name="page-state" content="empty">}
 {canonical.pathname === "/" && (
@@ -46,7 +48,7 @@ const canonical = new URL(Astro.url.pathname, base)
 
 <meta property="og:title" content={ogTitle}>
 <meta property="og:description" content={ogDescription}>
-<meta property="og:url" content={canonical}>
+{!nowhere && <meta property="og:url" content={canonical}>}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content={SITE.title}>
 <meta property="og:locale" content={SITE.locale.replace("-", "_")}>

@@ -7,7 +7,7 @@ export type Project = CollectionEntry<"projects">
 
 const pictures = import.meta.glob<ImageMetadata>("/src/content/projects/**/*.{png,jpg,jpeg,gif,webp}", { eager: true, import: "default" })
 
-export const projectHref = (project: Project) => `/projects/${project.id}`
+export const projectHref = (project: Project) => `/projects/${project.id}/`
 
 export async function getProjects() {
   // your own order first, then featured ones, then the newest

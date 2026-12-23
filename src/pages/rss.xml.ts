@@ -15,7 +15,7 @@ export async function GET(context: APIContext) {
         title: item.title,
         description: describe(item),
         pubDate: (item.entry.data.date ?? item.entry.data.imported)!,
-        link: `${item.href}/`,
+        link: item.href,
       }))
       .sort((a, b) => b.pubDate.getTime() - a.pubDate.getTime()),
   })

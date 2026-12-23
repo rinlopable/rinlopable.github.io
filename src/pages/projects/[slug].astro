@@ -31,7 +31,7 @@ const actions = [
   <MetaPage slot="head" title={name} description={description} card={`projects/${project.id}`} />
   <ScrollToTop />
   <article class="project">
-    <Breadcrumbs trail={[{ href: "/projects", label: "projects" }, { label: name, href: projectHref(project) }]} />
+    <Breadcrumbs trail={[{ href: "/projects/", label: "projects" }, { label: name, href: projectHref(project) }]} />
     <header>
       <h1>{name}</h1>
       <project-meta>
@@ -79,7 +79,7 @@ const actions = [
         </ul>
       </section>
     )}
-    <p class="all-projects"><a href="/projects"><span class="arrow back" aria-hidden="true">←</span> all projects</a></p>
+    <p class="all-projects"><a href="/projects/"><span class="arrow back" aria-hidden="true">←</span> all projects</a></p>
   </article>
   <ProseExtras />
 </Layout>

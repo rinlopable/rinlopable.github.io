@@ -92,7 +92,7 @@ const count = (n: number) => `${n} write-up${n === 1 ? "" : "s"}`
                 <span class="count" data-total={list.length}>{count(list.length)}</span>
               </summary>
               <WriteupList items={list} by="event" />
-              <a class="group-link" href={`/writeups/${list[0].group.slug}`}>
+              <a class="group-link" href={`/writeups/${list[0].group.slug}/`}>
                 {list[0].group.kind === "competition" ? "event page" : "all in one page"} →
               </a>
             </details>

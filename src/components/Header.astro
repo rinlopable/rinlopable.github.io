@@ -9,8 +9,10 @@ const away = (href: string) => (external(href) ? { target: "_blank", rel: "noope
 const pathname = normalizePath(Astro.url.pathname) || "/"
 
 const current = (href: string) => {
-  if (pathname === href) return "page"
-  return pathname.startsWith(`${href}/`) ? "true" : undefined
+  // the path here has no last slash, so neither does the link it is compared with
+  const to = normalizePath(href) || "/"
+  if (pathname === to) return "page"
+  return pathname.startsWith(`${to}/`) ? "true" : undefined
 }
 ---
 

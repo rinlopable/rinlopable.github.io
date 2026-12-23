@@ -22,7 +22,7 @@ const [{ group }] = items
 const kinds = [...new Set(items.map((item) => CATEGORIES[item.categories[0]]))].sort().join(" and ")
 ---
 
-<Layout crumbs={[{ label: group.name, href: `/writeups/${group.slug}` }]}>
+<Layout crumbs={[{ label: group.name, href: `/writeups/${group.slug}/` }]}>
   <MetaPage
     slot="head"
     title={group.name}

@@ -15,7 +15,7 @@ import { inSitemap } from "./src/lib/sitemap-filter"
 export default defineConfig({
   site: "https://rinlopable.github.io",
   compressHTML: true,
-  redirects: { "/blog": "/writeups" },
+  redirects: { "/blog": "/writeups/" },
   prefetch: { prefetchAll: true },
   integrations: [
     sitemap({

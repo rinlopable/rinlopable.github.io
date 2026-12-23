@@ -97,8 +97,20 @@ export function check(input: unknown): { content?: Content; problems: Problem[] 
   return { problems: result.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }
 }
 
+/**
+ * a page's address ends in a slash: the host redirects the other spelling.
+ * files, other sites, anchors and anything after ? or # are left as written
+ */
+export function pageHref(href: string) {
+  if (!href.startsWith("/") || href.startsWith("//")) return href
+  const [, path, rest] = href.match(/^([^?#]*)(.*)$/s)!
+  // a tag may be named like a file, such as node.js
+  if (path.endsWith("/") || !path.startsWith("/tags/") && /\.(css|gif|html|ico|ics|jpe?g|js|json|mp4|pdf|png|svg|txt|webmanifest|webp|woff2?|xml|zip)$/i.test(path)) return href
+  return `${path}/${rest}`
+}
+
 /** a link with its address filled in from the profile it names */
 export const resolved = (content: Content, links: Link[]) =>
-  links.filter((l) => l.show).map((l) => ({ label: l.label, href: l.href ?? content.profiles.find((p) => p.id === l.profile)!.href }))
+  links.filter((l) => l.show).map((l) => ({ label: l.label, href: pageHref(l.href ?? content.profiles.find((p) => p.id === l.profile)!.href) }))
 
 export const external = (to: string) => to.startsWith("https://") || to.startsWith("http://")

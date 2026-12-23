@@ -8,7 +8,7 @@ import QuickLinks from "@/components/QuickLinks.astro"
 import PublicStats from "@/components/PublicStats.astro"
 import { getWriteups } from "@/lib/content"
 import content from "@/lib/site-content"
-import { external, resolved, type Content } from "@/lib/site-schema"
+import { external, resolved, type Content, pageHref } from "@/lib/site-schema"
 
 const { home } = content
 const { me, school, ctf, math } = home.cards
@@ -161,7 +161,7 @@ const recent = (await getWriteups({ drafts: true })).slice(0, home.recent.count)
               <span>{school.text}</span>
 
               <a
-                href={school.link.href}
+                href={pageHref(school.link.href)}
                 {...away(school.link.href)}
               >{school.link.label}</a>
             </span></span>
@@ -211,7 +211,7 @@ const recent = (await getWriteups({ drafts: true })).slice(0, home.recent.count)
                 </span>
               </span>
 
-              <a href={ctf.link.href} {...away(ctf.link.href)}>{ctf.link.label}</a>
+              <a href={pageHref(ctf.link.href)} {...away(ctf.link.href)}>{ctf.link.label}</a>
             </span></span>
             ) : (
           <span class="rin-hint">
@@ -265,7 +265,7 @@ const recent = (await getWriteups({ drafts: true })).slice(0, home.recent.count)
         <section>
           <div class="section-heading">
             <h2>{home.recent.heading}</h2>
-            <a href="/writeups">{home.recent.more}</a>
+            <a href="/writeups/">{home.recent.more}</a>
           </div>
 
           {recent.length > 0

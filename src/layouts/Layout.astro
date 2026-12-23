@@ -34,7 +34,7 @@ type Props = {
 const { crumbs = [] } = Astro.props
 
 const pathname = normalizePath(Astro.url.pathname) || "/"
-const section = SECTION_LINKS.find(({ href }) => pathname.startsWith(`${href}/`))
+const section = SECTION_LINKS.find(({ href }) => pathname.startsWith(`${normalizePath(href)}/`))
 const trail =
   section && crumbs.length > 0 && crumbs[0].href !== section.href
     ? [section, ...crumbs]

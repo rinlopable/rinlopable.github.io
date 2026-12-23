@@ -14,7 +14,7 @@ const tags = await getTags()
   <ul>
     {[...tags].map(([tag, posts]) => (
         <li>
-          <a href={`/tags/${tag}`}>#{tag}<tag-count>{posts.length}</tag-count></a>
+          <a href={`/tags/${tag}/`}>#{tag}<tag-count>{posts.length}</tag-count></a>
         </li>
       ))}
   </ul>
