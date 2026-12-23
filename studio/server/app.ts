@@ -102,9 +102,16 @@ const MAX_MS = 12 * 3_600_000
 const token = () => randomBytes(32).toString("base64url")
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
-export type Options = { root: string; backupDir: string; port: number; now?: () => Date; build?: Build; net?: Net; previewBuild?: Build }
+export type Options = {
+  root: string; backupDir: string; port: number; now?: () => Date; build?: Build; net?: Net; previewBuild?: Build
+  /** a png to use as the tab icon instead of the site's: the desktop launcher's cat */
+  icon?: string
+  onSignIn?: () => void
+}
 
-export function createApp({ root, backupDir, port, now = () => new Date(), build = siteBuild, net, previewBuild }: Options) {
+export function createApp({ root, backupDir, port, now = () => new Date(), build = siteBuild, net, previewBuild, icon, onSignIn }: Options) {
+  /** requests that may be writing, so whoever owns this process knows when it can end */
+  let writing = 0
   /** while the site is being built with new files in place, nothing else changes them */
   let publishing = false
   const codes = new Map<string, number>()
@@ -150,7 +157,9 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     const js = "text/javascript; charset=utf-8"
     const css = "text/css; charset=utf-8"
     if (pathname === "/") {
-      const page = readFileSync(join(HERE, "app/index.html"), "utf8").replaceAll("__NONCE__", nonce)
+      const html = readFileSync(join(HERE, "app/index.html"), "utf8").replaceAll("__NONCE__", nonce)
+      // an icon is only ever given by the desktop launcher
+      const page = icon ? html.replace("<html ", "<html data-desktop ") : html
       return serve(page, "text/html; charset=utf-8", {
         // the site page shows its previews from their own ports on this machine
         "content-security-policy": SECURITY["content-security-policy"].replace("style-src 'self'", `style-src 'self' 'nonce-${nonce}'`).replace("frame-src 'self'", "frame-src 'self' http://127.0.0.1:*"),
@@ -164,6 +173,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     if (pathname === "/cat.js") return serve(catScript(createSafeFs(root)), js)
     if (pathname === "/preview.css") return serve(await previewStyles(createSafeFs(root)), css, FRAME)
     if (pathname === "/preview-extras.js") return serve(previewExtras(createSafeFs(root)), js, FRAME)
+    if (icon && pathname === "/favicon.svg") return serve(readFileSync(icon), "image/png")
     const file = Object.hasOwn(FILES, pathname) ? FILES[pathname] : undefined
     if (!file) return reply(404, { error: "not found" })
     const framed = pathname === "/preview.js" || pathname.startsWith("/preview/")
@@ -348,6 +358,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       const id = token()
       const csrf = token()
       sessions.set(id, { csrf, created: now().getTime(), seen: now().getTime() })
+      onSignIn?.()
       // a failed automatic backup is said, and never keeps you out
       let backupError: string | undefined
       try {
@@ -413,12 +424,18 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       codes.set(code, now().getTime() + CODE_MS)
       return code
     },
-    fetch: (request: Request) =>
-      handle(request).catch((error: Error) => {
-        const status = error instanceof Conflict ? 409 : error instanceof NotAllowed ? 403 : error instanceof Invalid ? 400 : 500
-        const { detail } = error as { detail?: string }
-        return reply(status, { error: error.message, ...(error instanceof Invalid && detail && { detail }) })
-      }),
+    busy: () => writing,
+    fetch: (request: Request) => {
+      const writes = request.method !== "GET" ? 1 : 0
+      writing += writes
+      return handle(request)
+        .catch((error: Error) => {
+          const status = error instanceof Conflict ? 409 : error instanceof NotAllowed ? 403 : error instanceof Invalid ? 400 : 500
+          const { detail } = error as { detail?: string }
+          return reply(status, { error: error.message, ...(error instanceof Invalid && detail && { detail }) })
+        })
+        .finally(() => (writing -= writes))
+    },
   }
   return app
 }
@@ -436,5 +453,5 @@ export function startStudio(options: Options) {
     return stop(force)
   }
   process.once("exit", () => app.previews.close())
-  return { server, url, link: () => `${url}#code=${app.newCode()}` }
+  return { server, url, link: () => `${url}#code=${app.newCode()}`, busy: app.busy }
 }
