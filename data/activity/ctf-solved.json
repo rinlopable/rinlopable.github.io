@@ -46,5 +46,17 @@
     "category": "misc",
     "writeup": "schematics-ctf-2026-penyisihan/jail",
     "origin": "import"
+  },
+  {
+    "id": "ctf-hology9-penyisihan-2026-09-19-1",
+    "uid": "solve:pebmrszrdujp",
+    "day": "2026-09-19",
+    "source": "ctf",
+    "kind": "solve",
+    "count": 1,
+    "event": "HOLOGY9 - Penyisihan",
+    "category": "crypto",
+    "writeup": "hology9-penyisihan/divergence",
+    "origin": "import"
   }
 ]

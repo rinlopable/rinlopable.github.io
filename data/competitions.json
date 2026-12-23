@@ -38,5 +38,23 @@
         "writeup": "schematics-ctf-2026-penyisihan/jail"
       }
     ]
+  },
+  {
+    "name": "HOLOGY9 - Penyisihan",
+    "total": 1,
+    "categories": [
+      [
+        "crypto",
+        1
+      ]
+    ],
+    "solves": [
+      {
+        "uid": "pebmrszrdujp",
+        "category": "crypto",
+        "day": "2026-09-19",
+        "writeup": "hology9-penyisihan/divergence"
+      }
+    ]
   }
 ]
