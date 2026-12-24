@@ -40,9 +40,9 @@ test("links carry the calendar and the event, never the key", () => {
   const { links } = trialReport(feed(), ADDRESS, now)
   const one = links[0]
   expect(one.day).toBe("https://calendar.google.com/calendar/r/day/2026/12/25")
-  expect(atob(new URL(one.event).searchParams.get("eid")!)).toBe("ev1 abc123@group.calendar.google.com")
+  expect(atob(new URL(one.event!).searchParams.get("eid")!)).toBe("ev1 abc123@group.calendar.google.com")
   // one of a series is named by its own time
-  expect(atob(new URL(links[1].event).searchParams.get("eid")!)).toBe("ev3_20261228T113000Z abc123@group.calendar.google.com")
+  expect(atob(new URL(links[1].event!).searchParams.get("eid")!)).toBe("ev3_20261228T113000Z abc123@group.calendar.google.com")
   expect(JSON.stringify(links)).not.toContain(KEY)
 })
 

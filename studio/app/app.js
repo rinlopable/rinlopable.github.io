@@ -16,6 +16,7 @@ import { archivePage } from "./archive.js"
 import { recordPage } from "./record.js"
 import { backlogPage } from "./practice-backlog.js"
 import { calendarPage, refreshCalendar } from "./calendar.js"
+import { keepInStep } from "./google.js"
 import { comingUp, editForm, refreshUpcoming } from "./upcoming.js"
 import { homePage } from "./home.js"
 import { publishingPage } from "./publishing.js"
@@ -364,6 +365,7 @@ async function open() {
     unveil()
     active()
     Object.assign(art, await api("/api/art"))
+    inStep()
     // signing in again with a write-up open: carry on where you were
     if (editor) {
       sidebar()
@@ -475,6 +477,12 @@ addEventListener("focus", () => {
   else if (route.startsWith("#/statistics")) refreshStatistics().catch(() => {})
 })
 addEventListener("hashchange", navigate)
+// google calendar is read when studio opens and every so often after that
+const inStep = keepInStep(() => {
+  if (editor) return
+  if (route.startsWith("#/calendar/upcoming")) refreshUpcoming(true).catch(() => {})
+  else if (route === "#/" && !document.querySelector("dialog")) showDashboard().catch(() => {})
+})
 // reminders become due while you sit on the page
 setInterval(() => {
   if (!signedIn() || document.hidden || editor) return

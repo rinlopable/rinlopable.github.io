@@ -7,28 +7,14 @@
   calendar stays in memory. Only events whose title holds RVTEST are ever shown.
 */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
-import { readFeed, type Occurrence } from "./feed"
+import { calendarIdOf, checkAddress, download, linksOf, Told } from "./address"
+import { readFeed } from "./feed"
 import { PAGE, SCRIPT } from "./trial-page"
 import { vault, type SecretStore } from "./vault"
 
+export { checkAddress }
 export const MARK = "RVTEST"
-const BIGGEST = 5_000_000
 const DAY = 86_400_000
-
-/** a mistake of ours to show as it is. it never holds what was typed or fetched */
-class Told extends Error {}
-
-export function checkAddress(text: string) {
-  const address = String(text).trim()
-  let url: URL | undefined
-  try { url = new URL(address) } catch {}
-  const ok = url && url.protocol === "https:" && url.host === "calendar.google.com" && !url.username && !url.password && !url.search && !url.hash &&
-    /^\/calendar\/ical\/[^/]+\/private-[A-Za-z0-9]+\/basic\.ics$/.test(url.pathname)
-  if (!ok) throw new Told("that is not the “secret address in iCal format” of a google calendar. it starts with https://calendar.google.com/calendar/ical/, has /private-… in it and ends in basic.ics")
-  return address
-}
-
-const calendarOf = (address: string) => decodeURIComponent(new URL(address).pathname.split("/")[3])
 
 /** the raw time lines of your test events: they show whether Google kept the zone */
 function rawLines(text: string) {
@@ -36,21 +22,6 @@ function rawLines(text: string) {
   const uidOf = (b: string[]) => b.find((l) => l.startsWith("UID:"))
   const mine = new Set(blocks.filter((b) => b.some((l) => l.startsWith("SUMMARY") && l.includes(MARK))).map(uidOf))
   return blocks.filter((b) => mine.has(uidOf(b))).flatMap((b, i) => [`event ${i + 1}: ${b.map((l) => l.split(/[;:]/)[0]).join(" ")}`, ...b.filter((l) => /^(DTSTART|DTEND|DURATION|RRULE|RDATE|EXDATE|RECURRENCE-ID|STATUS|SEQUENCE)[;:]/.test(l))])
-}
-
-/* Google's feed has no link per event. These are the two that need no credentials.
-   Neither is documented, so you click them and say whether they open the right thing */
-function linksOf(e: Occurrence, calendar: string) {
-  const day = e.allDay ? e.start : e.start.slice(0, 10)
-  const [y, m, d] = day.split("-").map(Number)
-  let id = e.uid.replace(/@google\.com$/, "")
-  const of = e.key.slice(e.uid.length + 1)
-  if (e.recurring && of) id += `_${of.replaceAll(/[-:]/g, "")}`
-  return {
-    title: e.title,
-    day: `https://calendar.google.com/calendar/r/day/${y}/${m}/${d}`,
-    event: `https://calendar.google.com/calendar/event?eid=${btoa(`${id} ${calendar}`).replace(/=+$/, "")}`,
-  }
 }
 
 export function trialReport(text: string, address: string, now: Date) {
@@ -61,30 +32,10 @@ export function trialReport(text: string, address: string, now: Date) {
   const shareable = { zone, events: shown, others: events.length - mine.length, problems: problems.map((p) => (p.includes(MARK) || p.includes("time zone") ? p : "something in another event could not be read")), lines }
   return {
     shareable,
-    links: mine.map((e) => linksOf(e, calendarOf(address))),
+    links: mine.map((e) => ({ title: e.title, ...linksOf(e, calendarIdOf(address)) })),
     // what counts as a change: your events, not the stamp google puts on every download
     signature: createHash("sha256").update(JSON.stringify([shown, lines])).digest("hex").slice(0, 16),
   }
-}
-
-async function download(address: string, fetcher: typeof fetch) {
-  let response: Response
-  try {
-    response = await fetcher(address, { redirect: "error", signal: AbortSignal.timeout(20_000), headers: { accept: "text/calendar" } })
-  } catch {
-    // the error of fetch names the address
-    throw new Told("could not reach google. check the connection and try again")
-  }
-  if (!response.ok) throw new Told(`google answered ${response.status}. the address may have been reset`)
-  const chunks: Uint8Array[] = []
-  let size = 0
-  for await (const chunk of response.body ?? []) {
-    size += chunk.length
-    if (size > BIGGEST) throw new Told("that calendar is larger than 5 MB. use a calendar kept for ctf only")
-    chunks.push(chunk)
-  }
-  const headers = Object.fromEntries(["cache-control", "expires", "last-modified", "date", "age"].flatMap((h) => (response.headers.get(h) ? [[h, response.headers.get(h)!]] : [])))
-  return { text: Buffer.concat(chunks).toString("utf8"), size, headers }
 }
 
 export function startTrial({ store, fetcher = fetch, now = () => new Date(), port = 0 }: { store?: SecretStore; fetcher?: typeof fetch; now?: () => Date; port?: number } = {}) {

@@ -16,7 +16,8 @@ try {
   if (swept) console.log(`cleared ${swept} temporary folder${swept > 1 ? "s" : ""} from an earlier run.`)
   // leaving through exit() is what clears the previews
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]) process.on(signal, () => process.exit(0))
-  const studio = startStudio({ root, backupDir: backupDirSetting(root), port })
+  // the one secret studio keeps, the google calendar address, goes to Windows Credential Manager
+  const studio = startStudio({ root, backupDir: backupDirSetting(root), port, secrets: Bun.secrets })
   const show = () =>
     console.log(`\nrinverse studio ✦\n  open (works once, within 2 minutes):\n  ${studio.link()}\n\n  enter = a new link · ctrl+c = stop`)
   show()

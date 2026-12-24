@@ -24,7 +24,7 @@ export function upcomingView(root: string, now: Date) {
   }
 }
 
-export function upcomingRoutes(root: string, now: () => Date, reply: (status: number, body: unknown) => Response, net: { get?: Get; base?: string; timeout?: number }) {
+export function upcomingRoutes(root: string, now: () => Date, reply: (status: number, body: unknown) => Response, net: { get?: Get; base?: string; timeout?: number }, hide: (keys: string[]) => void = () => {}) {
   const ctftime = createCtftime(root, now, net)
   return async (request: Request, { pathname }: URL) => {
     if (request.method === "GET") return pathname === "/api/upcoming" ? reply(200, upcomingView(root, now())) : reply(404, { error: "not found" })
@@ -38,7 +38,13 @@ export function upcomingRoutes(root: string, now: () => Date, reply: (status: nu
         return reply(200, planUpcoming(root, op(), input.base, now()))
       case "/api/upcoming/save":
         if (input.confirm !== true || typeof input.token !== "string") return reply(400, { error: "saving needs your confirmation" })
-        return reply(200, saveUpcoming(root, op(), input.base, now(), input.token))
+      {
+        const change = op()
+        const removed = change.type === "delete" ? readUpcoming(root).data.events.find((e) => e.id === change.id) : undefined
+        const done = saveUpcoming(root, change, input.base, now(), input.token)
+        if (removed?.google) hide(Object.values(removed.google))
+        return reply(200, done)
+      }
       // bookmarks, your status and reminders: one click, with undo
       case "/api/upcoming/quick": {
         const quick = op()

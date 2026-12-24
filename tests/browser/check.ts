@@ -2537,6 +2537,105 @@ steps.push(["a damaged data file: said in words, with the way to backups, and le
     writeFileSync(list, good)
   }
 }])
+steps.push(["google calendar: connect, keep in step, what came in, what left, disconnect", async () => {
+  // a made-up address, store and calendar. the real Credential Manager is never given to these
+  const work = join(base, "gcal")
+  cpSync(join(root, "src"), join(work, "src"), { recursive: true, filter: (from) => !/content[\\/](writeups|projects)/.test(from) })
+  writeFileSync(join(work, ".gitignore"), "/drafts/\n/.studio/\ndata/activity/private/\n")
+  const KEY = `private-${"0".repeat(32)}`
+  const ADDRESS = `https://calendar.google.com/calendar/ical/dummy%40group.calendar.google.com/${KEY}/basic.ics`
+  const vevent = (uid: string, title: string, at: string, end?: string) => ["BEGIN:VEVENT", `UID:${uid}@google.com`, `DTSTART:${at}`, ...(end ? [`DTEND:${end}`] : []), `SUMMARY:${title}`, "DESCRIPTION:made up for this check, with-a-very-long-word-that-has-to-wrap-somewhere-or-the-phone-scrolls", "END:VEVENT"]
+  const lantern = (at: string) => vevent("a", "Lantern Finals CTF", at, "20261227T130000Z")
+  const rest = [vevent("b", "[REG] Lantern Finals CTF", "20261225T155900Z"), vevent("d", "[PRACTICE] web night", "20261228T113000Z", "20261228T130000Z")]
+  let events = [lantern("20261226T010000Z"), ...rest, vevent("e", "[write] heap notes", "20261229T020000Z", "20261229T030000Z")]
+  let asked = 0
+  let offline = false
+  let later = 0
+  const kept = new Map<string, string>()
+  const studio = startStudio({
+    root: work, backupDir: join(base, "backups-gcal"), port: 0, now: () => new Date(Date.parse("2026-12-24T02:00:00Z") + asked * 61_000 + later),
+    secrets: { get: async (o: { name: string }) => kept.get(o.name) ?? null, set: async (o: { name: string; value: string }) => void kept.set(o.name, o.value), delete: async (o: { name: string }) => kept.delete(o.name) },
+    feed: (async () => {
+      asked++
+      if (offline) throw new Error(`no route to ${ADDRESS}`)
+      return new Response(["BEGIN:VCALENDAR", "X-WR-CALNAME:CTF", ...events.flat(), "END:VCALENDAR", ""].join("\r\n"))
+    }) as unknown as typeof fetch,
+  })
+  const tab = await signIn(studio.link)
+  const unseen = async () => ok(!(await tab.run(`(document.documentElement.outerHTML + JSON.stringify({ ...localStorage, ...sessionStorage }) + $$("input").map((i) => i.value).join()).includes(${JSON.stringify(KEY)})`)), "the address is on the page")
+  const clear = async (name: string) => {
+    // the settings section is below the fold
+    await tab.run(`void ($("#google-address, #google-every")?.closest("section").scrollIntoView())`)
+    await shot(tab, `f3-${name}`)
+    await phone(tab, `f3-${name}`)
+  }
+
+  await open(tab, "settings/connections", "#google-address")
+  await clear("connect")
+  await tab.type("#google-address", "https://calendar.google.com/nope")
+  await tab.click(".google-paste button")
+  await tab.until(`$("#main .notice.problem")?.textContent.includes("secret address in iCal format")`)
+  await tab.type("#google-address", ADDRESS)
+  await tab.click(".google-paste button")
+  await tab.until(`$("#main .notice")?.textContent.includes("connected to") && $("#google-every")`)
+  await unseen()
+  await clear("connected")
+  await tab.run(`void ($("#google-every").value = "30", $("#google-every").dispatchEvent(new Event("change")))`)
+  await tab.until(`$("#main .notice")?.textContent.includes("saved") && $("#google-every").value === "30"`)
+
+  await open(tab, "calendar/upcoming", ".google-sessions")
+  ok(await tab.run(`$$(".google-sessions .session").length === 2 && $(".comps .comp .badges").textContent.includes("google") && $(".google-status").textContent.includes("synced")`), "what came in is not shown")
+  await unseen()
+  await clear("upcoming")
+  await open(tab, "calendar/upcoming/schedule", ".segments")
+  await clear("schedule")
+
+  // moved in google, a session deleted there
+  events = [lantern("20261226T030000Z"), ...rest]
+  await open(tab, "calendar/upcoming", ".google-sessions")
+  await tab.click("#google-sync")
+  await tab.until(`$(".google-needs")?.textContent.includes("heap notes")`)
+  await clear("needs-you")
+
+  await tab.run(`void $(".comps .comp a.title").click()`)
+  await tab.until(`$(".google-section a[href^='https://calendar.google.com/calendar/event?eid=']") && $(".google-section a[href='https://calendar.google.com/calendar/r/day/2026/12/26']")`)
+  await unseen()
+  await clear("event")
+
+  // offline: what was read stays, and the reason is said without the address
+  offline = true
+  await open(tab, "calendar/upcoming", ".google-sessions")
+  await tab.click("#google-sync")
+  await tab.until(`$(".google-status .problem")?.textContent.includes("could not reach google")`)
+  ok(await tab.run(`$$(".google-sessions .session").length === 2 && $$(".comps .comp").length === 1`), "going offline lost something")
+  await unseen()
+  await clear("offline")
+  offline = false
+  await tab.run(`void dispatchEvent(new Event("online"))`)
+  await tab.until(`$(".google-status") && !$(".google-status .problem")`)
+
+  // opening studio again, some minutes on, reads it by itself
+  later += 600_000
+  const before = asked
+  const again = await signIn(studio.link)
+  for (let n = 0; asked === before && n < 100; n++) await Bun.sleep(50)
+  ok(asked > before, "opening studio did not read the calendar")
+  ok(!again.problems.length, again.problems.join("\n"))
+  // back to the tab that is looked at
+  await tab.ask("Page.bringToFront")
+
+  await open(tab, "settings/connections", "#google-every")
+  await tab.run(`void byText("#main button", "disconnect").click()`)
+  await yes(tab)
+  await tab.until(`$("#google-address") && byText("#main button", "remove it")`)
+  ok(kept.size === 0, "disconnecting kept the address")
+  await clear("disconnected")
+  await tab.run(`void byText("#main button", "remove it").click()`)
+  await yes(tab)
+  await tab.until(`$("#google-address") && !byText("#main button", "remove it")`)
+  ok(!tab.problems.length, tab.problems.join("\n"))
+  studio.server.stop(true)
+}])
 let failed = 0
 const main = await signIn()
 const wanted = steps.filter(([name]) => new RegExp(process.env.ONLY ?? "").test(name))

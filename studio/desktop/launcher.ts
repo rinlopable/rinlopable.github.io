@@ -49,6 +49,7 @@ export async function runLauncher({ root, backupDir, runDir, port, icon, input, 
     root,
     backupDir,
     icon,
+    secrets: Bun.secrets,
     onSignIn: () => {
       forget()
       say("@signed-in")

@@ -48,12 +48,16 @@ export type Saved = Details & {
   /** stays the same in every calendar file, so an import finds it again */
   uid: string
   status: Status
-  source: { kind: "manual" | "ctftime" | "ics"; at: string }
+  source: { kind: "manual" | "ctftime" | "ics" | "google"; at: string }
   /** what the source said last, to tell its changes from yours */
   origin?: Partial<Details>
   reminders?: Reminder[]
   /** the competition record it became, by its id */
   competition?: string
+  /** the google calendar events it is read from: the competition, [REG] and [WU] */
+  google?: { event?: string; reg?: string; wu?: string }
+  /** which of those are gone from google. said until you keep or remove them */
+  missing?: ("event" | "reg" | "wu")[]
 }
 
 export const isDayOnly = (moment: string) => moment.length === 10

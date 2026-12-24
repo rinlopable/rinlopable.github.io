@@ -48,3 +48,10 @@
   .set > .value { justify-content: flex-start }
   .set.check { grid-template-columns: minmax(0, 1fr) auto }
 }
+
+/* google calendar. masked like a password, without being one: nothing offers to save it */
+.secret-input { -webkit-text-security: disc }
+.google-paste { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 }
+.google-paste input { flex: 1 1 260px; min-width: 0 }
+.google-steps { padding-left: 20px; color: var(--soft) }
+.google-steps li { display: list-item; border: 0; padding: 3px 0 }

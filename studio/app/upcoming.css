@@ -109,3 +109,17 @@ a.title:hover { color: var(--lav); text-decoration: underline }
   .up-month .weekday { padding: 3px 2px; text-align: center }
   .coming .what { width: 100% }
 }
+
+/* google calendar */
+.google-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 8px 0; font-size: 13px; color: var(--soft) }
+.google-status .problem { flex-basis: 100%; margin: 0; color: var(--warn); overflow-wrap: anywhere }
+.google-needs ul { list-style: none; padding: 0 }
+.google-needs li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 0; border-bottom: 1px solid var(--line) }
+.google-needs li .grow { min-width: min(220px, 100%); overflow-wrap: anywhere }
+.google-links { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px }
+.google-event { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 0 }
+.google-event > p { flex-basis: 100%; margin: 0 }
+.google-section .notes, .google-sessions .notes { white-space: pre-wrap; overflow-wrap: anywhere }
+.google-kind { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--soft) }
+.session textarea { display: block; width: 100%; box-sizing: border-box; margin: 6px 0 }
+.session b, .past li b { overflow-wrap: anywhere }

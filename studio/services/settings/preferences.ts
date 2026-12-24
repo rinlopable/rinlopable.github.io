@@ -21,6 +21,8 @@ export const SCHEMA = {
     dateFormat: one("text", "dmy", "iso"),
     clock: one("24", "12"),
     weekStart: one("sunday", "monday"),
+    /** how often studio reads google calendar while it is open, in minutes */
+    syncEvery: choice(15, 5, 15, 30, 60),
     calendarView: one("last", "year", "month", "timeline"),
     startPage: one("dashboard", "writeups", "import", "competitions", "practice", "calendar", "media"),
   },
@@ -53,7 +55,7 @@ export const SCHEMA = {
 export type Section = keyof typeof SCHEMA
 export const SECTIONS = Object.keys(SCHEMA) as Section[]
 export type Prefs = {
-  general: { displayZone: string; dateFormat: string; clock: string; weekStart: string; calendarView: string; startPage: string }
+  general: { displayZone: string; dateFormat: string; clock: string; weekStart: string; syncEvery: number; calendarView: string; startPage: string }
   editor: { mode: string; fontSize: number; lineHeight: number; wrap: boolean; spellcheck: boolean; focus: boolean; autosave: number; category: string; template: string }
   media: { format: string; quality: number; names: string; large: number; remindAlt: boolean; clean: boolean }
   privacy: { practicePublic: boolean; checklist: string[]; lockMinutes: number }

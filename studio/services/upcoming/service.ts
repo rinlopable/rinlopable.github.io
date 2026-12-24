@@ -122,6 +122,20 @@ export type Line = { label: string; before: string; after: string }
 export type Item = { key: string; name: string; kind: "new" | "changed" | "same"; lines: (Line & { field: string; yours: boolean; take: boolean })[]; take: boolean }
 export type Preview = { lines: Line[]; items: Item[]; warnings: string[]; infos: string[] }
 
+/** what google says is changed in google. anything else in the form is yours */
+function keepGoogle(old: Saved, fields: Details, infos: string[]) {
+  if (!old.google) return
+  const owned = [...(old.google.event ? (["name", "start", "end", "zone", "location", "called"] as const) : []), ...(old.google.reg ? (["regDeadline"] as const) : []), ...(old.google.wu ? (["writeupDeadline"] as const) : [])]
+  const next = fields as Record<string, unknown>
+  let held = false
+  for (const key of owned) {
+    if (next[key] !== old[key] && key !== "zone") held = true
+    if (old[key] === undefined) delete next[key]
+    else next[key] = old[key]
+  }
+  if (held) infos.push("the name, times and place come from google calendar. change those there")
+}
+
 /** the incoming one that belongs to a saved one: the same calendar id, or the same ctftime event */
 const match = (events: Saved[], incoming: Incoming) =>
   events.find((e) => e.uid === incoming.uid) ?? events.find((e) => incoming.fields.ctftimeId !== undefined && e.ctftimeId === incoming.fields.ctftimeId)
@@ -164,9 +178,10 @@ export function apply(root: string, data: File, op: Op, now: Date) {
     case "edit": {
       const old = find(op.id)
       const fields = cleanFields(op.fields ?? {}, preview.warnings)
+      keepGoogle(old, fields, preview.infos)
       // the form holds everything about the competition. what is yours alone stays
-      const { id, uid, status, source, origin, reminders, competition } = old
-      const next: Saved = { ...fields, id, uid, status, source, ...(origin && { origin }), ...(reminders && { reminders }), ...(competition && { competition }) }
+      const { id, uid, status, source, origin, reminders, competition, google, missing } = old
+      const next: Saved = { ...fields, id, uid, status, source, ...(origin && { origin }), ...(reminders && { reminders }), ...(competition && { competition }), ...(google && { google }), ...(missing && { missing }) }
       put(next)
       preview.lines = differences(old, next, fields.zone!)
       break
@@ -177,6 +192,7 @@ export function apply(root: string, data: File, op: Op, now: Date) {
       done = Object.fromEntries(Object.entries(done).filter(([key]) => !key.startsWith(`${old.id}|`)))
       preview.lines = [{ label: "saved competition", before: old.name, after: "—" }]
       if (old.competition) preview.infos.push("the competition record it is linked to stays")
+      if (old.google) preview.infos.push("it stays in google calendar. studio just stops showing it")
       break
     }
     case "discover": {
@@ -274,7 +290,7 @@ function current(root: string, base: unknown) {
   return read
 }
 
-function write(root: string, hash: string, next: File, now: Date) {
+export function write(root: string, hash: string, next: File, now: Date) {
   requireIgnored(root, [UPCOMING, ".studio/"])
   // the version before, so it can be taken back
   let undo = ""

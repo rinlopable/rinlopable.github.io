@@ -4,6 +4,7 @@ import { shownZone, showDate, showTime, weekStart } from "./prefs.js"
 import { dateInput, prettyDay } from "./parts.js"
 import { modal, review as competitionReview } from "./save-preview.js"
 import { picker } from "./competitions.js"
+import { google, googleSection, googleStatus, loadGoogle, needsYou, sessionsSection } from "./google.js"
 import { zoneLabel } from "../../src/lib/time.ts"
 import {
   beforeWords, CHOICES, closes, conflictsOf, daysOf, dayOfMoment, hoursOf, isDayOnly, LABELS, nextDeadline, nextDay, onWeekend, opens, passed,
@@ -55,6 +56,12 @@ const badge = (kind, text) => el("span", { class: "badge", "data-kind": kind }, 
 const link = (url, text) => el("a", { href: url, target: "_blank", rel: "noreferrer noopener" }, text ?? url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""), " ↗")
 
 /* changes */
+
+/** after something about google changed */
+async function again() {
+  await Promise.all([loadUpcoming(), loadGoogle()])
+  if (here()) redraw()
+}
 
 async function reload() {
   await loadUpcoming()
@@ -177,7 +184,7 @@ function download(name, text) {
   el("a", { href: url, download: name }).click()
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
-const ONE_TIME = "a file is one copy made now. later changes don't reach your calendar by themselves: export and import again. studio doesn't sync with any calendar."
+const ONE_TIME = "a file is one copy made now. later changes don't reach your calendar by themselves: export and import again. studio never writes to a calendar."
 
 export async function exportDialog(events, what) {
   let deadlines = false
@@ -278,6 +285,8 @@ function badges(e, list) {
     badge(s, STATE_WORDS[s]),
     leftText(e) && badge("live", leftText(e)),
     badge("status", STATUS_WORDS[e.status]),
+    e.google && badge("plain", "google"),
+    e.missing && badge("soon", "gone from google"),
     e.format && badge("plain", e.format.toLowerCase()),
     e.mode && badge("plain", e.mode),
     next && badge("soon", `registration closes ${relative(next)}`),
@@ -559,7 +568,7 @@ function detail(id) {
     ["registration closes", moment(e.regDeadline)], ["write-ups due", moment(e.writeupDeadline)], ["do not publish before", moment(e.embargo)], ["publishing rules", e.publishNote],
     ["format", e.format], ["where", [e.mode, e.location].filter(Boolean).join(", ")], ["you take part", e.participation], ["team size", e.teamSize], ["who may join", e.eligibility],
     ["official website", e.website && link(e.website)], ["registration page", e.registrationUrl && link(e.registrationUrl)], ["ctf platform", e.platformUrl && link(e.platformUrl)], ["ctftime", e.ctftimeUrl && link(e.ctftimeUrl, `event ${e.ctftimeId ?? "page"}`)],
-    ["source", `${{ manual: "you added it", ctftime: "from CTFtime.org", ics: "from a calendar file" }[e.source.kind]}, ${showDate(e.source.at)}`],
+    ["source", `${{ manual: "you added it", ctftime: "from CTFtime.org", ics: "from a calendar file", google: "from google calendar" }[e.source.kind]}, ${showDate(e.source.at)}`],
     ["checked on", e.verified ? prettyDay(e.verified).toLowerCase() : "not checked against the official page"],
   ].filter(([, v]) => v)
   const unknown = [["end", e.end], ["registration deadline", e.regDeadline], ["write-up deadline", e.writeupDeadline], ["who may join", e.eligibility], ["team size", e.teamSize]].filter(([, v]) => !v).map(([k]) => k)
@@ -579,6 +588,7 @@ function detail(id) {
       el("button", { class: "btn", type: "button", onclick: () => editForm(e) }, "edit"),
       el("button", { class: "btn", type: "button", onclick: () => exportDialog([e], `“${e.name}”`) }, "export .ics"),
       el("button", { class: "btn", type: "button", onclick: (ev) => act(ev.target, "", async () => { await looked({ type: "delete", id: e.id }, `delete “${e.name}”?`, "delete it", "deleted.") && go(ROUTE) }) }, "delete")),
+    googleSection(e, again),
     e.notes && el("section", {}, el("h2", {}, "your notes", el("small", {}, "private")), el("p", { class: "notes" }, e.notes)),
     el("section", {}, el("h2", {}, "reminders"), reminderEditor(e), el("p", { class: "hint" }, "only while studio is open.")),
     el("section", {}, el("h2", {}, "competition record"), recordBox(e)),
@@ -653,7 +663,7 @@ export const calendarSwitch = (upcoming) => el("nav", { class: "switch", "aria-l
 
 export async function upcomingPage() {
   const route = location.hash
-  await loadUpcoming()
+  await Promise.all([loadUpcoming(), loadGoogle()])
   if (location.hash !== route) return
   skew = Date.parse(data.now) - Date.now()
   const [tab = "", id] = route.slice(ROUTE.length + 1).split("/")
@@ -662,6 +672,8 @@ export async function upcomingPage() {
     const focus = keepFocus && document.activeElement?.getAttribute("aria-label")
     const at = keepFocus ? document.activeElement?.selectionStart : null
     const body = tab === "e" ? detail(id) : tab === "discover" ? discover() : tab === "schedule" ? schedule() : watchlist()
+    const mine = tab === "" || tab === "schedule"
+    const extra = mine && sessionsSection(data.events, (moment) => dayOfMoment(moment, zone()) >= today(), again)
     $("#main").replaceChildren(el("div", { class: "page up" },
       el("header", { class: "bar" },
         el("div", {}, el("h1", {}, "upcoming"), el("p", { class: "soft" }, "what is coming up. private, and none of it counts as activity.")),
@@ -669,8 +681,10 @@ export async function upcomingPage() {
       calendarSwitch(true),
       data.problem && el("p", { class: "banner problem", role: "alert" }, data.problem),
       tab !== "e" && el("nav", { class: "tabs", "aria-label": "upcoming" }, TABS.map(([to, label]) => el("a", { href: to ? `${ROUTE}/${to}` : ROUTE, "aria-current": tab === to ? "page" : undefined }, label))),
+      tab !== "discover" && tab !== "e" && googleStatus(again),
       remindersBox(),
-      el("div", { class: shown === route ? "view" : "view enter" }, body.flat().filter(Boolean))))
+      mine && needsYou(data.events, again),
+      el("div", { class: shown === route ? "view" : "view enter" }, [...body, ...(extra || [])].flat().filter(Boolean))))
     shown = route
     if (focus) {
       const again = $(`#main [aria-label="${CSS.escape(focus)}"]`)
@@ -682,9 +696,11 @@ export async function upcomingPage() {
 }
 
 /** once a minute and on coming back: a reminder that became due shows, nothing else moves */
-export async function refreshUpcoming() {
+/** `changed`: something else already read the news, so there is nothing to compare with */
+export async function refreshUpcoming(changed) {
   if (!here() || $("dialog") || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) || document.querySelector("details.menu[open]")) return
-  const before = JSON.stringify([data?.base, dueNow().due.map((r) => r.key)])
-  await loadUpcoming()
-  if (JSON.stringify([data.base, dueNow().due.map((r) => r.key)]) !== before) redraw()
+  const seen = () => JSON.stringify([data?.base, dueNow().due.map((r) => r.key), google?.synced, google?.error, google?.synced && ago(google.synced)])
+  const before = seen()
+  await Promise.all([loadUpcoming(), loadGoogle()])
+  if (changed || seen() !== before) redraw()
 }

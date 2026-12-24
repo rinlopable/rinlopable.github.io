@@ -3,6 +3,7 @@ import { act, ago, api, confirmation, count, el, $, guard, inWindow, mark, newLi
 import { CATEGORIES } from "../../src/lib/categories.ts"
 import { isTimeZone, zoneLabel } from "../../src/lib/time.ts"
 import { DEFAULTS, sameValue } from "../services/settings/preferences.ts"
+import { googleSettings, loadGoogle } from "./google.js"
 import { prettyDay } from "./parts.js"
 import { METHODS } from "./practice.js"
 import { known, prefs, take } from "./prefs.js"
@@ -225,6 +226,7 @@ async function connections(data) {
   if (data.connections.problem) return [el("p", { class: "banner problem", role: "alert" }, data.connections.problem)]
   const { accounts, picoctf } = data.connections
   const practice = await api("/api/practice").catch(() => ({ platforms: [] }))
+  await loadGoogle()
   const byHand = practice.platforms.filter((p) => p.kind !== "synced")
   let lower = false
   const file = el("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: async () => {
@@ -263,6 +265,7 @@ async function connections(data) {
     section("tracked by hand", byHand.length || undefined,
       rows(byHand.map((p) => el("li", {}, el("a", { class: "grow title", href: `#/platform/${p.id}` }, p.name), el("span", { class: "faint" }, METHODS[p.method]?.[0] ?? p.method), el("span", { class: "pill" }, p.public === false ? "private" : "public"))), "none yet."),
       el("p", { class: "hint" }, "how you track one, and whether it is public, is under details on its own page.")),
+    googleSettings({ section, redraw: refresh, every: (syncEvery) => stored("prefs", { section: "general", values: { syncEvery } }, "saved.") }),
     section("a competition's ctfd", undefined, el("p", { class: "hint" }, "a token is asked for when you fetch solves, stays in memory, and is gone when you disconnect, lock or stop studio. there is nothing to save here.")),
   ]
 }

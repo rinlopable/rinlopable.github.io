@@ -31,6 +31,8 @@ import { competitionRoutes } from "../services/competitions/routes"
 import { practiceRoutes } from "../services/practice/routes"
 import { planUndo, recentUndo, saveUndo } from "../services/undo"
 import { calendarRoutes } from "../services/calendar/routes"
+import { createGoogle, googleRoutes } from "../services/calendar/google"
+import type { SecretStore } from "../services/calendar/vault"
 import { createHold } from "../services/media/hold"
 import { mediaRoutes } from "../services/media/routes"
 import { createCtfd } from "../services/sync/ctfd"
@@ -114,12 +116,17 @@ export type Options = {
   /** a png to use as the tab icon instead of the site's: the desktop launcher's cat */
   icon?: string
   onSignIn?: () => void
+  /** where the google calendar address is kept. without one, google calendar is off:
+      only the real start passes Windows Credential Manager, so tests can never reach it */
+  secrets?: SecretStore
+  /** how the calendar is fetched. tests give a pretend one */
+  feed?: typeof fetch
   /** publishing from studio. tests give a pretend one */
   git?: Git
   quickBuild?: Build
 }
 
-export function createApp({ root, backupDir, port, now = () => new Date(), build = siteBuild, net, previewBuild, icon, onSignIn, git = realGit(root), quickBuild = quickSiteBuild }: Options) {
+export function createApp({ root, backupDir, port, now = () => new Date(), build = siteBuild, net, previewBuild, icon, onSignIn, git = realGit(root), quickBuild = quickSiteBuild, secrets, feed }: Options) {
   /** requests that may be writing, so whoever owns this process knows when it can end */
   let writing = 0
   /** while the site is being built with new files in place, nothing else changes them */
@@ -146,7 +153,9 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
   const competitions = competitionRoutes(root, backupDir, now, reply, ctfd.saved)
   const practice = practiceRoutes(root, backupDir, now, reply)
   const calendar = calendarRoutes(root, backupDir, now, reply)
-  const upcoming = upcomingRoutes(root, now, reply, { get: net?.get, base: net?.bases?.ctftime, timeout: net?.timeout })
+  const google = createGoogle(root, now, { store: secrets, fetcher: feed })
+  const googleApi = googleRoutes(google, reply)
+  const upcoming = upcomingRoutes(root, now, reply, { get: net?.get, base: net?.bases?.ctftime, timeout: net?.timeout }, google.hide)
   const hold = createHold(now)
   const media = mediaRoutes(root, backupDir, now, reply, hold)
   /** the site page's builds: nothing else writes while one runs on your real files */
@@ -466,6 +475,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       if (/^\/api\/practice(\/|$)/.test(pathname)) return practice(request, url)
       if (/^\/api\/calendar(\/|$)/.test(pathname)) return calendar(request, url)
       if (/^\/api\/upcoming(\/|$)/.test(pathname)) return upcoming(request, url)
+      if (/^\/api\/google(\/|$)/.test(pathname)) return googleApi(request, url)
       if (/^\/api\/capture(\/|$)/.test(pathname)) return captures(request, url)
       if (/^\/api\/media(\/|$)/.test(pathname)) return media(request, url)
       if (/^\/api\/settings(\/|$)/.test(pathname)) return settings(request, url)
@@ -491,6 +501,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     if (/^\/api\/practice(\/|$)/.test(pathname)) return practice(request, url)
     if (/^\/api\/calendar(\/|$)/.test(pathname)) return calendar(request, url)
     if (/^\/api\/upcoming(\/|$)/.test(pathname)) return upcoming(request, url)
+    if (/^\/api\/google(\/|$)/.test(pathname)) return googleApi(request, url)
     if (/^\/api\/media(\/|$)/.test(pathname)) return media(request, url)
     if (/^\/api\/settings(\/|$)/.test(pathname)) return settings(request, url)
     if (/^\/api\/sync(\/|$)/.test(pathname)) return sync(request, url, session.id)
