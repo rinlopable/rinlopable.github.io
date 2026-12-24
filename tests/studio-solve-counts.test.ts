@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { collect, parseEntries, type WriteupSource } from "../src/lib/activity"
+import { ANSWERS, PAGE_HELP } from "../studio/app/help-text.js"
 import { createApp } from "../studio/server/app"
 import { createSafeFs } from "../studio/server/safe-fs"
 import { calendarOf } from "../studio/services/calendar/read"
@@ -202,6 +203,19 @@ describe("counted by hand", () => {
     // seven solves solved on the 10th, seven articles published on the 22nd, and nothing google said
     expect(loadDashboard({ root, backupDir: backups(), now: NOW }).activity).toEqual({ "2026-12-10": 7, "2026-12-22": 7 })
   }, SLOW)
+})
+
+describe("what studio says about the difference", () => {
+  const answer = ANSWERS.find((a) => a.q === "why does a total look different?")!.steps.join(" ")
+  const places = { home: PAGE_HELP.home.counts, statistics: PAGE_HELP.statistics.counts, "help center": answer }
+  for (const [place, words] of Object.entries(places)) {
+    test(`${place} explains both directions`, () => {
+      expect(words).toContain("a solve without a day is in the totals but not on the calendar")
+      expect(words).toContain("can be on the calendar without being in the totals")
+      expect(words).toContain("log by hand")
+      expect(words).toContain("outside a competition")
+    })
+  }
 })
 
 describe("what is not the same number, and why", () => {

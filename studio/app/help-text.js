@@ -32,12 +32,16 @@ export const PAGE_WORDS = {
   help: "bantuan cara how to guide",
 }
 
+/* the calendar is about days, a total is about recorded solves. both directions, said the same everywhere */
+const UNDATED = "a solve without a day is in the totals but not on the calendar."
+const UNRECORDED = "what you log by hand, a platform's own number for a day, and a solved date in a write-up outside a competition with no recorded solve can be on the calendar without being in the totals."
+
 export const PAGE_HELP = {
   home: {
     what: "where you left off, and what has been happening.",
     can: ["pick up the last thing you wrote", "see what is unfinished, and go straight to it", "see recent activity, your numbers and what is coming up", "back up"],
     start: "press + create and pick the sentence that fits.",
-    counts: "nothing. this page only shows numbers counted elsewhere.",
+    counts: `nothing. this page only shows numbers counted elsewhere. ${UNDATED} ${UNRECORDED}`,
     public: "nothing here is public by itself. the totals follow the same rules as your website.",
     edit: "open anything listed here to change it on its own page.",
     undo: "nothing to undo: home changes nothing but “back up”.",
@@ -127,7 +131,7 @@ export const PAGE_HELP = {
     what: "your own numbers, in charts.",
     can: ["filter by period and source", "drill into categories"],
     start: "open a tab. nothing here changes anything.",
-    counts: "it only reads what is recorded.",
+    counts: `it only reads what is recorded. ${UNDATED} ${UNRECORDED}`,
     public: "nothing. only you see this page.",
     edit: "numbers come from your records: fix them on the page they were recorded.",
     undo: "nothing to undo. this page only reads.",
@@ -211,7 +215,7 @@ export const ANSWERS = [
   { topic: "numbers", q: "what counts in my activity calendar?", words: "activity calendar count kalender aktivitas heatmap kotak dihitung",
     steps: ["solves that have a day.","write-ups, on the day they were published.","what you log by hand. plans, reminders and drafts never count."], next: ["activity","#/calendar"] },
   { topic: "numbers", q: "why does a total look different?", words: "numbers wrong statistics total angka beda tidak cocok salah jumlah",
-    steps: ["totals count solves, the calendar counts days with something on them.","a solve without a day is in the totals but not on the calendar.","a platform total you typed without names has no category, so charts list it apart.","the activity page has a “worth a look” tab for odd ones."], next: ["worth a look","#/calendar/look"] },
+    steps: ["totals count recorded solves. the calendar shows what happened on which day.",UNDATED,UNRECORDED,"a platform total you typed without names has no category, so charts list it apart.","the activity page has a “worth a look” tab for odd ones."], next: ["worth a look","#/calendar/look"] },
   { topic: "writing", q: "how do I add a picture or an equation?", words: "upload gambar image screenshot media foto math latex rumus persamaan equation matematika",
     steps: ["open the draft.","paste or drop the picture into the text, or press image above it (on a phone: more).","describe it, and redact anything private before you publish.","for maths: math puts it inside a line ($x^2$), equation puts it on its own lines ($$ … $$). the preview shows the result."], next: ["write-ups","#/writeups"] },
   { topic: "safety", q: "how do I back up, undo or restore?", words: "backup restore undo cadangan cadangkan pulihkan batalkan kembalikan lost hilang salah hapus",
