@@ -212,14 +212,18 @@ describe("logging by hand", () => {
 
   test("what cannot be right is refused, and nothing is written", () => {
     const before = tree()
+    // nothing gets written, so one look at the project serves every case. a look reads
+    // everything, and two more per case took this past the 5 second limit on windows
+    const { base } = seen()
     for (const [more, says] of [
       [{ day: "2026-12-23" }, "not come yet"], [{ day: "2026-02-30" }, "choose the day"], [{ day: "" }, "choose the day"], [{ source: "writeups" }, "platform"], [{ source: "toString" }, "platform"],
       [{ kind: "published" }, "say if"], [{ count: 0 }, "whole number"], [{ count: 1.5 }, "whole number"], [{ names: "a\nb" }, "2 names"], [{ count: 2, names: "Same\nsame" }, "twice"],
       [{ names: "demo{not_a_real_flag}" }, "flag"], [{ writeup: "loose-notes/quiet-draft" }, "published write-up"], [{ category: "nope" }, "category"],
     ] as [object, string][]) {
       const op: Op = { type: "log-add", fields: fields(more) }
-      expect(look(op).errors.join()).toContain(says)
-      expect(() => save(op)).toThrow()
+      const { preview, token } = planCalendar(root, op, base, NOW)
+      expect(preview.errors.join()).toContain(says)
+      expect(() => saveCalendar({ root, backupDir: backups(), op, base, token, now: NOW })).toThrow()
     }
     expect(tree()).toEqual(before)
   })

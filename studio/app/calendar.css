@@ -1,23 +1,20 @@
 /* the calendar: the website's squares, with room for what they are made of */
-.cal {
+.cal, .kal {
   --l0: light-dark(#ebe8ef, #211f27);
   --l1: light-dark(#ded0f3, #3b3150);
   --l2: light-dark(#bfa6e6, #5b4a7c);
   --l3: light-dark(#9b7bd0, #8b6fc0);
   --l4: light-dark(#6c4a9c, #d0b8f4);
-  gap: 22px;
 }
-.cal [data-level="0"] { --l: var(--l0) }
-.cal [data-level="1"] { --l: var(--l1) }
-.cal [data-level="2"] { --l: var(--l2) }
-.cal [data-level="3"] { --l: var(--l3); --spark: light-dark(#fff, #17121f) }
-.cal [data-level="4"] { --l: var(--l4); --spark: light-dark(#fff, #17121f) }
+.cal { gap: 22px }
+:is(.cal, .kal) [data-level="0"] { --l: var(--l0) }
+:is(.cal, .kal) [data-level="1"] { --l: var(--l1) }
+:is(.cal, .kal) [data-level="2"] { --l: var(--l2) }
+:is(.cal, .kal) [data-level="3"] { --l: var(--l3); --spark: light-dark(#fff, #17121f) }
+:is(.cal, .kal) [data-level="4"] { --l: var(--l4); --spark: light-dark(#fff, #17121f) }
 .tiny-link { padding: 0; color: var(--lav); text-decoration: underline; text-underline-offset: 3px; font-size: inherit }
-.cal-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px }
-.cal-top select { min-height: 30px; padding: 2px 6px }
-.cal-nav, .cal-top .tool-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px }
-.cal-nav .tool:not(:last-child), .day-head .tool { font-size: 17px; line-height: 1 }
-.preview-switch { margin-left: auto }
+.tiny-link + .tiny-link { margin-left: 12px }
+.day-head .tool { font-size: 17px; line-height: 1 }
 .cal-filters { margin: 0 }
 .cal-filters summary { color: var(--soft); width: fit-content }
 .cal-filters .filters { padding-top: 8px; align-items: flex-start }
@@ -27,8 +24,10 @@
 .date-field { display: inline-flex; flex-direction: column; gap: 2px }
 .day-field { width: 150px }
 
-.cal-columns { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(260px, 1fr); gap: 40px; align-items: start }
-.cal-main { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px }
+.year-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 1100px; min-width: 0 }
+.year-view .day-panel { position: static; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 6px }
+.year-stats { font-size: 13.5px }
+.year-stats b { font-weight: 600; font-variant-numeric: tabular-nums }
 .cal-holder { position: relative }
 .cal-tip { position: absolute; z-index: 2; width: max-content; max-width: min(300px, 90%); padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--raise); font-size: 12px; pointer-events: none }
 .cal-tip b { font-weight: 500 }
@@ -49,49 +48,9 @@
 .scale .cell { width: 11px }
 
 /* month */
-.cal-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px }
-.cal-month .month-name { padding: 0 8px }
-.date { display: grid; grid-template: "number worth" 1fr "signs signs" auto / 1fr auto; min-height: 66px; padding: 6px 8px; border-radius: 6px; text-align: left; font-variant-numeric: tabular-nums; background: var(--panel) }
-.date:hover { background: var(--raise) }
-.date .number { grid-area: number; font-size: 12.5px; color: var(--soft) }
-.date .worth { grid-area: worth; align-self: start; min-width: 22px; padding: 0 6px; border-radius: 4px; text-align: center; font-size: 12.5px; font-weight: 500; background: var(--l); color: var(--spark, var(--text)) }
-.date .worth:empty { display: none }
-.date .signs { grid-area: signs; font-size: 12px; line-height: 1.2; letter-spacing: 1px; color: var(--lav); overflow: hidden }
-.date[data-outside] { background: none }
-.date[data-outside] .number, .date[data-later] .number { color: var(--faint) }
-.date[data-today] .number { color: var(--lav); font-weight: 600 }
-.date[aria-pressed="true"] { outline: 2px solid var(--lav); outline-offset: -2px }
-
-/* timeline */
-.timeline { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px }
-.timeline > .btn { justify-self: start }
-.timeline .month { padding: 14px 0 6px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 500; color: var(--faint) }
-.timeline > .month:first-child { padding-top: 0 }
-.timeline section { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 0 18px; padding: 8px 0 }
-.timeline section + section { border-top: 1px solid var(--line-soft) }
-.timeline h4 button { display: grid; grid-template-columns: auto 1fr; gap: 0 7px; align-items: baseline; width: 100%; padding: 2px 6px; margin-left: -6px; border-radius: 6px; text-align: left; font-weight: 400 }
-.timeline h4 b { font-size: 19px; line-height: 1.25; font-weight: 600; font-variant-numeric: tabular-nums }
-.timeline h4 span { font-size: 12.5px; color: var(--soft) }
-.timeline h4 small { grid-column: 1 / -1; font-size: 12px; color: var(--faint) }
-.timeline h4 button:hover { background: var(--raise) }
-.timeline h4 button[aria-pressed="true"] { background: var(--lav-bg) }
-.timeline h4 button[aria-pressed="true"] b { color: var(--lav) }
-.timeline li .source { flex: 0 0 92px; font-size: 12px; line-height: 20px; color: var(--lav) }
-.timeline li, .site-lines li { min-height: 0; padding: 3px 0; font-size: 13.5px }
-.timeline li { align-items: flex-start; border-bottom: 0 }
-.timeline li[data-new-source] { margin-top: 5px }
-
-/* the chosen month, under the year */
-.month-days { margin-top: 18px }
-.month-days li { min-height: 0; padding: 0 }
-.month-days li button { display: flex; align-items: baseline; gap: 14px; width: 100%; padding: 7px 6px; margin: 0 -6px; border-radius: 6px; text-align: left; font-size: 13.5px }
-.month-days li button:hover { background: var(--raise) }
-.month-days li button[aria-pressed="true"] b { color: var(--lav) }
-.month-days li b { flex: 0 0 48px; font-weight: 600; font-variant-numeric: tabular-nums }
-.month-days li .grow { color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.month-days li i { font-style: normal; font-weight: 500 }
 .counting .day-facts { padding-top: 8px; max-width: 76ch }
-.timeline li:last-child, .site-lines li:last-child { border-bottom: 0 }
+.site-lines li { min-height: 0; padding: 3px 0; font-size: 13.5px }
+.site-lines li:last-child { border-bottom: 0 }
 
 /* one day */
 .day-panel { position: sticky; top: 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; scroll-margin-top: 12px }
@@ -125,23 +84,12 @@
 .names li { min-height: 0; padding: 5px 0; font-size: 13.5px }
 
 @media (max-width: 1040px) {
-  .cal-columns { grid-template-columns: minmax(0, 1fr); gap: 26px }
   .day-panel { position: static; border-top: 1px solid var(--line); padding-top: 16px }
 }
 @media (max-width: 560px) {
-  .cal-top { gap: 10px }
-  .preview-switch { margin-left: 0 }
-  .cal-top .tool, .day-head .tool { min-height: 34px }
-  .cal-nav { gap: 2px }
-  .cal-nav .tool { padding-inline: 6px }
+  .day-head .tool { min-height: 40px; min-width: 36px }
   .cal-year { grid-auto-columns: 14px; min-width: 0; width: max-content }
-  .date { min-height: 54px; padding: 4px 5px; grid-template: "number" auto "worth" 1fr "signs" auto / 1fr }
-  .date .worth { justify-self: start; min-width: 18px; padding: 0 5px }
-  .date .signs { font-size: 8px; letter-spacing: 0 }
-  .cal-month .month-name { padding: 0 5px }
-  .day-group li, .timeline li, .site-lines li, .names li, .adds li { flex-wrap: nowrap }
-  .timeline section { grid-template-columns: minmax(0, 1fr); gap: 4px }
-  .timeline h4 button { display: flex; width: auto; align-items: baseline }
+  .day-group li, .site-lines li, .names li, .adds li { flex-wrap: nowrap }
   .counting .day-facts { grid-template-columns: minmax(0, 1fr) }
   .counting dd { padding-bottom: 6px }
   .day-field { width: 100% }

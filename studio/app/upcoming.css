@@ -2,8 +2,8 @@
 .page.up, .page.up section { min-width: 0 }
 .page.up .view { display: flex; flex-direction: column; gap: 14px; min-width: 0 }
 .chips { display: flex; flex-wrap: wrap; gap: 6px }
-.page.up section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px }
-.page.up section > h2 { margin-bottom: 0 }
+.page.up section:not(.kal section) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px }
+.page.up section:not(.kal section) > h2 { margin-bottom: 0 }
 
 .switch { display: inline-flex; flex-direction: row; flex-wrap: wrap; max-width: 100%; justify-self: start; align-self: flex-start; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px }
 .switch a, .segments button { padding: 3px 10px; border-radius: 7px; color: var(--soft); text-decoration: none; font-size: 13px }
@@ -53,14 +53,6 @@ a.title:hover { color: var(--lav); text-decoration: underline }
 
 .month-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px }
 .month-bar h2 { margin: 0; min-width: min(150px, 100%); text-align: center }
-.up-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line) }
-.up-month .weekday { padding: 3px 8px; font-size: 12px; color: var(--faint); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line) }
-.up-month .day { display: flex; flex-direction: column; gap: 3px; min-height: 92px; min-width: 0; padding: 4px 0 6px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line) }
-.up-month .day[data-out] { background: var(--panel) }
-.up-month .day[data-out] .n { color: var(--faint) }
-.up-month .day[data-today] .n { background: var(--lav); color: var(--bg); border-radius: 20px; padding: 0 7px }
-.up-month .day[data-clash] { outline: 1px dashed var(--warn); outline-offset: -3px }
-.up-month .n { align-self: flex-start; margin-left: 6px; font-size: 12px }
 .chip { display: block; margin: 0 4px; padding: 1px 6px; border-radius: 5px; font-size: 12px; line-height: 1.5; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text) }
 .chip[data-kind="event"] { background: var(--lav-bg) }
 /* a competition of several days reads as one bar */
@@ -102,11 +94,9 @@ a.title:hover { color: var(--lav); text-decoration: underline }
 .coming .what { width: 150px; flex: none; font-size: 12px; color: var(--faint) }
 
 @media (max-width: 720px) {
-  .up-month .day { min-height: 64px }
   /* too narrow for names: a bar says something is on, and the agenda says what */
   .chip { font-size: 0; height: 6px; padding: 0 }
   .chip:not([data-kind="event"]) { font-size: 9px; height: auto; border: 0; padding: 0 }
-  .up-month .weekday { padding: 3px 2px; text-align: center }
   .coming .what { width: 100% }
 }
 
@@ -123,3 +113,7 @@ a.title:hover { color: var(--lav); text-decoration: underline }
 .google-kind { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--soft) }
 .session textarea { display: block; width: 100%; box-sizing: border-box; margin: 6px 0 }
 .session b, .past li b { overflow-wrap: anywhere }
+.up-around { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px }
+.up-around:empty { display: none }
+.up-clashes { margin: 0; font-size: 13px }
+.up-clashes summary { width: fit-content; color: var(--warn); font-weight: 400 }

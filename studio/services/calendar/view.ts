@@ -57,6 +57,13 @@ export function sums(rows: Row[]) {
   }
 }
 
+/** the year in four numbers, from what happened only. `rows` already has the filters applied */
+export function yearSummary(rows: Row[], year: number) {
+  const mine = rows.filter((r) => r.day.startsWith(`${year}-`))
+  const s = sums(mine)
+  return { all: s.all, active: new Set(mine.filter((r) => r.count).map((r) => r.day)).size, solves: s.solves, played: s.events, published: s.published }
+}
+
 const n = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`
 /** a day in a few words, for the hint and for screen readers */
 export function inWords(rows: Row[]) {

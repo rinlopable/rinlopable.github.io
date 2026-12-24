@@ -12,7 +12,7 @@ import { TIME_ZONE } from "../../../src/lib/time"
 import { sha256, writeAtomic } from "../../server/store"
 import { Invalid, requireIgnored } from "../backup"
 import { isObject } from "../settings/store"
-import type { Saved } from "../upcoming/model"
+import { isMoment, PRESETS, type Saved } from "../upcoming/model"
 import { readUpcoming, write } from "../upcoming/service"
 import { calendarIdOf, checkAddress, download, linksOf, Told } from "./address"
 import { readFeed, type Kind } from "./feed"
@@ -29,13 +29,17 @@ type Seen = { uid: string; start: string; title: string; kind: Kind | "hide"; de
 type Cache = {
   synced?: string; tried?: string; error?: string; calendar?: string; problems: string[]
   seen: Record<string, Seen>; sessions: Session[]; choices: Record<string, Choice>; notes: Record<string, string>; review: Ask[]
+  /** your reminders for practice and writing: minutes before, and what you answered to each */
+  reminders: Record<string, number>; done: Record<string, string>
 }
-const empty = (): Cache => ({ problems: [], seen: {}, sessions: [], choices: {}, notes: {}, review: [] })
+const empty = (): Cache => ({ problems: [], seen: {}, sessions: [], choices: {}, notes: {}, review: [], reminders: {}, done: {} })
 
 export type Act =
   | { type: "choose"; key: string; with: string }
   | { type: "kind"; key: string; kind: string }
   | { type: "note"; key: string; text: string }
+  | { type: "remind"; key: string; before: number | null }
+  | { type: "done"; key: string; until: string }
   | { type: "keep" | "remove"; id?: string; key?: string }
   | { type: "clear" }
 
@@ -117,10 +121,11 @@ export function createGoogle(root: string, now: () => Date, { store, fetcher = f
     const { cache, problem } = read()
     const secret = await address()
     const calendar = secret ? calendarIdOf(secret) : undefined
-    const { synced, tried, error, problems, sessions, review, seen, notes } = cache
+    const { synced, tried, error, problems, sessions, review, seen, notes, reminders, done } = cache
     return {
       available: Boolean(safe), connected: Boolean(secret), calendar: cache.calendar, synced, tried, error: problem ?? error, problems, review,
-      sessions: sessions.map((s) => ({ ...s, ...(notes[s.key] && { note: notes[s.key] }) })),
+      sessions: sessions.map((s) => ({ ...s, ...(notes[s.key] && { note: notes[s.key] }), ...(reminders[s.key] && { reminder: reminders[s.key] }) })),
+      done,
       events: Object.fromEntries(Object.entries(seen).map(([key, { uid: _, ...more }]) => [key, { ...more, ...(cache.choices[key]?.hidden && { hidden: true }) }])),
       links: Object.fromEntries(Object.entries(seen).map(([key, s]) => [key, linksOf({ key, uid: s.uid, start: s.start }, calendar)])),
     }
@@ -201,6 +206,20 @@ export function createGoogle(root: string, now: () => Date, { store, fetcher = f
         if (typeof op.text !== "string" || op.text.length > 2000) throw new Invalid("that note is too long")
         if (op.text.trim()) cache.notes[key] = op.text.trim()
         else delete cache.notes[key]
+        break
+      }
+      case "remind": {
+        const key = known(op.key)
+        if (!cache.sessions.some((s) => s.key === key)) throw new Invalid("reminders here are for practice and writing")
+        if (op.before === null) delete cache.reminders[key]
+        else if ((PRESETS as readonly number[]).includes(op.before)) cache.reminders[key] = op.before
+        else throw new Invalid("studio does not remind that long before")
+        break
+      }
+      case "done": {
+        if (typeof op.key !== "string" || op.key.length > 400 || !cache.sessions.some((s) => op.key.startsWith(`google:${s.key}|start|`))) throw new Invalid("that is not a reminder")
+        if (op.until !== "dismissed" && !isMoment(op.until)) throw new Invalid("until when?")
+        cache.done[op.key] = op.until
         break
       }
       case "keep":

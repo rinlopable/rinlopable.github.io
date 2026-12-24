@@ -23,7 +23,7 @@ export const SCHEMA = {
     weekStart: one("sunday", "monday"),
     /** how often studio reads google calendar while it is open, in minutes */
     syncEvery: choice(15, 5, 15, 30, 60),
-    calendarView: one("last", "year", "month", "timeline"),
+    calendarView: one("last", "year", "month", "week", "day", "agenda", "timeline"),
     startPage: one("dashboard", "writeups", "import", "competitions", "practice", "calendar", "media"),
   },
   editor: {

@@ -1,19 +1,21 @@
-// Upcoming competitions: discover, your watchlist, your schedule. Private, all of it.
+// Upcoming competitions: the calendar, your watchlist, and discover. Private, all of it.
 import { act, ago, api, count, el, $, go, menu, notice, remember, send } from "./ui.js"
-import { shownZone, showDate, showTime, weekStart } from "./prefs.js"
+import { shownZone, showDate, showTime } from "./prefs.js"
 import { dateInput, prettyDay } from "./parts.js"
 import { modal, review as competitionReview } from "./save-preview.js"
 import { picker } from "./competitions.js"
+import { createCalendar } from "./cal.js"
 import { google, googleSection, googleStatus, loadGoogle, needsYou, sessionsSection } from "./google.js"
 import { zoneLabel } from "../../src/lib/time.ts"
 import {
-  beforeWords, CHOICES, closes, conflictsOf, daysOf, dayOfMoment, hoursOf, isDayOnly, LABELS, nextDeadline, nextDay, onWeekend, opens, passed,
+  beforeWords, CHOICES, closes, conflictsOf, daysOf, dayOfMoment, hoursOf, isDayOnly, LABELS, nextDeadline, onWeekend, opens, passed,
   PRESETS, registrationOf, remindersOf, stateOf, STATUSES, changesOf, wallIn, lasting, weekendOf,
 } from "../services/upcoming/model.ts"
+import { sessionWatch } from "../services/calendar/items.ts"
 
 const ROUTE = "#/calendar/upcoming"
-const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
-const TABS = [["discover", "discover"], ["", "watchlist"], ["schedule", "schedule"]]
+const TABS = [["", "calendar"], ["watchlist", "watchlist"], ["discover", "discover"]]
+const WATCHLIST = `${ROUTE}/watchlist`
 const STATUS_WORDS = { watching: "watching", registered: "registered", participating: "taking part", participated: "took part", skipped: "skipped" }
 const STATE_WORDS = { upcoming: "upcoming", live: "live now", ended: "ended", started: "started, end unknown", unknown: "date unknown", cancelled: "cancelled", postponed: "postponed" }
 // the field, what is coming, and what to say once it is over
@@ -21,7 +23,7 @@ const WHAT = { registration: ["regDeadline", "registration closes", "registratio
 const FILTERS = { query: "", status: "all", saved: "all", registration: "all", format: "all", duration: "all", online: false, weekend: false, from: "", to: "", when: "" }
 
 /** kept while studio is open */
-const state = { ...FILTERS, sort: "start", view: remember.get("studio-upcoming", "agenda"), month: "", past: false, picked: new Set(), open: false }
+const state = { ...FILTERS, sort: "start", picked: new Set(), open: false }
 let data
 let redraw = () => {}
 
@@ -57,14 +59,17 @@ const link = (url, text) => el("a", { href: url, target: "_blank", rel: "norefer
 
 /* changes */
 
+/** the calendar reads for itself, and hands what it read to this page too */
+const readAll = () => (calendar.root.isConnected ? calendar.load() : Promise.all([loadUpcoming(), loadGoogle()]))
+
 /** after something about google changed */
 async function again() {
-  await Promise.all([loadUpcoming(), loadGoogle()])
+  await readAll()
   if (here()) redraw()
 }
 
 async function reload() {
-  await loadUpcoming()
+  await readAll()
   if (here()) redraw()
 }
 
@@ -242,19 +247,27 @@ const importInput = () => {
 
 /* reminders */
 
-const dueNow = () => remindersOf(data.events, data.done, now(), zone())
+const dueNow = () => remindersOf([...data.events, ...sessionWatch(google?.sessions ?? [])], { ...data.done, ...google?.done }, now(), zone())
+const ofSession = (r) => r.id.startsWith("google:")
+/** what you answer to a reminder is kept where the thing itself is */
+async function answer(r, until, text) {
+  if (!ofSession(r)) return quick({ type: "done", key: r.key, until }, text)
+  await send("/api/google/act", { type: "done", key: r.key, until })
+  await again()
+  notice(text)
+}
 
 function remindersBox(box = dueNow()) {
   const { due } = box
   if (!due.length) return null
   const line = (r) => {
-    const snooze = (hours) => quick({ type: "done", key: r.key, until: new Date(now() + hours * 3_600_000).toISOString().replace(/\.\d{3}Z$/, "Z") }, `snoozed for ${count(hours, "hour")}.`)
+    const snooze = (hours) => answer(r, new Date(now() + hours * 3_600_000).toISOString().replace(/\.\d{3}Z$/, "Z"), `snoozed for ${count(hours, "hour")}.`)
     return el("li", { "data-missed": r.missed || undefined },
-      el("div", { class: "grow" }, el("a", { href: `${ROUTE}/e/${r.id}` }, r.name), el("span", {}, ` · ${WHAT[r.what][r.missed ? 2 : 1]} ${relative(r.target)}`),
+      el("div", { class: "grow" }, ofSession(r) ? el("a", { href: ROUTE, onclick: () => calendar.open(dayOfMoment(r.at, zone())) }, r.name) : el("a", { href: `${ROUTE}/e/${r.id}` }, r.name), el("span", {}, ` · ${WHAT[r.what][r.missed ? 2 : 1]} ${relative(r.target)}`),
         el("span", { class: "faint" }, ` · ${momentText(r.at)}`, r.missed ? " · missed" : "")),
       el("div", { class: "mini-actions" },
         !r.missed && menu(`snooze the reminder for ${r.name}`, [1, 6, 24].map((h) => el("button", { type: "button", onclick: () => snooze(h) }, count(h, "hour"))), "snooze"),
-        el("button", { class: "btn small", type: "button", onclick: (e) => act(e.target, "", () => quick({ type: "done", key: r.key, until: "dismissed" }, "dismissed.")) }, "dismiss")))
+        el("button", { class: "btn small", type: "button", onclick: (e) => act(e.target, "", () => answer(r, "dismissed", "dismissed.")) }, "dismiss")))
   }
   const missed = due.filter((r) => r.missed).length
   // folded away on a phone until you say otherwise
@@ -280,7 +293,7 @@ const newsFor = (e) => {
 function badges(e, list) {
   const s = stateOf(e, now(), zone())
   const clash = clashing(e.id, list)
-  const next = e.status === "watching" && e.regDeadline && !passed(e.regDeadline, now(), zone()) ? closes(e.regDeadline, zone()) : undefined
+  const next = !e.called && e.status === "watching" && e.regDeadline && !passed(e.regDeadline, now(), zone()) ? closes(e.regDeadline, zone()) : undefined
   return [
     badge(s, STATE_WORDS[s]),
     leftText(e) && badge("live", leftText(e)),
@@ -418,87 +431,24 @@ function watchlist() {
   ]
 }
 
-/* schedule */
+/* the calendar */
 
-/** what happens on which day, seen from your zone */
-function entries() {
-  const out = []
-  for (const e of data.events) {
-    if (e.status === "skipped") continue
-    const days = daysOf(e, zone())
-    days.forEach((day, i) => out.push({ day, e, kind: "event", first: i === 0, last: i === days.length - 1 }))
-    for (const [kind, field, words] of [["registration", "regDeadline", "registration closes"], ["writeup", "writeupDeadline", "write-ups due"]]) {
-      // once you are registered it is no longer a date to watch
-      if (e[field] && !(kind === "registration" && e.status !== "watching")) out.push({ day: dayOfMoment(e[field], zone()), e, kind, words, at: e[field] })
-    }
-  }
-  return out.sort((a, b) => a.day.localeCompare(b.day) || (a.kind === "event") - (b.kind === "event") || (a.e.start ?? "").localeCompare(b.e.start ?? ""))
-}
+const calendar = createCalendar({
+  page: "upcoming",
+  loaded: (_, upcoming) => (data = upcoming),
+  changed: () => redraw(),
+})
 
-function agenda(list) {
-  const today = dayOfMoment(new Date(now()).toISOString(), zone())
-  // a competition of several days is one entry, on the day you can next do something about it
-  const rows = entries().filter((x) => (x.kind !== "event" ? true : x.first)).filter((x) => state.past || (x.kind === "event" ? (daysOf(x.e, zone()).at(-1) >= today) : x.day >= today))
-  const months = Map.groupBy(rows, (x) => (x.kind === "event" && x.day < today && !state.past ? today : x.day).slice(0, 7))
-  return [
-    el("label", { class: "confirm" }, el("input", { type: "checkbox", checked: state.past, onchange: (e) => { state.past = e.target.checked; redraw() } }), "show what is over"),
-    ...[...months].sort().map(([month, items]) => el("section", {},
-      el("h2", {}, `${MONTHS[month.slice(5) - 1]} ${month.slice(0, 4)}`),
-      el("ul", { class: "agenda" }, items.map((x) => el("li", { "data-kind": x.kind },
-        el("time", { datetime: x.day }, el("b", {}, x.day.slice(8)), el("span", {}, new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" }).format(new Date(`${x.day}T00:00:00Z`)).toLowerCase())),
-        el("div", { class: "grow" },
-          el("a", { class: "title", href: `${ROUTE}/e/${x.e.id}` }, x.kind === "event" ? x.e.name : `${x.words}: ${x.e.name}`),
-          el("p", { class: "when" }, x.kind === "event" ? rangeText(x.e) : momentText(x.at)),
-          x.kind === "event" && el("p", { class: "badges" }, badges(x.e, list)))))))),
-    rows.length === 0 && el("p", { class: "empty" }, "nothing coming up on your schedule."),
-  ]
-}
-
-function month(list) {
-  const today = dayOfMoment(new Date(now()).toISOString(), zone())
-  state.month ||= today.slice(0, 7)
-  const [year, m] = state.month.split("-").map(Number)
-  const move = (by) => { state.month = new Date(Date.UTC(year, m - 1 + by, 1)).toISOString().slice(0, 7); redraw() }
-  const first = new Date(Date.UTC(year, m - 1, 1))
-  let day = new Date(first.getTime() - ((first.getUTCDay() + 7 - weekStart()) % 7) * 86_400_000).toISOString().slice(0, 10)
-  const all = entries()
-  const clashDays = new Set(list.flatMap((c) => {
-    const [a, b] = [c.a, c.b].map((id) => daysOf(data.events.find((e) => e.id === id), zone()))
-    return a.filter((d) => b.includes(d))
-  }))
-  const cells = []
-  do {
-    for (let i = 0; i < 7; i++, day = nextDay(day)) {
-      const mine = all.filter((x) => x.day === day)
-      cells.push(el("div", { class: "day", "data-day": day, "data-out": day.slice(0, 7) !== state.month || undefined, "data-today": day === today || undefined, "data-clash": clashDays.has(day) || undefined },
-        el("span", { class: "n" }, String(Number(day.slice(8))), clashDays.has(day) && el("span", { class: "sr" }, " competitions overlap")),
-        mine.map((x) => el("a", { class: "chip", "data-kind": x.kind, "data-first": x.first || undefined, "data-last": x.last || undefined, href: `${ROUTE}/e/${x.e.id}`, title: x.kind === "event" ? `${x.e.name}: ${rangeText(x.e)}` : `${x.words}: ${x.e.name}, ${momentText(x.at)}` },
-          x.kind === "event" ? x.e.name : `${x.kind === "writeup" ? "✎" : "⚑"} ${x.e.name}`))))
-    }
-  } while (day.slice(0, 7) === state.month)
-  const names = Array.from({ length: 7 }, (_, i) => ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][(i + weekStart()) % 7])
-  return [
-    el("div", { class: "month-bar" },
-      el("button", { class: "btn small", type: "button", "aria-label": "month before", onclick: () => move(-1) }, "‹"),
-      el("h2", { "aria-live": "polite" }, `${MONTHS[m - 1]} ${year}`),
-      el("button", { class: "btn small", type: "button", "aria-label": "next month", onclick: () => move(1) }, "›"),
-      el("button", { class: "tiny-link", type: "button", onclick: () => { state.month = today.slice(0, 7); redraw() } }, "today")),
-    el("div", { class: "up-month" }, names.map((n) => el("span", { class: "weekday", "aria-hidden": "true" }, n)), cells),
-    el("p", { class: "legend" }, "a bar is a competition. ⚑ registration closes, ✎ write-ups due. a dashed day has two at once."),
-  ]
-}
-
-function schedule() {
+/** said in one line, so a busy month does not push the calendar off the screen */
+let overlapsOpen = false
+const overlaps = () => {
   const list = conflicts()
-  const views = el("div", { class: "segments", role: "group", "aria-label": "view" }, ["agenda", "month"].map((v) => el("button", { type: "button", "aria-pressed": String(state.view === v), onclick: () => { state.view = v; remember.set("studio-upcoming", v); redraw() } }, v)))
-  return [
-    views,
-    list.length > 0 && el("ul", { class: "says warning clashes" }, list.map((c) => {
+  return list.length > 0 && el("details", { class: "up-clashes", open: overlapsOpen || undefined, ontoggle: (e) => (overlapsOpen = e.target.open) },
+    el("summary", {}, count(list.length, "schedule overlap")),
+    el("ul", { class: "says warning clashes" }, list.map((c) => {
       const [a, b] = [c.a, c.b].map((id) => data.events.find((e) => e.id === id))
       return el("li", {}, el("a", { href: `${ROUTE}/e/${a.id}` }, a.name), " ", overlapText(c), el("a", { href: `${ROUTE}/e/${b.id}` }, b.name), ".", c.maybe ? " one of them has no clock time." : "")
-    })),
-    ...(state.view === "month" ? month(list) : agenda(list)),
-  ]
+    })))
 }
 
 /* one competition */
@@ -557,12 +507,12 @@ function recordBox(e) {
 
 function detail(id) {
   const e = data.events.find((x) => x.id === id)
-  if (!e) return [el("p", { class: "empty" }, "that competition is not saved any more. ", el("a", { href: ROUTE }, "back to the watchlist"))]
+  if (!e) return [el("p", { class: "empty" }, "that competition is not saved any more. ", el("a", { href: WATCHLIST }, "back to the watchlist"))]
   const clash = clashing(e.id)
   const news = newsFor(e)
   const own = e.zone && e.zone !== zone() && (e.start && !isDayOnly(e.start))
   const theirs = (m) => (own && m && !isDayOnly(m) ? el("span", { class: "faint" }, ` · ${(({ day, time }) => `${prettyDay(day).toLowerCase()} ${time}`)(wallIn(Date.parse(m), e.zone))} in ${e.zone}`) : null)
-  const moment = (m) => m && el("span", {}, momentText(m), theirs(m), !passed(m, now(), e.zone ?? zone()) && el("span", { class: "faint" }, ` · ${relative(opens(m, e.zone ?? zone()))}`))
+  const moment = (m) => m && el("span", {}, momentText(m), theirs(m), !e.called && !passed(m, now(), e.zone ?? zone()) && el("span", { class: "faint" }, ` · ${relative(opens(m, e.zone ?? zone()))}`))
   const facts = [
     ["organizer", e.organizer], ["starts", moment(e.start)], ["ends", moment(e.end)], ["length", lengthText(hoursOf(e, zone()))], ["time left", leftText(e)], ["its time zone", e.start && e.zone],
     ["registration closes", moment(e.regDeadline)], ["write-ups due", moment(e.writeupDeadline)], ["do not publish before", moment(e.embargo)], ["publishing rules", e.publishNote],
@@ -574,10 +524,10 @@ function detail(id) {
   const unknown = [["end", e.end], ["registration deadline", e.regDeadline], ["write-up deadline", e.writeupDeadline], ["who may join", e.eligibility], ["team size", e.teamSize]].filter(([, v]) => !v).map(([k]) => k)
   const s = stateOf(e, now(), zone())
   return [
-    el("p", {}, el("a", { class: "back", href: ROUTE }, "← watchlist")),
+    el("p", {}, el("a", { class: "back", href: WATCHLIST }, "← watchlist")),
     el("header", { class: "bar" },
       el("div", { class: "grow" }, el("h2", { class: "comp-name" }, e.name), el("p", { class: "badges" }, badge(s, STATE_WORDS[s]), e.called && badge("plain", "as you or the source said"))),
-      bookmark(true, e.name, () => unsave(e).then(() => { if (!data.events.some((x) => x.id === e.id)) go(ROUTE) })),
+      bookmark(true, e.name, () => unsave(e).then(() => { if (!data.events.some((x) => x.id === e.id)) go(WATCHLIST) })),
       picker("your status", e.status, STATUSES.map((x) => [x, STATUS_WORDS[x]]), (v) => quick({ type: "status", id: e.id, status: v }, `marked as ${STATUS_WORDS[v]}.`).catch((err) => notice(err.message, true)))),
     news.length > 0 && el("div", { class: "banner" }, el("span", { class: "grow" }, `ctftime says something else now: ${news.map((n) => LABELS[n.field]).join(", ")}.`),
       el("button", { class: "btn", type: "button", onclick: (ev) => act(ev.target, "", () => newsReview(e)) }, "look at it")),
@@ -587,7 +537,7 @@ function detail(id) {
     el("div", { class: "mini-actions" },
       el("button", { class: "btn", type: "button", onclick: () => editForm(e) }, "edit"),
       el("button", { class: "btn", type: "button", onclick: () => exportDialog([e], `“${e.name}”`) }, "export .ics"),
-      el("button", { class: "btn", type: "button", onclick: (ev) => act(ev.target, "", async () => { await looked({ type: "delete", id: e.id }, `delete “${e.name}”?`, "delete it", "deleted.") && go(ROUTE) }) }, "delete")),
+      el("button", { class: "btn", type: "button", onclick: (ev) => act(ev.target, "", async () => { await looked({ type: "delete", id: e.id }, `delete “${e.name}”?`, "delete it", "deleted.") && go(WATCHLIST) }) }, "delete")),
     googleSection(e, again),
     e.notes && el("section", {}, el("h2", {}, "your notes", el("small", {}, "private")), el("p", { class: "notes" }, e.notes)),
     el("section", {}, el("h2", {}, "reminders"), reminderEditor(e), el("p", { class: "hint" }, "only while studio is open.")),
@@ -619,7 +569,7 @@ async function newsReview(e) {
 /* the dashboard */
 
 /** the few things worth knowing today. null when nothing is saved */
-export function comingUp(found, add) {
+export function comingUp(found, add, fromGoogle) {
   data = found
   skew = Date.parse(data.now) - Date.now()
   if (data.problem) return el("section", { class: "coming" }, el("h2", {}, "coming up"), el("p", { class: "problem" }, data.problem))
@@ -636,7 +586,11 @@ export function comingUp(found, add) {
   const writeup = open("writeupDeadline").sort((a, b) => by("writeupDeadline")(a) - by("writeupDeadline")(b)).slice(0, 2)
   const live = active.filter((e) => state_(e) === "live")
   const clashes = conflicts().length
-  const due = dueNow().due.length
+  const sessions = (fromGoogle?.sessions ?? []).filter((s) => !s.cancelled && !s.gone)
+  const planned = sessions.filter((s) => closes(s.end ?? s.start, zone()) > at).slice(0, 2)
+  const due = remindersOf([...data.events, ...sessionWatch(sessions)], { ...data.done, ...fromGoogle?.done }, at, zone()).due.length
+  const session = (s) => el("li", {}, el("span", { class: "what" }, s.kind === "practice" ? "practice" : "writing"),
+    el("div", { class: "grow" }, el("a", { href: ROUTE, onclick: () => calendar.open(dayOfMoment(s.start, zone())) }, s.name), el("span", { class: "faint" }, ` · ${momentText(s.start)}${opens(s.start, zone()) > at ? ` · ${relative(opens(s.start, zone()))}` : " · now"}`)))
   const row = (what, e, when) => el("li", {}, el("span", { class: "what" }, what), el("div", { class: "grow" }, el("a", { href: `${ROUTE}/e/${e.id}` }, e.name), el("span", { class: "faint" }, ` · ${when}`)))
   const rows = [
     ...live.map((e) => row("live now", e, e.end ? `ends ${relative(closes(e.end, e.zone ?? zone()))}` : "end not known")),
@@ -644,12 +598,13 @@ export function comingUp(found, add) {
     ...later.map((e) => row("after that", e, `${momentText(e.start)} · ${relative(by("start")(e))}`)),
     register && row("registration closes", register, `${momentText(register.regDeadline)} · ${relative(closes(register.regDeadline, register.zone ?? zone()))}`),
     ...writeup.map((e) => row("write-ups due", e, momentText(e.writeupDeadline))),
+    ...planned.map(session),
   ].filter(Boolean)
   return el("section", { class: "coming" },
     el("h2", {}, "coming up", el("span", { class: "more" }, el("button", { type: "button", id: "add-upcoming", onclick: add }, "+ add"), el("a", { href: ROUTE }, "all →"))),
     rows.length ? el("ul", {}, rows) : el("p", { class: "empty" }, data.events.length ? "nothing ahead." : "nothing on your watchlist yet."),
     (clashes > 0 || due > 0) && el("p", { class: "badges" },
-      clashes > 0 && el("a", { class: "badge", "data-kind": "clash", href: `${ROUTE}/schedule` }, count(clashes, "schedule overlap")),
+      clashes > 0 && el("a", { class: "badge", "data-kind": "clash", href: ROUTE }, count(clashes, "schedule overlap")),
       due > 0 && el("a", { class: "badge", "data-kind": "upcoming", href: ROUTE }, count(due, "reminder"))))
 }
 
@@ -663,33 +618,52 @@ export const calendarSwitch = (upcoming) => el("nav", { class: "switch", "aria-l
 
 export async function upcomingPage() {
   const route = location.hash
-  await Promise.all([loadUpcoming(), loadGoogle()])
+  const [found = "", id] = route.slice(ROUTE.length + 1).split("/")
+  // "schedule" was the name of the calendar before
+  const tab = found === "schedule" ? "" : found
+  if (tab === "") await calendar.load()
+  else await Promise.all([loadUpcoming(), loadGoogle()])
   if (location.hash !== route) return
   skew = Date.parse(data.now) - Date.now()
-  const [tab = "", id] = route.slice(ROUTE.length + 1).split("/")
+
+  // what is around the calendar, drawn again on its own so the calendar stays where you scrolled it
+  const above = el("div", { class: "up-around" })
+  const below = el("div", { class: "up-around" })
+  const header = () => [
+    el("header", { class: "bar" },
+      el("div", {}, el("h1", {}, "upcoming"), el("p", { class: "soft" }, "what is coming up. private, and none of it counts as activity.")),
+      !data.problem && el("button", { class: "btn solid", type: "button", onclick: () => editForm() }, "add a competition")),
+    calendarSwitch(true),
+    data.problem && el("p", { class: "banner problem", role: "alert" }, data.problem),
+    tab !== "e" && el("nav", { class: "tabs", "aria-label": "upcoming" }, TABS.map(([to, label]) => el("a", { href: to ? `${ROUTE}/${to}` : ROUTE, "aria-current": tab === to ? "page" : undefined }, label))),
+    tab !== "discover" && tab !== "e" && googleStatus(again),
+    remindersBox(),
+    (tab === "" || tab === "watchlist") && needsYou(data.events, again),
+    tab === "" && overlaps(),
+  ]
+  const sessions = () => tab === "watchlist" && sessionsSection(data.events, (moment) => dayOfMoment(moment, zone()) >= today(), again)
+  const parts = (list) => list.flat().filter(Boolean)
   redraw = (keepFocus) => {
     if (location.hash !== route) return
+    if (tab === "" && calendar.root.isConnected && above.isConnected) {
+      above.replaceChildren(...parts(header()))
+      below.replaceChildren(...parts([sessions()]))
+      return calendar.draw()
+    }
     const focus = keepFocus && document.activeElement?.getAttribute("aria-label")
     const at = keepFocus ? document.activeElement?.selectionStart : null
-    const body = tab === "e" ? detail(id) : tab === "discover" ? discover() : tab === "schedule" ? schedule() : watchlist()
-    const mine = tab === "" || tab === "schedule"
-    const extra = mine && sessionsSection(data.events, (moment) => dayOfMoment(moment, zone()) >= today(), again)
-    $("#main").replaceChildren(el("div", { class: "page up" },
-      el("header", { class: "bar" },
-        el("div", {}, el("h1", {}, "upcoming"), el("p", { class: "soft" }, "what is coming up. private, and none of it counts as activity.")),
-        !data.problem && el("button", { class: "btn solid", type: "button", onclick: () => editForm() }, "add a competition")),
-      calendarSwitch(true),
-      data.problem && el("p", { class: "banner problem", role: "alert" }, data.problem),
-      tab !== "e" && el("nav", { class: "tabs", "aria-label": "upcoming" }, TABS.map(([to, label]) => el("a", { href: to ? `${ROUTE}/${to}` : ROUTE, "aria-current": tab === to ? "page" : undefined }, label))),
-      tab !== "discover" && tab !== "e" && googleStatus(again),
-      remindersBox(),
-      mine && needsYou(data.events, again),
-      el("div", { class: shown === route ? "view" : "view enter" }, [...body, ...(extra || [])].flat().filter(Boolean))))
+    const body = tab === "e" ? detail(id) : tab === "discover" ? discover() : tab === "watchlist" ? watchlist() : []
+    above.replaceChildren(...parts(header()))
+    below.replaceChildren(...parts([sessions()]))
+    $("#main").replaceChildren(el("div", { class: "page up" }, above,
+      tab === "" ? calendar.root : el("div", { class: shown === route ? "view" : "view enter" }, parts([body])),
+      below))
+    if (tab === "") calendar.start()
     shown = route
     if (focus) {
-      const again = $(`#main [aria-label="${CSS.escape(focus)}"]`)
-      again?.focus()
-      if (at != null) again?.setSelectionRange?.(at, at)
+      const same = $(`#main [aria-label="${CSS.escape(focus)}"]`)
+      same?.focus()
+      if (at != null) same?.setSelectionRange?.(at, at)
     }
   }
   redraw()
@@ -701,6 +675,6 @@ export async function refreshUpcoming(changed) {
   if (!here() || $("dialog") || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) || document.querySelector("details.menu[open]")) return
   const seen = () => JSON.stringify([data?.base, dueNow().due.map((r) => r.key), google?.synced, google?.error, google?.synced && ago(google.synced)])
   const before = seen()
-  await Promise.all([loadUpcoming(), loadGoogle()])
+  await readAll()
   if (changed || seen() !== before) redraw()
 }

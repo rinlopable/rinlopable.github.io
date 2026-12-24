@@ -58,6 +58,11 @@ export async function capturePage() {
   const events = [...new Set([...writeups.events.filter((e) => e.kind === "competition").map((e) => e.name), ...competitions.events.map((e) => e.name), ...practice.platforms.filter((p) => p.archive).map((p) => p.archive.event)])]
 
   let form = (await kept().catch(() => undefined)) ?? blank()
+  // sent here from the calendar: the event is filled in, never over something you have not saved
+  const from = JSON.parse(sessionStorage.getItem("studio-capture-from") ?? "null")
+  sessionStorage.removeItem("studio-capture-from")
+  const typed = Boolean(form.title || form.notes || form.pictures.length)
+  if (from && !typed) form = { ...blank(), event: from.event, year: "", kind: from.kind }
   const restored = !form.resumed && Boolean(form.title || form.notes || form.pictures.length)
   let busy = false
   let timer
@@ -385,5 +390,6 @@ export async function capturePage() {
   draw()
   drawPictures()
   if (restored) status.textContent = "this is what you had not saved yet."
+  if (from) notice(typed ? `you have something unsaved here, so it stays as it is. ${from.title} was not filled in.` : `for ${from.title}.`, typed)
   title.focus()
 }

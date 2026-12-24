@@ -220,13 +220,13 @@ async function showRestore(backup) {
 const UNSAVED = { competitions: ["saving your competitions", "#/competitions"], practice: ["saving your practice", "#/practice"], calendar: ["saving your calendar", "#/calendar"], media: ["changing your images", "#/media"], import: ["making drafts from a document", "#/import"] }
 
 async function showDashboard() {
-  const [data, found] = await Promise.all([api("/api/dashboard"), api("/api/upcoming").catch(() => null)])
+  const [data, found, google] = await Promise.all([api("/api/dashboard"), api("/api/upcoming").catch(() => null), api("/api/google").catch(() => null)])
   if (route !== "#/") return
   const banners = [
     data.interrupted && interrupted(),
     data.unsaved && el("div", { class: "banner", role: "alert" }, el("span", { class: "grow" }, `${UNSAVED[data.unsaved][0]} was interrupted.`), el("button", { class: "btn", type: "button", onclick: () => go(UNSAVED[data.unsaved][1]) }, "have a look")),
   ]
-  const ahead = found && comingUp(found, () => openThen("#/calendar/upcoming", () => editForm()))
+  const ahead = found && comingUp(found, () => openThen("#/calendar/upcoming", () => editForm()), google)
   $("#main").replaceChildren(homePage(data, { cat: pixelCat(), banners, ahead, backUp: backupButton("back up", showDashboard) }))
   wakeCat()
   const broken = await interruptedPublish(showDashboard)
@@ -481,6 +481,7 @@ addEventListener("hashchange", navigate)
 const inStep = keepInStep(() => {
   if (editor) return
   if (route.startsWith("#/calendar/upcoming")) refreshUpcoming(true).catch(() => {})
+  else if (route.startsWith("#/calendar")) refreshCalendar(true).catch(() => {})
   else if (route === "#/" && !document.querySelector("dialog")) showDashboard().catch(() => {})
 })
 // reminders become due while you sit on the page

@@ -88,7 +88,8 @@ nav, .side-foot { display: flex; flex-direction: column; gap: 2px }
 .sheet-foot .btn { flex: 1; justify-content: center; min-height: 44px }
 @media (max-width: 700px) {
   #side { display: none }
-  main { padding-bottom: calc(96px + env(safe-area-inset-bottom)) }
+  /* stronger than the plain padding rules further down, which would put content back under the bar */
+  body:not(.editing) main { padding-bottom: calc(96px + env(safe-area-inset-bottom)) }
   /* what the keyboard scrolls to stays above the bar */
   html, main { scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom)) }
   .filters.archive-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
@@ -353,7 +354,7 @@ kbd { font: 12px PlexMono, monospace }
 .collapsed #find::after { content: "⌕"; font-size: 17px }
 .help-dot { width: 26px; height: 26px; flex: none; border: 1px solid var(--line); border-radius: 50%; color: var(--soft); background: var(--bg); font-size: 13px; line-height: 1 }
 .help-dot:hover { border-color: var(--lav); color: var(--lav) }
-.help-dot.corner { position: fixed; top: 6px; right: 12px; z-index: 6 }
+.help-dot.corner { position: absolute; top: 6px; right: 12px; z-index: 6 }
 dialog.assist { margin: auto; width: min(520px, calc(100vw - 24px)); max-height: min(88vh, 760px); overflow: auto; padding: 18px 20px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 14px }
 dialog.assist::backdrop { background: #0009 }
 dialog.assist h3 { margin: 16px 0 4px; font-size: 13px }
@@ -630,7 +631,7 @@ a.resume .arrow { color: var(--lav); font-size: 22px }
 .auto-steps li[data-state="now"] { color: var(--text) }
 .auto-steps li[data-state="failed"] { color: var(--warn) }
 .auto-why { border-left: 3px solid var(--warn); padding-left: 10px; overflow-wrap: anywhere }
-#auto-chip { position: fixed; right: 58px; top: 10px; z-index: 30; padding: 2px 12px; border-radius: 20px; background: var(--lav-bg); border: 1px solid var(--line); font-size: 12px }
+#auto-chip { position: absolute; right: 58px; top: 10px; z-index: 30; padding: 2px 12px; border-radius: 20px; background: var(--lav-bg); border: 1px solid var(--line); font-size: 12px }
 #auto-chip[data-stage="failed"] { border-color: var(--warn); color: var(--warn) }
 
 /* quick capture: one column, the name first */

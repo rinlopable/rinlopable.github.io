@@ -66,6 +66,7 @@ const FILES: Record<string, [path: string, type: string]> = {
   "/media.css": [join(HERE, "app/media.css"), "text/css; charset=utf-8"],
   "/settings.css": [join(HERE, "app/settings.css"), "text/css; charset=utf-8"],
   "/calendar.css": [join(HERE, "app/calendar.css"), "text/css; charset=utf-8"],
+  "/cal.css": [join(HERE, "app/cal.css"), "text/css; charset=utf-8"],
   "/upcoming.css": [join(HERE, "app/upcoming.css"), "text/css; charset=utf-8"],
   "/statistics.css": [join(HERE, "app/statistics.css"), "text/css; charset=utf-8"],
   "/site.css": [join(HERE, "app/site.css"), "text/css; charset=utf-8"],

@@ -5,10 +5,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from "node:path"
 import { createApp } from "../studio/server/app"
 import { GOOGLE } from "../studio/services/calendar/google"
+import { sessionWatch } from "../studio/services/calendar/items"
 import { calendarOf } from "../studio/services/calendar/read"
 import type { SecretStore } from "../studio/services/calendar/vault"
 import { makeTemp, removeTemp } from "../studio/services/temp"
-import type { Saved } from "../studio/services/upcoming/model"
+import { remindersOf, type Saved } from "../studio/services/upcoming/model"
 import { UPCOMING } from "../studio/services/upcoming/service"
 
 const KEY = "private-00000000000000000000000000000000"
@@ -243,6 +244,38 @@ describe("what comes in", () => {
     expect((await events())[0].status).toBe("watching")
     expect(readdirSync(join(root, "data"))).toEqual(["activity"])
     expect(readdirSync(join(root, "data/activity"))).toEqual(["private"])
+  })
+})
+
+describe("reminders for practice and writing", () => {
+  test("kept here, one per session, through a sync, and due like any other", async () => {
+    await connect()
+    const key = () => (google().then((g) => g.sessions.find((s: { kind: string }) => s.kind === "practice").key) as Promise<string>)
+    const id = await key()
+    expect((await call("/google/act", { type: "remind", key: id, before: 1440 })).status).toBe(200)
+    await sync()
+    const seen = await google()
+    expect(seen.sessions.find((s: { key: string }) => s.key === id).reminder).toBe(1440)
+    const at = Date.parse("2026-12-28T11:00:00Z")
+    const { due } = remindersOf(sessionWatch(seen.sessions), seen.done, at, "Asia/Makassar")
+    expect(due.map((r) => [r.id, r.name, r.what])).toEqual([[`google:${id}`, "web night", "start"]])
+
+    expect((await call("/google/act", { type: "done", key: due[0].key, until: "dismissed" })).status).toBe(200)
+    const after = await google()
+    expect(remindersOf(sessionWatch(after.sessions), after.done, at, "Asia/Makassar").due).toEqual([])
+
+    await call("/google/act", { type: "remind", key: id, before: null })
+    expect(sessionWatch((await google()).sessions)).toEqual([])
+    expect((await events()).every((e) => !e.reminders)).toBe(true)
+  })
+
+  test("only for a session, only the offered lengths", async () => {
+    await connect()
+    const comp = (await one("Lantern CTF 2027")).google!.event!
+    const { key } = (await google()).sessions[0]
+    for (const op of [{ type: "remind", key: comp, before: 60 }, { type: "remind", key: "nope", before: 60 }, { type: "remind", key, before: 7 }, { type: "done", key: "google:nope|start|60|x", until: "dismissed" }, { type: "done", key: `google:${key}|start|60|x`, until: "whenever" }]) {
+      expect((await call("/google/act", op)).status).toBe(400)
+    }
   })
 })
 

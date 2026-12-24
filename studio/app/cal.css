@@ -1,0 +1,226 @@
+/* the shared calendar: activity and upcoming. one hue per kind, scheduled is an outline, completed is filled */
+.t-comp { --h: light-dark(#7956a5, #c4a8ec) }
+.t-reg { --h: light-dark(#9a5f12, #ebc68c) }
+.t-wu { --h: light-dark(#a53f68, #f0aac6) }
+.t-practice { --h: light-dark(#2f6f8f, #9fd0e6) }
+.t-write { --h: light-dark(#a4523a, #f2b3a0) }
+.t-solve { --h: light-dark(#35734a, #a5dbb6) }
+.t-part { --h: light-dark(#6c4a9c, #d3bdf6) }
+.t-published { --h: light-dark(#1f7369, #9bdcd2) }
+.t-private { --h: light-dark(#66636d, #bdbac4) }
+.is-plan { --fill: transparent; --edge: color-mix(in srgb, var(--h) 62%, transparent) }
+.is-done { --fill: color-mix(in srgb, var(--h) 20%, var(--bg)); --edge: transparent }
+
+.kal, .kal-pop { --now: light-dark(#a8354f, #f0a3b5) }
+.kal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0 }
+.kal > div:empty, .cal-note:empty { display: none }
+.cal-view { min-width: 0 }
+.kal li, .kal-pop li { display: block; min-height: 0; padding: 0; border-bottom: 0 }
+.k-glyph { width: 13px; height: 13px; flex: none; display: inline-grid; place-items: center; color: var(--h) }
+.k-glyph svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+
+/* toolbar */
+.cal-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px }
+.kal-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px }
+.kal-row.second { justify-content: flex-start; padding-bottom: 8px; border-bottom: 1px solid var(--line) }
+.kal-row > .grow { flex: 1 }
+.cal-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px }
+.cal-nav .tool.step { font-size: 17px; line-height: 1 }
+.kal-range { margin: 0 4px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums }
+.kal .kal-pick { width: 38px; padding: 3px 0; overflow: hidden }
+.kal-pick::-webkit-datetime-edit { display: none }
+.kal-pick::-webkit-calendar-picker-indicator { width: 18px; height: 18px; margin: 0 auto; padding: 0; cursor: pointer; opacity: .75 }
+.kal .tool-group { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--panel) }
+.kal .tool-group .tool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 11px }
+.kal-key { width: 9px; height: 9px; border: 1px solid var(--lav); border-radius: 3px }
+.kal-key.is-completed { background: var(--lav) }
+.kal-key.is-both { background: linear-gradient(135deg, var(--lav) 50%, transparent 50%) }
+.kal .cal-filters .filters { margin-top: 0 }
+.kal-kinds { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 6px 0; border: 0; font-size: 12.5px; color: var(--soft) }
+.kal-kinds label { display: inline-flex; align-items: center; gap: 6px; min-height: 28px }
+.kal-mark { display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; border: 1px solid var(--edge); border-radius: 6px; background: var(--fill) }
+.on-now { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12.5px }
+.on-now button.t-comp { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; min-height: 28px; padding: 0 9px; border: 1px solid color-mix(in srgb, var(--h) 40%, transparent); border-radius: 14px }
+.on-now b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.on-now small { color: var(--soft); font-size: 12px; white-space: nowrap }
+.kal-note .hint, .cal-note .hint { margin: 0 }
+
+/* one item */
+.ev { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 0 6px; border: 1px solid var(--edge); border-radius: 6px; background: var(--fill); font-size: 12px; line-height: 18px; text-align: left; white-space: nowrap; overflow: hidden }
+.ev:hover { border-color: var(--h) }
+.ev-name { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.ev-time { color: var(--soft); font-variant-numeric: tabular-nums }
+.ev.is-off { border-style: dashed }
+.is-off .ev-name, .kal-line.is-off b { text-decoration: line-through; color: var(--faint) }
+.cut-left { border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0 }
+.cut-right { border-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0 }
+
+/* lists */
+.kal-lines { min-width: 0 }
+.kal-lines li + li { border-top: 1px solid var(--line-soft, var(--line)) }
+.kal-line { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 6px 2px; border-radius: 6px; text-align: left }
+.kal-line:hover { background: var(--panel) }
+.kal-time { width: 92px; flex: none; padding-top: 2px; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums }
+.kal-name { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere }
+.kal-name b { font-weight: 500 }
+.kal-name small { font-size: 12px; color: var(--faint) }
+.soon { font-style: normal; font-weight: 400; font-size: 11.5px; color: var(--lav); white-space: nowrap }
+.kal-name b .soon { margin-left: 8px }
+.kal-summary { font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums }
+.kal-open-day { justify-self: start }
+.day-panel .day-head h2 small { margin-left: 8px }
+
+/* year: what is planned is an outline, never a colour of the scale */
+.kal .cal-year .cell { border: 0 }
+.cell[data-plan] { box-shadow: inset 0 0 0 1.5px var(--lav) }
+
+/* month */
+.month-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px }
+.month-view .day-panel { position: static; border-top: 1px solid var(--line); padding-top: 14px }
+.month-head, .week-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) }
+.month-head span { padding: 0 8px 4px }
+.week-row { border-top: 1px solid var(--line) }
+.week-row:last-child { border-bottom: 1px solid var(--line) }
+.day-cell { position: relative; grid-row: 1 / -1; min-width: 0; padding: 3px 6px; border-left: 1px solid var(--line); cursor: pointer }
+.day-cell:first-child { border-left: 0 }
+.day-cell:hover { background: var(--panel) }
+.day-cell[aria-selected="true"] { background: var(--lav-bg) }
+.day-cell:focus-visible { outline-offset: -2px }
+.day-cell.is-out .day-num { color: var(--faint); opacity: .6 }
+.day-num { display: inline-grid; place-items: center; min-width: 20px; height: 20px; border-radius: 10px; font-size: 12px; font-variant-numeric: tabular-nums }
+.day-cell.is-now .day-num { background: var(--lav); color: var(--bg); font-weight: 600 }
+.through { position: absolute; top: 8px; right: 6px; width: 10px; height: 3px; border-radius: 2px; background: light-dark(#7956a5, #c4a8ec); opacity: .55 }
+.dots { display: none }
+.week-row > .ev { position: relative; z-index: 1; margin: 1px 4px }
+.week-row > .ev.is-single.is-done { border-color: transparent }
+.week-row > .ev.is-plan.k-bar { background: var(--bg) }
+.week-row > .ev.cut-left { margin-left: 0 }
+.week-row > .ev.cut-right { margin-right: 0 }
+.k-more { position: relative; z-index: 1; padding: 0 8px; font-size: 12px; line-height: 18px; color: var(--lav); text-align: left }
+
+/* week and day */
+.time-grid { min-width: 0; border-top: 1px solid var(--line) }
+.time-scroll { position: relative; overflow: auto; height: max(420px, calc(100vh - 260px)); border-bottom: 1px solid var(--line) }
+.time-top { position: sticky; top: 0; z-index: 3; background: var(--bg); border-bottom: 1px solid var(--line) }
+.time-head, .all-day, .hours { display: grid }
+.gutter { position: sticky; left: 0; z-index: 2; align-self: center; font-size: 11px; color: var(--faint); background: var(--bg) }
+.head-day { display: flex; align-items: baseline; justify-content: center; gap: 6px; padding: 6px 2px }
+.head-day small { color: var(--faint); font-size: 12px }
+.head-day b { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 11px; font-weight: 500 }
+.head-day.is-now b { background: var(--lav); color: var(--bg) }
+.head-day.is-picked { background: var(--lav-bg) }
+.all-day { grid-auto-rows: 22px; padding-bottom: 3px }
+.all-day .gutter { grid-column: 1; align-self: stretch; display: flex; align-items: center }
+.all-bg { border-left: 1px solid var(--line) }
+.all-day .ev { z-index: 1; margin: 1px 3px; overflow: clip }
+.all-day .k-glyph, .all-day .ev-name { position: sticky; left: 58px }
+.all-day .ev-name { left: 76px; overflow: clip }
+.all-day .ev.is-plan { background: var(--bg) }
+/* 24 hours of 46px, the number cal.js places things with */
+.hours { position: relative; height: 1104px }
+.labels { position: sticky; left: 0; align-self: stretch }
+.labels span { position: absolute; right: 6px; translate: 0 -50%; white-space: nowrap }
+.hours-col { position: relative; min-width: 0; border-left: 1px solid var(--line); background: repeating-linear-gradient(to bottom, transparent 0 45px, var(--line) 45px 46px) }
+.hours-col.is-picked { background-color: color-mix(in srgb, var(--lav-bg) 45%, transparent) }
+.ev.k-block { position: absolute; z-index: 1; flex-wrap: wrap; align-content: flex-start; margin-left: 1px; padding: 2px 5px; line-height: 16px; white-space: normal; background: var(--bg); background-image: linear-gradient(var(--fill), var(--fill)); container-type: inline-size }
+.ev.k-block.is-plan { border-left-width: 3px }
+.ev.k-block .ev-name { flex: 1 1 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere }
+.ev-sub { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--soft) }
+@container (max-width: 74px) {
+  .ev.k-block > .k-glyph, .ev.k-block > .ev-sub { display: none }
+  .ev.k-block > .ev-name { flex: 1 1 100%; font-size: 11px; line-height: 13px; -webkit-line-clamp: 4 }
+}
+.ev.k-block.k-point { flex-wrap: nowrap; align-items: center; align-content: center; border-radius: 11px }
+.ev.k-block.k-point .ev-name { display: block; flex: 1 1 auto; white-space: nowrap }
+.ev.k-block.k-point .ev-sub { display: none }
+.cut-top { border-top-style: dotted; border-top-left-radius: 0; border-top-right-radius: 0 }
+.cut-bottom { border-bottom-style: dotted; border-bottom-left-radius: 0; border-bottom-right-radius: 0 }
+/* behind the blocks, so it never crosses their words */
+.now-line { position: absolute; left: 0; right: 0; border-top: 2px solid var(--now); pointer-events: none }
+.now-dot { position: absolute; left: -4px; z-index: 2; width: 7px; height: 7px; translate: 0 -2.5px; border-radius: 50%; background: var(--now); pointer-events: none }
+.labels .now-time { position: absolute; right: 2px; z-index: 1; translate: 0 -50%; padding: 0 4px; border-radius: 4px; font-size: 10.5px; font-weight: 600; line-height: 14px; white-space: nowrap; color: var(--bg); background: var(--now) }
+/* what has no column left: one box over the hours it takes, opening the list */
+.kal .k-stack { position: absolute; z-index: 1; display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; column-gap: 3px; margin-left: 1px; padding: 2px; overflow: hidden; border: 1px dashed var(--soft); border-radius: 6px; font-size: 11px; line-height: 15px; color: var(--soft);
+  background: repeating-linear-gradient(135deg, var(--bg) 0 5px, var(--panel) 5px 10px) }
+.kal .k-stack:hover { border-color: var(--lav); color: var(--lav) }
+.k-stack b { font-weight: 600 }
+.day-view { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(250px, 1fr); gap: 28px; align-items: start }
+
+/* agenda */
+.kal-agenda { display: flex; flex-direction: column; gap: 4px; max-width: 860px }
+.kal-agenda > .btn { align-self: flex-start }
+.agenda-day { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 14px; padding-top: 6px; border-top: 1px solid var(--line) }
+.agenda-date { display: flex; flex-direction: column; align-items: flex-start; align-self: start; text-align: left }
+.agenda-date b { font-size: 22px; font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums }
+.agenda-date span { font-size: 12px; color: var(--faint) }
+.agenda-date em { display: block; font-style: normal; font-size: 12px; color: var(--lav) }
+.agenda-day.is-now .agenda-date b { color: var(--lav) }
+.kal-quiet { padding: 6px 0 6px 92px; border-top: 1px solid var(--line); font-size: 12px; font-style: italic; color: var(--faint) }
+
+/* details: beside what you pressed, a sheet on a phone */
+.kal-veil { position: fixed; inset: 0; z-index: 30 }
+.kal-pop { position: fixed; z-index: 31; display: flex; flex-direction: column; gap: 6px; width: 320px; max-height: min(580px, calc(100vh - 16px)); overflow: auto; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); box-shadow: 0 10px 34px #0003 }
+.kal-pop > * { flex: none }
+.kal-close { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border-radius: 7px; color: var(--faint) }
+.kal-pop h3 { padding-right: 28px; font-size: 15px; font-weight: 600; overflow-wrap: anywhere }
+.kal-pop .kal-time { width: 76px }
+.kal-pop .notes { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: var(--soft) }
+.kal-pop .problem { color: var(--warn) }
+.kal-kind { display: flex; align-items: center; gap: 7px; padding-right: 34px; font-size: 12px; color: var(--soft) }
+.kal-pill { padding: 0 8px; border: 1px solid var(--edge); border-radius: 9px; background: var(--fill) }
+.kal-readonly { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--faint) }
+.kal-links { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px }
+.kal-yours, .kal-after { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line) }
+.kal-yours > .btn, .kal-after > .btn, .kal-capture { align-self: flex-start }
+.kal-yours textarea { width: 100% }
+.kal-label { font-size: 12px; font-weight: 600; color: var(--soft) }
+.kal-field { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; align-items: center; font-size: 12.5px; color: var(--soft) }
+.kal-keys { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 12px }
+.kal-keys dt { font-family: PlexMono, monospace; color: var(--lav) }
+
+@media (max-width: 1100px) {
+  .day-view { grid-template-columns: minmax(0, 1fr) }
+  .day-view .day-panel { position: static }
+  /* in a narrow cell the name matters more than the hour, which the details still say */
+  .week-row > .ev .ev-time { display: none }
+}
+@media (max-width: 700px) {
+  .kal-row { gap: 6px }
+  .cal-nav { flex-wrap: nowrap; width: 100%; gap: 2px }
+  .kal-range { flex: 1; text-align: center; font-size: 13px }
+  .kal .tool, .kal .kal-pick { min-height: 40px }
+  .kal .cal-nav .tool { min-width: 34px; padding: 0 7px }
+  .kal-views { width: 100% }
+  .kal-views .tool { flex: 1 }
+  .kal .kal-show .tool { padding: 0 8px }
+  .kal-key, .kal-row > .grow { display: none }
+  .kal-row.second > .tool { flex: 1; border: 1px solid var(--line) }
+  .on-now button.t-comp, .kal-kinds label { min-height: 40px }
+  .month-head span { padding: 0 0 4px; text-align: center }
+  .week-row > .ev, .week-row > .k-more { display: none }
+  .day-cell { grid-row: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 2px }
+  .through { top: 3px; right: 3px; width: 8px }
+  .dots { display: flex; align-items: center; gap: 2px; font-size: 10px; line-height: 6px; color: var(--faint) }
+  .dots i { width: 6px; height: 6px; border: 1.5px solid var(--h); border-radius: 50% }
+  .dots i.is-done { background: var(--h) }
+  /* three days across, swipe for the rest */
+  .time-scroll { height: max(360px, calc(100dvh - 340px)); scroll-snap-type: x proximity; scroll-padding-left: 40px }
+  .n7 .time-inner { width: calc(40px + 7 * (100% - 40px) / 3) }
+  .n7 .head-day { scroll-snap-align: start }
+  .all-day .k-glyph, .all-day .ev-name { left: 46px }
+  .all-day .ev-name { left: 64px }
+  .day-view { gap: 16px }
+  .day-view .time-scroll { height: 360px }
+  .kal-time { width: 72px }
+  .agenda-day { grid-template-columns: 44px minmax(0, 1fr); gap: 8px }
+  .agenda-date b { font-size: 19px }
+  .agenda-date span { font-size: 11px }
+  .kal-quiet { padding-left: 52px }
+  .kal-veil { background: #0007 }
+  .kal-pop { inset: auto 0 0; width: 100%; max-height: 80dvh; border-width: 1px 0 0; border-radius: 16px 16px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)) }
+  .kal-close { width: 40px; height: 40px }
+}
+@media (max-width: 360px) {
+  .kal-time { width: 58px }
+  .cal-nav .tool:first-child { padding: 0 4px }
+}

@@ -130,7 +130,7 @@ function general(data) {
         pick("dateFormat", "dates", "how they are shown. you still type them as dd/mm/yyyy.", [["text", "09 Mar 2026"], ["dmy", "09/03/2026"], ["iso", "2026-03-09"]]),
         pick("clock", "times", "", [["24", "14:05"], ["12", "2:05 pm"]]),
         pick("weekStart", "a week starts on", "only in studio. the calendar on the website starts on sunday.", [["sunday", "sunday"], ["monday", "monday"]]),
-        pick("calendarView", "the calendar opens as", "", [["last", "what you used last"], ["year", "year"], ["month", "month"], ["timeline", "timeline"]]),
+        pick("calendarView", "the calendar opens as", "", [["last", "what you used last"], ["year", "year"], ["month", "month"], ["week", "week"], ["day", "day"], ["agenda", "agenda"], ...(values.calendarView === "timeline" ? [["timeline", "timeline (now the agenda)"]] : [])]),
         pick("startPage", "studio opens on", inWindow() ? "each time the app opens." : "with a new link from the terminal.", [["dashboard", "home"], ["writeups", "write-ups"], ["import", "import"], ["competitions", "competitions"], ["practice", "practice"], ["calendar", "activity"], ["media", "media"]]),
       ]
     })),

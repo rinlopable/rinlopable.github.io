@@ -123,6 +123,34 @@ writeFileSync(join(sitep, ".gitignore"), "/drafts/\n/.studio/\ndata/activity/pri
 symlinkSync(join(REPO, "node_modules"), join(sitep, "node_modules"), "junction")
 const eighth = startStudio({ root: sitep, backupDir: join(base, "backups-site"), port: 0, now: () => NOW, build: async () => ({ ok: true, log: "" }) })
 put("cover.png", await terminal(["$ a made up cover", "nothing real in here"]))
+// the calendar: a made-up google calendar with every awkward case, on a day that does not move
+const planned = join(base, "planned")
+cpSync(join(root, "src"), join(planned, "src"), { recursive: true })
+calendarProject((path, content) => put(`planned/${path}`, typeof content === "string" ? content : JSON.stringify(content, null, 2)))
+const PLANNED_NOW = new Date("2026-12-24T02:00:00Z")
+type Ev = { uid: string; title: string; at: string; end?: string; more?: string[] }
+const ev = (uid: string, title: string, at: string, end?: string, more?: string[]): Ev => ({ uid: `${uid}@google.com`, title, at, end, more })
+const feedEvents: Ev[] = [
+  ev("lantern", "Lantern CTF 2027", "20261226T010000Z", "20261227T130000Z", ["LOCATION:online", "DESCRIPTION:bring snacks."]),
+  ev("reg", "[reg] Lantern CTF 2027", "20261225T155900Z"),
+  ev("wu", "[WU] Lantern CTF 2027", "20270103"),
+  ...["Alpha", "Bravo", "Cobalt", "Delta", "Ember"].map((name, n) => ev(name, `${name} CTF`, `20261228T0${n + 1}0000Z`, `20261228T0${n + 6}0000Z`)),
+  ev("night", "[Practice] web night", "20261222T113000Z", "20261222T130000Z", ["RRULE:FREQ=WEEKLY;COUNT=5"]),
+  ev("ghost", "Ghost CTF", "20261229T030000Z", "20261229T060000Z"),
+  ev("late", "[WRITE] night notes", "20261230T150000Z", "20261230T170000Z"),
+  ev("slow", "Slow Burn CTF", "20261201T000000Z", "20261231T100000Z"),
+  ev("door", "Open Door CTF", "20261223T000000Z", "20261225T000000Z"),
+]
+const ics = () => ["BEGIN:VCALENDAR", "VERSION:2.0", "X-WR-CALNAME:CTF", "X-WR-TIMEZONE:Asia/Makassar",
+  ...feedEvents.flatMap((e) => ["BEGIN:VEVENT", `UID:${e.uid}`, `DTSTART${e.at.length === 8 ? ";VALUE=DATE" : ""}:${e.at}`, ...(e.end ? [`DTEND:${e.end}`] : []), `SUMMARY:${e.title}`, ...(e.more ?? []), "END:VEVENT"]),
+  "END:VCALENDAR", ""].join("\r\n")
+// the made-up address lives in memory, never in the computer's own secret store
+const secretly = new Map<string, string>()
+const ninth = startStudio({
+  root: planned, backupDir: join(base, "backups-planned"), port: 0, now: () => PLANNED_NOW,
+  secrets: { get: async (o) => secretly.get(o.name) ?? null, set: async (o) => void secretly.set(o.name, o.value), delete: async (o) => secretly.delete(o.name) },
+  feed: (async () => new Response(ics())) as unknown as typeof fetch,
+})
 const browser = await openBrowser(join(base, "profile"))
 const DRAFT = `${url}#/edit/demo-ctf-2026/paper-boat`
 const FILE = "drafts/demo-ctf-2026/paper-boat/index.md"
@@ -188,7 +216,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
   ["navigation: every page opens, laptop and phone width, and nothing runs off the side", async (tab) => {
     for (const [width, height] of [[1366, 768], [1920, 1080], [390, 844]]) {
       await tab.size(width, height)
-      for (const [route, ready] of [["", ".home"], ["writeups", ".filters"], ["publishing", ".publishing"], ["new", "#f-title"], ["import", ".drop input"], ["competitions", ".records"], ["competition/demo-ctf-2026", ".solves"], ["competitions/add", ".entry"], ["competitions/new", "#k-name"], ["practice", ".records"], ["practice/new", "#p-name"], ["practice/add", ".entry"], ["practice/backlog", "#todo-names"], ["practice/sync", ".sync"], ["competition/demo-ctf-2026/ctfd", "#ctfd-token"], ["platform/picoctf", ".solves"], ["platform/cryptohack", ".records"], ["platform/portswigger/add", ".entry"], ["media", ".page.media"], ["calendar", ".cal-year"], ["calendar/look", ".tabs"], ["calendar/undated", ".tabs"], ["calendar/upcoming", ".page.up .tabs"], ["calendar/upcoming/discover", ".source"], ["calendar/upcoming/schedule", ".segments"], ["backups", ".path"], ["settings", ".settings form"], ["settings/connections", ".connection"], ["settings/editor", ".type-sample"], ["settings/privacy", ".open-list"], ["settings/backup", ".facts-list"], ["settings/about", ".facts-list"]]) {
+      for (const [route, ready] of [["", ".home"], ["writeups", ".filters"], ["publishing", ".publishing"], ["new", "#f-title"], ["import", ".drop input"], ["competitions", ".records"], ["competition/demo-ctf-2026", ".solves"], ["competitions/add", ".entry"], ["competitions/new", "#k-name"], ["practice", ".records"], ["practice/new", "#p-name"], ["practice/add", ".entry"], ["practice/backlog", "#todo-names"], ["practice/sync", ".sync"], ["competition/demo-ctf-2026/ctfd", "#ctfd-token"], ["platform/picoctf", ".solves"], ["platform/cryptohack", ".records"], ["platform/portswigger/add", ".entry"], ["media", ".page.media"], ["calendar", ".cal-year"], ["calendar/look", ".tabs"], ["calendar/undated", ".tabs"], ["calendar/upcoming", ".page.up .tabs"], ["calendar/upcoming/discover", ".source"], ["calendar/upcoming", ".kal"], ["calendar/upcoming/watchlist", ".up-actions"], ["backups", ".path"], ["settings", ".settings form"], ["settings/connections", ".connection"], ["settings/editor", ".type-sample"], ["settings/privacy", ".open-list"], ["settings/backup", ".facts-list"], ["settings/about", ".facts-list"]]) {
         await open(tab, route, ready)
         const wide = await tab.run("document.documentElement.scrollWidth - innerWidth")
         ok(wide <= 0, `#/${route} is ${wide}px too wide at ${width}px`)
@@ -861,87 +889,330 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await tab.size(1366, 768)
   }],
 
-  ["calendar: three views of the same days, with the same filters, by mouse and by keyboard", async () => {
+  ["calendar: the activity page, five views of what happened, with the same filters, by mouse and by keyboard", async () => {
     const tab = await openYear()
     const day = () => tab.run(`$("#day-title").firstChild.textContent`)
-    const press = (key: string, more = "") => tab.run(`void document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true, cancelable: true, ${more} }))`)
+    const press = (key: string) => tab.run(`void (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true, cancelable: true }))`)
+    const view = async (name: string) => {
+      await tab.run(`void $('[aria-label="${name} view"]').click()`)
+      await tab.until(`$(".cal-view").dataset.view === "${name}"`)
+    }
     await open(tab, "calendar/2026-05-04", ".cal-year")
     ok((await tab.run(`$$(".cal-year .cell").length`)) === 365, "the year is not complete")
     ok(!(await tab.run(`$$(".cal-year .cell").some((c) => !c.style.gridColumn)`)), "a day has no place in the grid")
     ok((await day()) === "04 may 2026", "the link to a day opened another one")
-    await shot(tab, "calendar-year")
-    await tab.run(`$$(".adds").forEach((d) => { d.open = true; d.scrollIntoView({ block: "end" }) })`)
-    ok((await tab.run(`$(".adds").textContent`)).includes("you logged 3. 2 of them are listed"), "the day does not say how it adds up")
-    await shot(tab, "calendar-day")
-    // an empty day answers too
-    await tab.click('[data-day="2026-05-20"]')
+    ok((await tab.run(`$('[aria-label="show completed"]').getAttribute("aria-pressed")`)) === "true", "activity should start with what is completed")
+    await shot(tab, "activity-year")
+    ok(await tab.run(`$$(".day-panel .day-group li").length > 0 && !$("#main").textContent.includes("[object")`), "the chosen day does not list what was done")
+    await tab.run(`$$(".adds").forEach((d) => { d.open = true })`)
+    ok((await tab.run(`$(".day-panel").textContent`)).includes("you logged 3. 2 of them are listed"), "the day does not say how it adds up")
+    await tab.run(`void $('[data-day="2026-05-20"]').click()`)
     await tab.until(`byText(".day-panel", "nothing on this day")`)
-    await shot(tab, "calendar-empty-day")
-    // the hint, then the arrow keys, also over the end of the year
     await tab.run(`void $('[data-day="2026-05-04"]').dispatchEvent(new PointerEvent("pointerover", { bubbles: true }))`)
     ok((await tab.run(`$(".cal-tip").hidden ? "" : $(".cal-tip").textContent`)).includes("4 activities"), "no hint on hover")
     await tab.run(`void $('[data-day="2026-05-20"]').focus()`)
     await press("ArrowRight")
     ok((await tab.run("document.activeElement.dataset.day")) === "2026-05-27", "arrow right should be one week in the year")
-    await tab.run(`void $('[data-day="2026-01-01"]').focus()`)
-    await press("ArrowUp")
-    ok((await tab.run("document.activeElement.dataset.day")) === "2025-12-31", "the arrows stop at new year")
     ok((await tab.run(`$$(".cal-year [tabindex='0']").length`)) === 1, "tab should stop at one day only")
-    await tab.click(".cal-nav button", "today")
-    ok((await day()) === "22 december 2026" || (await day()) === "22 dec 2026", "today is another day")
-    // filters stay on in every view
+    await tab.run(`void $('[aria-label="go to today"]').click()`)
+    ok((await day()).startsWith("22 dec"), "today is another day")
+
+    // filters stay on in every view, and the chosen day comes along
     await tab.run(`void ($(".cal-filters").open = true)`)
     await tab.run(`void (() => { const s = $('[aria-label="category"]'); s.value = "web"; s.dispatchEvent(new Event("change", { bubbles: true })) })()`)
     await tab.until(`byText(".blind", "studio doesn't guess")`)
-    await tab.click(".cal-top button", "timeline")
-    await tab.until(`$(".timeline")`)
+    await view("agenda")
     ok((await tab.run(`$('[aria-label="category"]').value`)) === "web", "the filter was lost")
-    await tab.click(".cal-filters .clear")
-    await tab.until(`$$(".timeline section").length > 10`)
-    await shot(tab, "calendar-timeline")
+    await tab.run(`void $(".cal-filters .clear").click()`)
+    await tab.until(`$$(".agenda-day").length > 10`)
+    await shot(tab, "activity-agenda")
+    await tab.type('.cal-filters [type="search"]', "drum notes")
+    await tab.until(`byText(".kal-agenda .kal-line", "Drum Notes")`)
+    await tab.run(`void byText(".kal-agenda .kal-line", "Drum Notes").click()`)
+    await tab.until(`$(".kal-pop .kal-links a[href^='#/edit/']")`)
+    await tab.run(`void $(".kal-close").click()`)
     await tab.type('.cal-filters [type="search"]', "hidden pico")
-    await tab.until(`$$(".timeline section").length === 3`)
+    await tab.until(`$$(".agenda-day").length === 3`)
     ok((await tab.run(`document.activeElement.type`)) === "search", "the search lost its focus")
-    await tab.click(".cal-filters .clear")
-    // jump to a month, and the day comes along to the next view
-    await tab.click(".cal-top button", "month")
-    await tab.run(`void (() => { const s = $('.cal-nav [aria-label="month"]'); s.value = "5"; s.dispatchEvent(new Event("change", { bubbles: true })) })()`)
-    await tab.click('[data-day="2026-05-02"]')
-    ok((await day()) === "02 may 2026", "the month did not open its day")
-    await shot(tab, "calendar-month")
-    await tab.click(".cal-top button", "public preview")
+    await tab.run(`void $(".cal-filters .clear").click()`)
+    await open(tab, "calendar/2026-05-02", ".day-panel, .kal-agenda")
+    await view("month")
+    await tab.until(`$('.day-cell[data-day="2026-05-02"][aria-selected="true"]')`)
+    ok((await day()) === "02 may 2026", "the chosen day did not come along")
+    await shot(tab, "activity-month")
+    await view("week")
+    ok(await tab.run(`$('.head-day[data-day="2026-05-02"]').getAttribute("aria-pressed") === "true"`), "the week lost the day")
+    await shot(tab, "activity-week")
+    await view("day")
+    ok(await tab.run(`$(".day-view .day-panel").textContent.includes("Demo CTF 2026")`), "the day view does not say what was done")
+    await shot(tab, "activity-day")
+
+    await view("month")
+    await tab.run(`void $('[aria-label="public preview"]').click()`)
     await tab.until(`byText(".banner", "what visitors get")`)
     ok(!(await tab.run(`$("#main").textContent.includes("Hidden Glass")`)), "a private name is in the public preview")
     ok((await tab.run(`$(".day-panel").textContent`)).includes("solved Paper Boat"), "the preview misses a public line")
-    await shot(tab, "calendar-public")
-    await tab.click(".cal-top button", "public preview")
+    await shot(tab, "activity-public")
+    await tab.run(`void $('[aria-label="public preview"]').click()`)
     await tab.until(`$(".cal-filters")`)
-    // for screen readers and the keyboard: enter goes to the day, escape comes back
-    await tab.run(`void $('[data-day="2026-05-03"]').click()`)
-    ok((await tab.run("document.activeElement.id")) === "day-title", "enter should bring you to the day")
+
+    // enter opens the day, escape comes back
+    await tab.run(`void $('.day-cell[data-day="2026-05-02"]').focus()`)
+    await press("Enter")
+    await tab.until(`$(".cal-view").dataset.view === "day"`)
     await press("Escape")
-    ok((await tab.run("document.activeElement.dataset.day")) === "2026-05-03", "escape should bring you back")
-    await tab.click("#theme")
-    await tab.run(`void ($("html").dataset.theme === "light" || $("#theme").click())`)
-    await shot(tab, "calendar-light-month")
-    await open(tab, "calendar/2026-05-04", ".cal-month")
-    await tab.click(".cal-top button", "year")
-    await tab.until(`$(".cal-year")`)
-    await shot(tab, "calendar-light")
-    await tab.click("#theme")
-    for (const [view, ready] of [["year", ".cal-year"], ["month", ".cal-month"], ["timeline", ".timeline"]]) {
-      await tab.click(".cal-top button", view)
-      await tab.until(`$("${ready}")`)
-      await phone(tab, `calendar-${view}`)
+    await tab.until(`$(".cal-view").dataset.view === "month" && document.activeElement.dataset.day === "2026-05-02"`)
+    for (const [key, name] of [["y", "year"], ["w", "week"], ["d", "day"], ["a", "agenda"], ["m", "month"]]) {
+      await tab.run(`void document.activeElement.blur()`)
+      await press(key)
+      await tab.until(`$(".cal-view").dataset.view === "${name}"`)
     }
-    await tab.size(390, 844)
-    await tab.run(`void document.documentElement.classList.add("collapsed")`)
-    await tab.click(".cal-top button", "year")
-    await tab.click('[data-day="2026-05-04"]')
-    await tab.run(`void $(".day-panel").scrollIntoView()`)
-    await shot(tab, "phone-calendar-day")
+    for (const name of ["year", "month", "week", "day", "agenda"]) {
+      await view(name)
+      await phone(tab, `activity-${name}`)
+    }
+    await view("year")
+    ok(!tab.problems.length, tab.problems.join("\n"))
+  }],
+
+  ["calendar views: upcoming from google, busy and empty days, details, reminders, sync, zones and every width", async () => {
+    // connected with a made-up address, the way the settings page does it
+    const at = new URL(ninth.link())
+    const headers: Record<string, string> = { origin: at.origin, "content-type": "application/json" }
+    const session = await (await fetch(`${at.origin}/api/session`, { method: "POST", headers, body: JSON.stringify({ code: at.hash.split("code=")[1] }) })).json() as { token: string; csrf: string }
+    Object.assign(headers, { authorization: `Bearer ${session.token}`, "x-studio-csrf": session.csrf })
+    const connected = await fetch(`${at.origin}/api/google/connect`, { method: "POST", headers, body: JSON.stringify({ address: `https://calendar.google.com/calendar/ical/dummy%40group.calendar.google.com/private-${"0".repeat(32)}/basic.ics` }) })
+    ok(connected.ok, `not connected: ${connected.status}`)
+
+    const tab = await signIn(ninth.link)
+    const press = (key: string) => tab.run(`void (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true, cancelable: true }))`)
+    const view = async (name: string) => {
+      await tab.run(`void $('[aria-label="${name} view"]').click()`)
+      await tab.until(`$(".cal-view").dataset.view === "${name}"`)
+    }
+    const pick = async (day: string) => {
+      await tab.run(`void ((i) => { i.value = "${day}"; i.dispatchEvent(new Event("change", { bubbles: true })) })($(".kal-pick"))`)
+      await tab.until(`$(".kal-pick").value === "${day}"`)
+    }
+    const set = (label: string, value: string) => tab.run(`void ((s) => { s.value = "${value}"; s.dispatchEvent(new Event("change", { bubbles: true })) })($('[aria-label="${label}"]'))`)
+    /** scrolls the whole page and names every control that something floating lies on top of */
+    const covered = () => tab.run(`(() => {
+      const found = new Set()
+      const controls = $$("#main :is(button, a, input, select, summary), #page-help").filter((e) => e.checkVisibility() && !e.closest(".time-scroll, .cal-year, .cal-month") && !(e.tagName !== "SUMMARY" && e.closest("details:not([open])")))
+      const floor = () => { const d = $("#dock"); return d && d.checkVisibility() ? d.getBoundingClientRect().top : innerHeight }
+      for (let y = 0; y <= document.documentElement.scrollHeight - innerHeight + 23; y += 24) {
+        scrollTo(0, y)
+        for (const e of controls) {
+          const r = e.getBoundingClientRect()
+          if (!r.width || r.top < 0 || r.bottom > floor()) continue
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+          if (hit && !e.contains(hit) && !hit.contains(e)) found.add((e.getAttribute("aria-label") || e.textContent.trim().slice(0, 24)) + " under " + (hit.id || hit.className))
+        }
+      }
+      // at the very end nothing stays stuck behind the bar at the bottom
+      for (const e of controls) if (e.getBoundingClientRect().top < innerHeight && e.getBoundingClientRect().bottom > floor() + 1) found.add((e.getAttribute("aria-label") || e.textContent.trim().slice(0, 24)) + " behind the bottom bar")
+      scrollTo(0, 0)
+      return [...found]
+    })()`) as Promise<string[]>
+    const boxesOf = (of: string) => tab.run(`$$("${of}").map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom] })`) as Promise<number[][]>
+    const apart = (boxes: number[][]) => boxes.every((a, i) => boxes.every((b, j) => i === j || a[1] <= b[0] + 1 || b[1] <= a[0] + 1 || a[3] <= b[2] + 1 || b[3] <= a[2] + 1))
+    const pressed = (label: string) => tab.run(`$('[aria-label="${label}"]').getAttribute("aria-pressed") === "true"`)
+    const zone = async (value: string) => {
+      await tab.run(`void $('[aria-label="time zone and week"]').click()`)
+      await set("time zone on screen", value)
+      await tab.run(`void $(".kal-close").click()`)
+    }
+
+    await open(tab, "calendar/upcoming", ".kal")
+    ok(await pressed("agenda view"), "upcoming should start with the agenda")
+    ok(await pressed("show scheduled"), "upcoming should start with what is scheduled")
+    await zone("site")
+    await tab.until(`byText(".cal-top", "WITA")`)
+    const dates = await tab.run(`$$(".agenda-date").map((b) => b.dataset.day)`) as string[]
+    ok(dates[0] === "2026-12-24" && dates.join() === [...dates].sort().join(), `the agenda is not in order: ${dates.join()}`)
+    ok((await tab.run(`$$('.kal-agenda .kal-line.t-practice').length`)) >= 4, "a weekly session did not repeat")
+    ok(!(await tab.run(`$(".kal-agenda").textContent.includes("[Practice]")`)), "a prefix is in the list")
+    ok(await tab.run(`$$(".agenda-day").every((d) => { const [a, l] = [d.querySelector(".agenda-date").getBoundingClientRect(), d.querySelector(".kal-lines").getBoundingClientRect()]; return a.right <= l.left && Math.abs(a.top - l.top) < 20 })`), "the agenda date is not in its own column on the left")
+    ok(await tab.run(`$(".on-now") && $(".on-now").textContent.includes("Open Door CTF")`), "what is running is not said")
+
+    await view("month")
+    await pick("2026-12-28")
+    ok(await tab.run(`$$(".k-more").length > 0`), "a crowded day hides nothing behind more")
+    ok(await tab.run(`$$(".through").length > 0`), "a month-long competition has no mark on its days")
+    ok(await tab.run(`$$(".week-row .ev-name").some((n) => n.textContent.includes("Lantern CTF 2027"))`), "no names in the month")
+    ok(await tab.run(`$(".day-panel .kal-summary").textContent.includes("competition")`), "the chosen day has no summary")
+    await tab.run(`void $(".k-more").click()`)
+    await tab.until(`$(".kal-pop .kal-line")`)
+    await press("Escape")
+    await tab.run(`void $(".kal-pop")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`)
+    await tab.until(`!$(".kal-pop")`)
+
+    await view("week")
+    ok(apart(await boxesOf(".hours-col .k-block, .hours-col .k-stack")), "boxes cover each other in the week")
+    // five hours look like five hours, however crowded
+    ok(Math.abs((await tab.run(`byText(".hours-col .k-block", "Alpha CTF").getBoundingClientRect().height`) as number) - 228) < 2, "an overlapping event lost its length in the week")
+    const hidden = Number(await tab.run(`$(".k-stack b").textContent.slice(1)`))
+    ok(hidden >= 2, "a crowded hour is not grouped in the week")
+    await tab.run(`void $(".k-stack").focus()`)
+    await tab.run(`void $(".k-stack").click()`)
+    await tab.until(`$(".kal-pop .kal-line")`)
+    ok((await tab.run(`$$(".kal-pop .kal-line").length`)) === hidden, "the grouped list is not complete")
+    await tab.run(`void $(".kal-pop").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`)
+    ok(await tab.run(`!$(".kal-pop") && document.activeElement.classList.contains("k-stack")`), "escape did not come back to the group")
+    await view("day")
+    const boxes = await boxesOf(".k-block")
+    ok(boxes.length >= 5, "the day does not show them all")
+    ok(apart(boxes), "blocks cover each other in the day view")
+    await pick("2026-12-30")
+    ok(await tab.run(`!!$(".k-block.cut-bottom")`), "a session past midnight does not say it goes on")
+    await pick("2026-12-31")
+    ok(await tab.run(`!!$(".k-block.cut-top") || $$(".all-day .ev").some((e) => e.textContent.includes("night notes"))`), "the morning after misses it")
+    await pick("2026-12-24")
+    ok(await tab.run(`!!$(".now-line") && !!$(".now-time")`), "no line for now")
+
+    // details of a session: the name google has, what is yours, and quick capture
+    await view("agenda")
+    await tab.run(`void $(".kal-agenda .kal-line.t-practice").click()`)
+    await tab.until(`$(".kal-pop")`)
+    ok(await tab.run(`$(".kal-pop").textContent.includes("[Practice] web night") && $(".kal-pop").textContent.includes("read only")`), "the original title or the read only note is missing")
+    await set("remind me before it starts", "1440")
+    await tab.until(`byText(".notice", "you will be reminded")`)
+    await tab.run(`void $(".kal-pop .kal-capture").click()`)
+    await tab.until(`location.hash === "#/capture" && $("#c-kind input, .capture")`)
+    ok(await tab.run(`$$(".capture input[type=radio]").some((i) => i.checked && i.value === "practice")`), "a practice session should capture as practice")
+
+    // a competition: the event is filled in, the kind is not chosen for you
+    await open(tab, "calendar/upcoming", ".kal")
+    await tab.run(`void byText(".kal-line.t-comp", "Alpha CTF").click()`)
+    await tab.until(`$(".kal-pop")`)
+    await shot(tab, "upcoming-details")
+    await tab.run(`void $(".kal-pop .kal-capture").click()`)
+    await tab.until(`location.hash === "#/capture" && $(".capture")`)
+    ok(!(await tab.run(`$$(".capture input[name=c-kind]").some((i) => i.checked)`)), "how it was solved was chosen for you")
+    await tab.run(`void $(".capture input[value=competition]").click()`)
+    await tab.until(`$$(".capture input").some((i) => i.value === "Alpha CTF")`)
+
+    // another zone moves times, never days without a clock time. sunday can start the week
+    await open(tab, "calendar/upcoming", ".kal")
+    await view("agenda")
+    const lantern = () => tab.run(`byText(".kal-line.t-comp", "Lantern CTF 2027").querySelector(".kal-time").textContent`) as Promise<string>
+    const here = await lantern()
+    await zone("UTC")
+    await tab.until(`byText(".cal-top", "UTC")`)
+    ok((await lantern()) !== here, "the times did not move with the zone")
+    ok(await tab.run(`$('.agenda-date[data-day="2027-01-03"]') !== null`), "a day without a clock time moved")
+    await zone("site")
+    await view("week")
+    await tab.run(`void $('[aria-label="time zone and week"]').click()`)
+    await set("a week starts on", "sunday")
+    await tab.run(`void $(".kal-close").click()`)
+    await tab.until(`new Date($(".head-day").dataset.day).getUTCDay() === 0`)
+    await tab.run(`void $('[aria-label="time zone and week"]').click()`)
+    await set("a week starts on", "monday")
+    await tab.run(`void $(".kal-close").click()`)
+    await tab.until(`new Date($(".head-day").dataset.day).getUTCDay() === 1`)
+
+    // after a sync the new event is there, and the day, the filters and the scroll stayed
+    await pick("2026-12-28")
+    await tab.run(`void ($(".cal-filters").open = true)`)
+    await set("source", "google")
+    await tab.run(`void ($(".time-scroll").scrollTop = 120)`)
+    feedEvents.push(ev("fresh", "Fresh Fig CTF", "20261229T050000Z", "20261229T080000Z"))
+    // and one that is called off at google meanwhile
+    feedEvents.find((e) => e.title === "Ghost CTF")!.more = ["STATUS:CANCELLED"]
+    await tab.run(`void $("#google-sync").click()`)
+    await tab.until(`$$(".ev-name").some((n) => n.textContent.includes("Fresh Fig CTF"))`)
+    ok((await tab.run(`$(".kal-pick").value`)) === "2026-12-28", "the chosen day was lost")
+    ok((await tab.run(`$('[aria-label="source"]').value`)) === "google", "the filter was lost")
+    ok((await tab.run(`$(".time-scroll").scrollTop`)) === 120, "the scroll was lost")
+    await tab.run(`void $(".cal-filters .clear").click()`)
+    await pick("2026-12-29")
+    ok(await tab.run(`$$(".ev.is-off .ev-name").some((n) => n.textContent.includes("Ghost CTF"))`), "a cancelled one does not look cancelled")
+    // called off: no reminder to set, nothing counting down
+    await tab.run(`void byText(".ev.is-off", "Ghost CTF").click()`)
+    await tab.until(`$(".kal-pop")`)
+    ok(await tab.run(`$(".kal-pop").textContent.includes("no reminder and no countdown") && !$('.kal-pop [aria-label^="remind me"]') && !$(".kal-pop .soon")`), "a cancelled one still offers a reminder or counts down")
+    await tab.run(`void byText(".kal-pop .kal-links a", "competition details").click()`)
+    await tab.until(`byText("#main .comp-name", "Ghost CTF")`)
+    ok(!/ · in \d/.test(await tab.run(`$("#main").textContent`) as string), "its page still counts down")
+
+    // what is planned is never counted as done
+    await open(tab, "calendar", ".kal")
+    await view("year")
+    await pick("2026-12-24")
+    ok(await pressed("show completed"), "activity should start with what is completed")
+    const counted = () => tab.run(`$(".year-stats").textContent.replace(/\\. scheduled.*/, "")`) as Promise<string>
+    const done = await counted()
+    ok(/^\d+ active days? · \d+ solves? · \d+ competitions? played · \d+ write-ups?$/.test(done), `no summary of the year: ${done}`)
+    ok(await tab.run(`(() => { const [all, heat, day] = [$(".year-view"), $(".cal-year-box"), $(".year-view .day-panel")].map((e) => e.getBoundingClientRect()); return heat.width > all.width - 2 && day.top >= heat.bottom })()`), "the year is not full width with the day below")
+    await tab.run(`void $('[aria-label="show both"]').click()`)
+    await tab.until(`$$(".cell[data-plan]").length > 0`)
+    ok((await counted()) === done, "something planned was counted")
+    await shot(tab, "activity-year-both")
+    await tab.run(`void $('[aria-label="show scheduled"]').click()`)
+    ok(await tab.run(`$$(".cal-year .cell[data-level]:not([data-level='0'])").length === 0 && $$(".cell[data-plan]").length > 0 && $(".year-stats").textContent.includes("not counted") && !$(".year-view .day-total")`), "looking at plans still shows what was done")
+    await tab.run(`void $('[aria-label="show completed"]').click()`)
+    ok(await tab.run(`$$(".cell[data-plan]").length === 0`), "plans are on a year of completed things")
+    // the calendar's own filters count too
+    await tab.run(`void ($(".cal-filters").open = true)`)
+    await set("source", "google")
+    ok((await counted()).startsWith("0 active days"), "the summary ignores the source filter")
+    await tab.run(`void $(".cal-filters .clear").click()`)
+    ok((await counted()) === done, "clearing did not bring the summary back")
+
+    await open(tab, "", ".coming li")
+    ok(await tab.run(`$(".coming").textContent.includes("web night") && $(".coming").textContent.includes("practice")`), "home does not say the next session")
+    await shot(tab, "home-sessions")
+
+    // every view, at five widths, in both themes
+    await open(tab, "calendar/upcoming", ".kal")
+    await pick("2026-12-28")
+    await tab.run(`void ($(".cal-filters").open = false)`)
+    for (const theme of ["dark", "light"]) {
+      await tab.run(`void (document.documentElement.dataset.theme = "${theme}")`)
+      for (const [width, height] of [[320, 700], [390, 844], [768, 1024], [1366, 768], [1920, 1080]]) {
+        await tab.size(width, height)
+        for (const name of ["year", "month", "week", "day", "agenda"]) {
+          await view(name)
+          await Bun.sleep(80)
+          const wide = await tab.run("document.documentElement.scrollWidth - innerWidth")
+          ok(wide <= 0, `${name} is ${wide}px too wide at ${width}px, ${theme}`)
+          await tab.run(`void scrollTo(0, 0)`)
+          await shot(tab, `${name}-${width}-${theme}`)
+          await tab.run(`void $(".cal-top").scrollIntoView()`)
+          await shot(tab, `at-${name}-${width}-${theme}`)
+          if (theme === "dark" && width <= 1366) {
+            const under = await covered()
+            ok(!under.length, `${name} at ${width}px: ${under.join("; ")}`)
+          }
+        }
+        if (width === 390) {
+          await view("week")
+          ok(await tab.run(`(() => { const [h, s] = [$(".head-day"), $(".time-scroll")]; const n = (s.clientWidth - 40) / h.offsetWidth; return n > 2.8 && n < 3.2 && s.scrollWidth > s.clientWidth })()`), "the phone week is not three days you can swipe")
+          await view("month")
+          ok(await tab.run(`$$(".dots i").length > 0 && getComputedStyle($(".week-row > .ev")).display === "none"`), "the phone month should show dots and a list")
+          await view("agenda")
+          await tab.run(`void $(".kal-agenda .kal-line").click()`)
+          await tab.until(`$(".kal-pop")`)
+          ok(await tab.run(`(() => { const r = $(".kal-pop").getBoundingClientRect(); return r.left === 0 && Math.abs(r.bottom - innerHeight) < 2 })()`), "the details are not a sheet on a phone")
+          await shot(tab, `sheet-390-${theme}`)
+          await tab.run(`void $(".kal-close").click()`)
+        }
+      }
+    }
+    await tab.run(`void delete document.documentElement.dataset.theme`)
     await tab.size(1366, 768)
     ok(!tab.problems.length, tab.problems.join("\n"))
+
+    // a studio with nothing in it says so
+    const empty = await signIn(seventh.link)
+    await open(empty, "calendar/upcoming", ".kal")
+    ok(await empty.run(`$(".cal-view").textContent.includes("nothing here")`), "an empty agenda says nothing")
+    for (const name of ["month", "week", "day", "year"]) {
+      await empty.run(`void $('[aria-label="${name} view"]').click()`)
+      await empty.until(`$(".cal-view").dataset.view === "${name}" && !$(".cal-view .ev")`)
+    }
+    ok(!empty.problems.length, empty.problems.join("\n"))
   }],
 
   ["calendar: log, look at it, save, undo, and a tab that is behind", async () => {
@@ -1466,7 +1737,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     ok(!tab.problems.length, tab.problems.join("\n"))
   }],
 
-  ["upcoming: watchlist, discover, schedule, one competition, reminders, files and the dashboard", async () => {
+  ["upcoming: watchlist, discover, the calendar, one competition, reminders, files and the dashboard", async () => {
     const tab = await openAhead()
     const html = "document.documentElement.dataset"
     const list = () => JSON.parse(readFileSync(join(ahead, "data/activity/private/upcoming.json"), "utf8")).events as { id: string; name: string; status: string; reminders?: unknown[]; competition?: string; start?: string; notes?: string }[]
@@ -1489,17 +1760,17 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     ok(await tab.run(`["live now", "next competition", "registration closes", "write-ups due", "schedule overlap"].every((t) => $(".coming").textContent.includes(t))`), "the dashboard does not say what is ahead")
     await views("dashboard")
 
-    await open(tab, "calendar/upcoming", ".comps .comp")
+    await open(tab, "calendar/upcoming/watchlist", ".comps .comp")
     ok(await tab.run(`$(".reminders") && $(".reminders").textContent.includes("missed")`), "no reminders, or nothing missed")
     await views("watchlist")
     // folded on a phone until you say otherwise, and your choice is kept
     await tab.size(390, 844)
-    await open(tab, "calendar/upcoming", ".reminders")
+    await open(tab, "calendar/upcoming/watchlist", ".reminders")
     ok(!(await tab.run(`$(".reminders").open`)), "the reminders should start folded on a phone")
     await tab.size(1366, 768)
-    await open(tab, "calendar/upcoming", ".reminders")
+    await open(tab, "calendar/upcoming/watchlist", ".reminders")
     await tab.click(".reminders summary")
-    await open(tab, "calendar/upcoming", ".reminders")
+    await open(tab, "calendar/upcoming/watchlist", ".reminders")
     ok(!(await tab.run(`$(".reminders").open`)), "folding was forgotten")
     await tab.click(".reminders summary")
     await tab.until(`$(".reminders").open`)
@@ -1531,13 +1802,9 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await tab.type('.up-filters [type="search"]', "")
     await tab.until(`$$(".comps .comp").length === 3`)
 
-    await open(tab, "calendar/upcoming/schedule", ".segments")
-    ok(await tab.run(`$(".clashes").textContent.includes("overlaps for 14 hours with")`), "the overlap is not said")
-    await views("agenda")
-    await tab.click(".segments button", "month")
-    await tab.until(`$(".up-month [data-clash]")`)
-    await views("month")
-    await tab.click(".segments button", "agenda")
+    await open(tab, "calendar/upcoming", ".kal")
+    ok(await tab.run(`$(".up-clashes").textContent.includes("overlaps for 14 hours with")`), "the overlap is not said")
+    await views("calendar")
 
     await open(tab, "calendar/upcoming/e/next", ".up-facts")
     ok(await tab.run(`$(".banner").textContent.includes("ctftime says something else")`), "the news is not said")
@@ -1570,7 +1837,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await tab.until(`byText(".notice", "added to your watchlist")`)
     ok(list().some((e) => e.name === "Quiet Orchard CTF" && e.start === "2026-12-26"), "a day without a time should stay a day")
 
-    await open(tab, "calendar/upcoming", ".up-actions")
+    await open(tab, "calendar/upcoming/watchlist", ".up-actions")
     await tab.upload('.up-actions input[type="file"]', join(base, "new.ics"))
     await tab.until(`byText("dialog .takes", "Fig Leaf CTF")`)
     await Bun.sleep(320); await shot(tab, "up-import")
@@ -1602,11 +1869,11 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     ok(records.length === 1 && records[0].solves.length === 0 && one("past").competition, "a record without solves, linked")
     ok(!existsSync(join(ahead, "data/activity/manual.json")), "activity was recorded")
 
-    await open(tab, "calendar/upcoming", ".comps .comp")
+    await open(tab, "calendar/upcoming/watchlist", ".comps .comp")
     ok(await tab.run(`$$("#main :is(input:not([type=file]), select, textarea)").every((e) => e.labels?.length || e.ariaLabel)`), "a field without a name")
     ok(await tab.run(`getComputedStyle($(".page.up .view")).animationName`) === "none" || await tab.run(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), "movement despite the system setting")
     await tab.run(`void (${html}.motion = "reduce")`)
-    await open(tab, "calendar/upcoming/schedule", ".segments")
+    await open(tab, "calendar/upcoming/discover", ".source")
     ok(await tab.run(`getComputedStyle($(".page.up .view")).animationName`) === "none", "movement although you asked for less")
     ok(!tab.problems.length, tab.problems.join("\n"))
   }],
@@ -2583,16 +2850,16 @@ steps.push(["google calendar: connect, keep in step, what came in, what left, di
   await tab.run(`void ($("#google-every").value = "30", $("#google-every").dispatchEvent(new Event("change")))`)
   await tab.until(`$("#main .notice")?.textContent.includes("saved") && $("#google-every").value === "30"`)
 
-  await open(tab, "calendar/upcoming", ".google-sessions")
+  await open(tab, "calendar/upcoming/watchlist", ".google-sessions")
   ok(await tab.run(`$$(".google-sessions .session").length === 2 && $(".comps .comp .badges").textContent.includes("google") && $(".google-status").textContent.includes("synced")`), "what came in is not shown")
   await unseen()
   await clear("upcoming")
-  await open(tab, "calendar/upcoming/schedule", ".segments")
-  await clear("schedule")
+  await open(tab, "calendar/upcoming", ".kal")
+  await clear("calendar")
 
   // moved in google, a session deleted there
   events = [lantern("20261226T030000Z"), ...rest]
-  await open(tab, "calendar/upcoming", ".google-sessions")
+  await open(tab, "calendar/upcoming/watchlist", ".google-sessions")
   await tab.click("#google-sync")
   await tab.until(`$(".google-needs")?.textContent.includes("heap notes")`)
   await clear("needs-you")
@@ -2604,7 +2871,7 @@ steps.push(["google calendar: connect, keep in step, what came in, what left, di
 
   // offline: what was read stays, and the reason is said without the address
   offline = true
-  await open(tab, "calendar/upcoming", ".google-sessions")
+  await open(tab, "calendar/upcoming/watchlist", ".google-sessions")
   await tab.click("#google-sync")
   await tab.until(`$(".google-status .problem")?.textContent.includes("could not reach google")`)
   ok(await tab.run(`$$(".google-sessions .session").length === 2 && $$(".comps .comp").length === 1`), "going offline lost something")
