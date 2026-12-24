@@ -42,6 +42,8 @@ export function linked(base: string, path: string) {
 
 export const PRIVATE_DIR = "data/activity/private/"
 export const CONTENT_ROOTS = ["drafts", "src/content/writeups", "src/content/projects", "data"]
+/** the one note of studio's own that is worth keeping: which drafts were captured, and where they stand */
+export const CAPTURES = ".studio/captures.json"
 
 const TEMPORARY = /~$|\.(tmp|swp|bak|studio-tmp)$|^(thumbs\.db|desktop\.ini)$/i
 /** the one kind of picture kept in data/: your social card */
@@ -53,6 +55,7 @@ const CREDENTIAL = /\.(har|pem|key)$|token|cookie|credential|password|secret/i
 /** the one rule for what a backup holds, what a restore may write and what studio may change */
 export function isContent(path: string) {
   if (!safePath(path)) return false
+  if (path === CAPTURES) return true
   const parts = path.split("/")
   if (parts.some((p) => p.startsWith(".")) || TEMPORARY.test(parts.at(-1)!)) return false
 

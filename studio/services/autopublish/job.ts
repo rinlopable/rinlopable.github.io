@@ -13,7 +13,7 @@ import { Conflict, sha256, writeAtomic } from "../../server/store"
 import { Invalid, requireIgnored } from "../backup"
 import { HIDDEN, look as picture, telling } from "../media/image"
 import { type Build, pendingPublish, plan as planLocal, publish, type Request as Ask } from "../publish"
-import { checkLive, markPushed, publishingView } from "../publishing"
+import { checkLive, markPushed, publishingView, unusedImages } from "../publishing"
 import { type Get, onlyTo } from "../sync/net"
 import { find } from "../writeups"
 import * as g from "./git"
@@ -161,6 +161,8 @@ export function createAutopublish({ root, backupDir, now, git, get, build, quick
       const state = await g.ready(git, root, where)
       head = state.head
       await g.inStep(git, state.head, state.tip)
+      // a new address takes the whole folder along, also what no text shows
+      const stray = unusedImages(root, found.changes.filter((c) => c.after !== null).map((c) => c.path), found.local?.changes)
       for (const change of found.changes) {
         const { path, after } = change
         if (!allowed(path)) {
@@ -168,6 +170,10 @@ export function createAutopublish({ root, backupDir, now, git, get, build, quick
           continue
         }
         const committed = (await g.blobAt(git, head, path))?.blob ?? null
+        if (committed === null && stray.has(path)) {
+          found.warnings.push(`${path} is not shown by any published text, so it is not sent and stays on this computer`)
+          continue
+        }
         const next = after === null ? null : await g.blobOf(git, path, after)
         // the write-up's own review starts from what is on disk, so that has to be what was pushed
         if (!ask.all && committed !== (change.before === null ? null : await g.blobOf(git, path, change.before))) {

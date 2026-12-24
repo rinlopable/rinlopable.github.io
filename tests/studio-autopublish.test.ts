@@ -152,6 +152,16 @@ describe("turning it on", () => {
 describe("the plan", () => {
   beforeEach(enable)
 
+  test("a picture no text shows is not sent, not even along with a new address", async () => {
+    await publishNow()
+    put(`${PUB}/one/assets/private-shot.png`, "never for anyone")
+    const found = await plan({ id: "demo/one", action: "update", slug: "uno" })
+    const paths = found.files.map((f: any) => f.path)
+    expect(paths).toContain(`${PUB}/uno/assets/a.png`)
+    expect(paths.filter((p: string) => p.includes("private-shot"))).toEqual([])
+    expect(found.warnings.join()).toContain("private-shot.png")
+  })
+
   test("lists exactly what becomes public and changes nothing", async () => {
     const found = await plan()
     expect(found.blockers).toEqual([])

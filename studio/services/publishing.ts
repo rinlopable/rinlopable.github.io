@@ -15,6 +15,7 @@ import { type Get, onlyTo } from "./sync/net"
 import { Invalid } from "./backup"
 import { readBody } from "./checks"
 import { statistics } from "./dashboard"
+import { pathOf, usesIn } from "./media/refs"
 import { listWriteups, PUBLISHED, solveList } from "./writeups"
 
 /** the only folders a commit is ever suggested from */
@@ -103,6 +104,29 @@ export function commandsFor(pending: Pending[], message: string) {
 const isDraft = (root: string, p: Pending) =>
   p.change !== "remove" && p.path.startsWith("src/content/") && p.path.endsWith(".md") && /^---\r?\n(?:(?!---).*\r?\n)*?draft:\s*true\b/.test(readFileSync(join(root, p.path), "utf8"))
 
+const PICTURE = /\.(png|jpe?g|gif|webp|svg|avif)$/i
+
+/**
+ * Which of these pictures, among the public write-ups, no published text shows or
+ * links to. `changes` is what is about to be written, so the answer is about the
+ * text as it will be. A text that cannot be read shows nothing.
+ */
+export function unusedImages(root: string, paths: string[], changes: Map<string, Buffer | null> = new Map()) {
+  const asked = paths.filter((p) => p.startsWith(`${PUBLISHED}/`) && PICTURE.test(p))
+  if (!asked.length) return new Set<string>()
+  const used = new Set<string>()
+  for (const path of new Set([...files(root, PUBLISHED), ...changes.keys()])) {
+    if (!path.startsWith(`${PUBLISHED}/`) || !path.endsWith(".md")) continue
+    const content = changes.has(path) ? changes.get(path) : existsSync(join(root, path)) ? readFileSync(join(root, path)) : null
+    const text = content?.toString("utf8")
+    if (!text || /^\uFEFF?---\r?\n(?:(?!---).*\r?\n)*?draft:\s*true\b/.test(text)) continue
+    try {
+      for (const use of usesIn(text)) used.add(pathOf(path.slice(0, path.lastIndexOf("/")), use.target).toLowerCase())
+    } catch {}
+  }
+  return new Set(asked.filter((p) => !used.has(p.toLowerCase())))
+}
+
 const folderOf = (path: string) => (path.endsWith("/index.md") ? path.slice(0, -"index.md".length) : null)
 const belongs = (article: string, path: string) => path === article || (folderOf(article) !== null && path.startsWith(folderOf(article)!))
 
@@ -110,7 +134,9 @@ export function publishingView(root: string, now: Date) {
   const state = publishingState(root, now)
   const differs = pendingOf(state, current(root))
   const held = differs.filter((p) => isDraft(root, p)).map((p) => p.path)
-  const pending = differs.filter((p) => !held.includes(p.path))
+  // a picture that was pasted and taken out again, or dropped there by hand
+  const unused = [...unusedImages(root, differs.filter((p) => p.change !== "remove").map((p) => p.path))]
+  const pending = differs.filter((p) => !held.includes(p.path) && !unused.includes(p.path))
   const writeups = listWriteups(root)
   const taken = new Set<string>()
   const sent = sentByStudio(root)
@@ -165,6 +191,7 @@ export function publishingView(root: string, now: Date) {
     others: [...Map.groupBy(others, (p) => kind(p.path))].map(([label, list]) => ({ label, n: list.length })),
     commands: commandsFor(pending, message),
     held,
+    unused,
     articles,
     site: config.site!,
   }

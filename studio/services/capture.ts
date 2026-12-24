@@ -8,11 +8,12 @@ import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { createStore, sha256, writeAtomic } from "../server/store"
 import { Invalid, requireIgnored } from "./backup"
+import { nameKey } from "../app/capture-match.js"
 import { joinDocument, patchFrontmatter, splitDocument } from "./frontmatter"
 import { eventCalled } from "./import/metadata"
 import { slugOf } from "./import/sections"
 import { readState } from "./practice/service"
-import { check, createWriteup, eventChoices, find, listWriteups, taken, writable } from "./writeups"
+import { check, createWriteup, eventChoices, find, listWriteups, moveWriteup, solveList, taken, writable } from "./writeups"
 
 const LIST = ".studio/captures.json"
 export const KINDS = ["practice", "competition", "archive", "unsure"] as const
@@ -77,7 +78,7 @@ function placeOf(root: string, ask: Ask) {
   const known = eventCalled(name, eventChoices(root))
   const folder = known?.slug ?? slugOf(name)
   if (!folder) throw new Invalid("that event name makes no address. write it with a few latin letters")
-  return { folder, name: known?.name ?? name, kind: "competition" }
+  return { folder, name: known?.name ?? name, kind: ask.kind === "unsure" ? "platform" : "competition" }
 }
 
 export function startCapture(root: string, ask: Ask, now: Date): { id: string | null; resumed: boolean } {
@@ -130,4 +131,52 @@ export function finishCapture(root: string, key: string, state: State) {
   one(root, key)
   if (!STATES.includes(state)) throw new Invalid("choose where you are with it")
   change(root, key, { state })
+}
+
+/** where an event-less capture waits. nothing is published from here */
+export const LOOSE = "captures"
+export const HOW = ["competition", "archive", "practice"] as const
+export type How = (typeof HOW)[number]
+
+/** the event and address to offer for a capture. every part of it can be changed */
+export function suggestPlace(root: string, id: string) {
+  const doc = find(root, id)
+  const capture = all(root).find((c) => c.id === id)
+  const [folder, slug] = id.split("/")
+  const events = eventChoices(root)
+  const solved = solveList(root).find((s) => nameKey(s.name) === nameKey(doc.title))
+  const said = capture?.event?.trim() || (capture?.kind === "practice" ? capture.platform : "") || (folder === LOOSE ? solved?.event : doc.group.name) || ""
+  const event = capture?.kind === "archive" && capture.year && said && !said.includes(capture.year) ? `${said} ${capture.year}` : said
+  return { id, event, slug, events: events.filter((e) => e.slug !== LOOSE).map((e) => e.name) }
+}
+
+/**
+ * Gives a private draft its event and address. The text, the pictures and the
+ * solve it belongs to go along. Everything is checked before anything is written.
+ */
+export function placeCapture(root: string, id: string, to: { event: string; slug: string; how?: How }) {
+  const doc = find(root, id)
+  if (doc.status !== "draft" || !doc.inPlace || !doc.folder) throw new Invalid("only a private draft can be moved")
+  const said = to.event?.trim() ?? ""
+  if (!said) throw new Invalid("which event or platform is it from?")
+  const events = eventChoices(root)
+  const known = events.find((e) => e.slug === said) ?? eventCalled(said, events)
+  const folder = known?.slug ?? slugOf(said)
+  if (!folder || folder === LOOSE) throw new Invalid("that name makes no address. write it with a few latin letters")
+  const slug = to.slug?.trim() ?? ""
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new Invalid("the slug needs lowercase letters, numbers and dashes")
+  const next = `${folder}/${slug}`
+  if (next !== id && taken(root, next)) throw new Invalid(`there is already a write-up at ${next}`)
+  const fresh = !events.some((e) => e.slug === folder && e.hasFolder)
+  if (fresh && !known && !HOW.includes(to.how!)) throw new Invalid("was it a competition or practice?")
+
+  if (fresh) {
+    const kind = to.how === "practice" ? "platform" : "competition"
+    createStore(root).write(writable(root, `drafts/${folder}/event.yaml`), `${patchFrontmatter(`kind: ${kind}`, { name: known?.name ?? said })}\n`, { expect: null })
+  }
+  if (to.how === "archive") setHead(root, id, { archive: true })
+  const moved = moveWriteup(root, id, { event: folder, slug, hash: createStore(root).hash(doc.path)! })
+  const list = all(root)
+  if (list.some((c) => c.id === id)) keep(root, list.map((c) => (c.id === id ? { ...c, id: moved, event: known?.name ?? said } : c)))
+  return moved
 }

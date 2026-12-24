@@ -19,7 +19,7 @@ import { calendarPage, refreshCalendar } from "./calendar.js"
 import { comingUp, editForm, refreshUpcoming } from "./upcoming.js"
 import { homePage } from "./home.js"
 import { publishingPage } from "./publishing.js"
-import { mediaImagePage, mediaPage, refreshMedia } from "./media.js"
+import { mediaImagePage, mediaPage, refreshMedia, unusedPage } from "./media.js"
 import { refreshStatistics, statisticsPage } from "./statistics.js"
 import { lookForUpdates, syncPage, syncReviewPage } from "./sync.js"
 import { settingsPage } from "./settings.js"
@@ -300,6 +300,7 @@ async function show() {
     else if (route.startsWith("#/platform/")) await platformPage(decodeURIComponent(route.slice(11)))
     else if (route.startsWith("#/calendar")) await calendarPage()
     else if (route === "#/media") await mediaPage()
+    else if (route === "#/media/unused") await unusedPage()
     else if (route.startsWith("#/media/")) await mediaImagePage(decodeURIComponent(route.slice(8)))
     else if (route.startsWith("#/statistics")) await statisticsPage()
     else if (/^#\/site(\/|$)/.test(route)) await sitePage()

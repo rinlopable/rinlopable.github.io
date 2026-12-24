@@ -1,7 +1,7 @@
 // Quick capture: note a challenge while you are on it. It becomes a private draft,
 // so "write it up" later is only opening it. What you typed, pictures included, is
 // kept in this browser until studio says it is saved.
-import { matches } from "./capture-match.js"
+import { matches, nameKey } from "./capture-match.js"
 import { addPictures, markdownFor, pictureFiles, picturePicker } from "./media-tools.js"
 import { review } from "./save-preview.js"
 import { api, confirmation, el, $, go, notice, remember, send } from "./ui.js"
@@ -136,7 +136,7 @@ export async function capturePage() {
     }
     where.replaceChildren(
       el("div", { class: "field" }, el("label", { for: "c-event" }, form.kind === "unsure" ? "event, if any" : "event"),
-        el("input", { id: "c-event", list: "c-events", autocomplete: "off", value: form.event, oninput: (e) => { form.event = e.target.value; touched(); drawSaying() } }),
+        el("input", { id: "c-event", list: "c-events", autocomplete: "off", value: form.event, oninput: (e) => { form.event = e.target.value; touched(); drawFound(); drawSaying() } }),
         el("datalist", { id: "c-events" }, events.map((e) => el("option", { value: e })))),
       form.kind === "archive" && el("div", { class: "field year" }, el("label", { for: "c-year" }, "year"), el("input", { id: "c-year", inputmode: "numeric", value: form.year, oninput: (e) => { form.year = e.target.value; touched() } })))
   }
@@ -149,12 +149,14 @@ export async function capturePage() {
   /* what you have already */
 
   function drawFound() {
-    const list = matches(form.title, data).filter((m) => m.key !== form.key)
+    const context = form.kind === "practice" ? { platform: form.platform } : { event: form.event }
+    const list = matches(form.title, data, context).filter((m) => m.key !== form.key)
     found.replaceChildren(...list.map((m) => {
       const chosen = form.use && (form.use.uid ?? form.use.ref ?? form.use.key) === (m.uid ?? m.ref ?? m.key)
       const what = { capture: "a capture", solve: "a solve", record: "a solve", backlog: "in your backlog", writeup: "a write-up" }[m.type]
+      const here = m.near ? (form.kind === "practice" ? ", same platform" : ", same event") : ""
       return el("li", {},
-        el("span", { class: "grow" }, `you have this already: ${what} (${m.where}${m.state ? `, ${SAID[m.state] ?? m.state}` : ""})`),
+        el("span", { class: "grow" }, `you might have this already: ${what} (${m.where}${here}${m.state ? `, ${SAID[m.state] ?? m.state}` : ""})`),
         m.writeup && el("button", { class: "btn small", type: "button", onclick: () => go(`#/edit/${m.writeup}`) }, "open it"),
         m.type === "capture" && el("button", { class: "btn small", type: "button", onclick: () => resume(m.key) }, "mark it solved"),
         (m.type === "solve" || m.type === "record" || m.type === "backlog") && !m.writeup &&
@@ -208,6 +210,18 @@ export async function capturePage() {
     return empty ? true : send("/api/practice/save", { op, base: practice.base, token, confirm: true })
   }
 
+  /** the backlog entry this capture is about: chosen, already tied to the draft, or confirmed now */
+  async function waitingFor(id, backlog, platform) {
+    const open = backlog.filter((t) => t.status !== "solved")
+    const uid = id ? (await api(`/api/writeups/doc?id=${encodeURIComponent(id)}`)).uid : undefined
+    const chosen = open.find((t) => (form.use?.type === "backlog" && t.uid === form.use.uid) || uid === `practice:${t.uid}`)
+    if (chosen) return { todo: chosen }
+    const alike = open.find((t) => nameKey(t.name) === nameKey(form.title) && (!platform || t.platform === platform))
+    if (!alike) return {}
+    const yes = await confirmation("is this the same challenge?", `“${alike.name}” is already in your backlog${alike.platform ? ` on ${alike.platform}` : ""}. cancel keeps them apart.`, "yes, link them")
+    return yes ? { todo: alike } : { apart: true }
+  }
+
   /** the solve behind the draft. false when you looked at it and said no */
   async function record(id) {
     const fresh = await api("/api/practice")
@@ -235,8 +249,9 @@ export async function capturePage() {
       }
       const status = form.state === "doing" ? "doing" : "want"
       const platform = form.kind === "practice" ? form.platform : archive?.id
-      const same = (t) => t.name === row().name && (!platform || t.platform === platform) && t.status !== "solved"
-      let todo = fresh.backlog.find(same)
+      let { todo, apart } = await waitingFor(id, fresh.backlog, platform)
+      // the backlog holds a name once, so a different one with the same name stays a draft only
+      if (apart) return true
       if (!todo) {
         const op = form.kind === "practice" ? { type: "todo-add", rows: [{ ...row(), platform: form.platform, status, ...notesOnly }] }
           : { type: "archive", ...at, todo: [{ ...row(), status, ...notesOnly }] }
@@ -256,7 +271,7 @@ export async function capturePage() {
     }
 
     // solved, and it was waiting in your backlog: that entry turns into the solve
-    const waiting = fresh.backlog.find((t) => t.status !== "solved" && (use?.type === "backlog" ? t.uid === use.uid : t.name === row().name && (form.kind === "practice" ? t.platform === form.platform : t.platform === archive?.id)))
+    const { todo: waiting } = await waitingFor(id, fresh.backlog, form.kind === "practice" ? form.platform : archive?.id)
     if (waiting) {
       if (id) await send("/api/capture/bind", { key: form.key, uid: waiting.uid })
       const base = (await api("/api/practice")).base

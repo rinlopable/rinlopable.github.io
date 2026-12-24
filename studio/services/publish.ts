@@ -226,6 +226,7 @@ export function plan(root: string, input: Request, now: Date) {
   const event = id.split("/")[0]
   const next = action === "update" ? `${event}/${slug}` : id
   const renamed: [string, string] | undefined = next !== id ? [id, next] : undefined
+  if (action === "publish" && event === "captures") add("error", "it is still in “captures”. open it and choose where it belongs first")
   if (action === "update" && !working && !renamed) throw new Invalid("there are no changes to apply")
   if (action === "unpublish" && working) throw new Invalid("apply or discard the working copy first, then unpublish")
   if (renamed) {

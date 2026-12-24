@@ -66,6 +66,11 @@ export async function mediaPage() {
   scrollTo(0, state.scroll)
 }
 const again = async () => { state.scroll = scrollY; await mediaPage() }
+/** the pictures no text uses, ready to look through. nothing is chosen or deleted for you */
+export async function unusedPage() {
+  Object.assign(state, { kind: "unused", q: "", format: "all", size: "any", limit: PAGE, scroll: 0 })
+  await mediaPage()
+}
 /** back in this window: files may have changed, but never under an open question */
 export const refreshMedia = async () => { if (!$("dialog[open]") && !document.activeElement?.matches("input")) await again() }
 

@@ -49,7 +49,10 @@ export async function publishingPage() {
     notice(left ? `${count(marked, "file")} marked. ${left} changed meanwhile and still wait.` : "noted. next: check the live site in a few minutes.")
   }) }, "i pushed these")
 
-  const heldBack = data.held.length > 0 && el("p", { class: "hint" }, `left out, because it says it is a draft: ${data.held.join(", ")}`)
+  const heldBack = [
+    data.held.length > 0 && el("p", { class: "hint" }, `left out, because it says it is a draft: ${data.held.join(", ")}`),
+    data.unused.length > 0 && el("p", { class: "hint" }, `left out, because no published text shows ${data.unused.length === 1 ? "this picture" : "these pictures"}: ${data.unused.join(", ")}. `, el("a", { href: "#/media/unused" }, "look at unused pictures →")),
+  ]
   const waiting = data.pending.length
     ? el("section", { id: "to-push" }, el("h2", {}, "waiting for you to push", el("small", {}, count(data.pending.length, "file"))),
         el("p", { class: "soft" }, "written on this computer. run these in PowerShell, in the project folder, one at a time."),

@@ -27,3 +27,24 @@ test("open captures and plain write-ups count too, part of a name does not", () 
   expect(matches("tin", data)).toEqual([])
   expect(matches("  ", data)).toEqual([])
 })
+
+test("accents and spacing do not matter, a plus or a hash does", () => {
+  const some = { writeups: [{ id: "demo/a", title: "Café  Crème!" }, { id: "demo/b", title: "C++" }] }
+  expect(matches("cafe creme", some)).toHaveLength(1)
+  expect(matches("c", some)).toEqual([])
+  expect(matches("c ++", some)).toHaveLength(1)
+})
+
+test("the same platform or event comes first and is said, the others are still offered", () => {
+  const twice = {
+    backlog: [{ uid: "a", name: "Warmup", platform: "htb", status: "doing" }, { uid: "b", name: "warm-up", platform: "picoctf", status: "doing" }],
+    solves: [{ uid: "s", name: "Warmup", event: "Demo CTF 2026" }],
+  }
+  expect(matches("warmup", twice, { platform: "picoctf" }).map((m: any) => [m.uid, m.near])).toEqual([["b", true], ["s", false], ["a", false]])
+  expect(matches("warmup", twice, { event: "demo ctf" })[0]).toMatchObject({ uid: "s", near: true })
+})
+
+test("the closest ones survive the short list", () => {
+  const many = { backlog: ["htb", "thm", "ps", "x", "picoctf"].map((platform) => ({ uid: platform, name: "Intro", platform, status: "doing" })) }
+  expect(matches("intro", many, { platform: "picoctf" })[0].uid).toBe("picoctf")
+})

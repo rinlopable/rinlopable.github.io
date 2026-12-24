@@ -13,6 +13,7 @@ import { equationsDialog } from "./equations.js"
 import { addPictures, importPictures, markdownFor, pictureFiles, picturePicker, reviewMedia } from "./media-tools.js"
 import { tableCell } from "./context.js"
 import { contextBar, lastLanguage } from "./context-bar.js"
+import { choosePlace } from "./capture-place.js"
 import { prefs as chosen } from "./prefs.js"
 import { act, ago, api, art, confirmation, count, dialog, drawing, el, $, go, menu, newLink, notice, remember, send, size } from "./ui.js"
 import { stateOf } from "./publishing.js"
@@ -303,6 +304,7 @@ export async function openEditor(id) {
 
   function drawBanners() {
     dismiss("published")
+    if (id.startsWith("captures/")) banner("place", "this capture has no event yet. it needs one before it can be published.", [["choose where it belongs", place]])
     if (doc.status !== "published") return
     banner("published", working
       ? "published article: you are editing a working copy. the public file stays as it is until publishing."
@@ -360,6 +362,17 @@ export async function openEditor(id) {
       await refreshImages()
     } catch (error) {
       if (!destroyed) banner("image", error.message, [["ok", async () => dismiss("image")]])
+    }
+  }
+
+  /** a capture without an event: it gets one here, pictures and all */
+  async function place() {
+    if (!(await save())) return
+    try {
+      const next = await choosePlace(id)
+      if (next) go(`#/edit/${next}`)
+    } catch (error) {
+      banner("place", error.message, [["ok", async () => dismiss("place")]])
     }
   }
 

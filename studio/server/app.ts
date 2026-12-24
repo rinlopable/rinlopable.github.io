@@ -44,7 +44,7 @@ import { importRoutes } from "../services/import/routes"
 import { statisticsView } from "../services/statistics/routes"
 import { upcomingRoutes } from "../services/upcoming/routes"
 import { siteRoutes } from "../services/site/routes"
-import { type Ask, bindCapture, finishCapture, listCaptures, startCapture } from "../services/capture"
+import { type Ask, bindCapture, finishCapture, type How, listCaptures, placeCapture, startCapture, suggestPlace } from "../services/capture"
 import { pendingPublish, plan, publish, quickSiteBuild, recoverPublish, siteBuild, type Build } from "../services/publish"
 import { type Git, realGit } from "../services/autopublish/git"
 import { createAutopublish } from "../services/autopublish/job"
@@ -208,6 +208,10 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     switch (pathname) {
       case "/api/capture/start":
         return reply(200, startCapture(root, input as Ask, now()))
+      case "/api/capture/where":
+        return reply(200, suggestPlace(root, text(input.id)))
+      case "/api/capture/place":
+        return reply(200, { id: placeCapture(root, text(input.id), { event: text(input.event), slug: text(input.slug), how: (input.how || undefined) as How | undefined }) })
       case "/api/capture/bind":
         bindCapture(root, text(input.key), text(input.uid))
         return reply(200, {})

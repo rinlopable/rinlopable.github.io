@@ -11,7 +11,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, isAbsolute, join, relative, resolve } from "node:path"
-import { CONTENT_ROOTS, isContent, linked, NotAllowed, PRIVATE_DIR } from "../server/paths"
+import { CAPTURES, CONTENT_ROOTS, isContent, linked, NotAllowed, PRIVATE_DIR } from "../server/paths"
 import { Conflict, createStore, rename, sha256, writeAtomic } from "../server/store"
 import { readSettings } from "./settings/store"
 
@@ -74,6 +74,7 @@ function contentFiles(root: string) {
     }
   }
   for (const top of CONTENT_ROOTS) if (existsSync(join(root, top)) && !linked(root, top)) walk(top)
+  if (existsSync(join(root, CAPTURES)) && !linked(root, CAPTURES)) files.push(CAPTURES)
   return { files: files.sort(), excluded: excluded.sort() }
 }
 
@@ -236,6 +237,26 @@ export function requireIgnored(root: string, paths: string[]) {
   }
 }
 
+/**
+ * A restore never removes a draft, so what was captured after the backup was made
+ * stays on the list too. Done once everything is in place: stopped before that, the
+ * longer list is still in the safety backup.
+ */
+function keepLaterCaptures(root: string, dir: string, safety: string) {
+  const list = (file: string): { key: string }[] => {
+    try {
+      const found = JSON.parse(readFileSync(file, "utf8"))
+      return Array.isArray(found) ? found : []
+    } catch {
+      return []
+    }
+  }
+  const before = list(join(dir, safety, "files", CAPTURES))
+  const restored = list(join(root, CAPTURES))
+  const later = before.filter((c) => !restored.some((r) => r.key === c.key))
+  if (later.length) writeAtomic(join(root, CAPTURES), `${JSON.stringify([...restored, ...later], null, 1)}\n`)
+}
+
 type Restore = { root: string; dir: string; id: string; token: string; now: Date; onFile?: (path: string) => void }
 
 export function restore({ root, dir, id, token, now, onFile }: Restore) {
@@ -261,6 +282,7 @@ export function restore({ root, dir, id, token, now, onFile }: Restore) {
     throw error
   }
   rmSync(journalFile(root))
+  keepLaterCaptures(root, dir, safety.id)
   return { restored: paths.length, safety: safety.id }
 }
 
@@ -285,5 +307,6 @@ export function recover(root: string, dir: string, action: "finish" | "undo") {
     else store.write(path, readFileSync(join(dir, source, "files", path)), { expect: current, repair: true })
   }
   rmSync(journalFile(root))
+  if (action === "finish") keepLaterCaptures(root, dir, journal.safety)
   return { action, skipped, safety: journal.safety }
 }
