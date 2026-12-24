@@ -4,6 +4,7 @@ import {
   act, ago, api, art, backupsLink, confirmation, count, drawing, el, $, go, guard, notice, onLocked, remember, rows, section, send, signedIn, signIn, signOut, size, when,
 } from "./ui.js"
 import { openEditor } from "./editor.js"
+import { batchPage } from "./batch.js"
 import { newWriteup, writeupsPage } from "./writeups.js"
 import { historyPage } from "./history.js"
 import { interruptedPublish, reviewPage } from "./review.js"
@@ -151,6 +152,7 @@ const BACKUP_KINDS = { auto: "automatic", "before-restore": "safety copy", "befo
 
 async function showBackups() {
   const [{ dir, backups, interrupted: broken }, { changes }] = await Promise.all([api("/api/backups"), api("/api/undo")])
+  if (location.hash !== "#/backups") return
   const state = { ready: "", undone: "undone", blocked: "changed since" }
   $("#main").replaceChildren(
     el(
@@ -188,6 +190,7 @@ async function showBackups() {
 
 async function showRestore(backup) {
   const plan = await api(`/api/backups/${backup.id}`)
+  if (location.hash !== "#/backups") return
   const total = plan.add.length + plan.replace.length
   const button = el("button", { class: "btn lav", type: "button", disabled: true, onclick: (e) => act(e.target, "restoring…", async () => {
     const result = await send(`/api/backups/${backup.id}/restore`, { token: plan.token, confirm: true })
@@ -263,6 +266,9 @@ const openThen = (to, run) => {
   go(to)
 }
 
+/** the last page that finished drawing, and what it put there */
+let drawn = {}
+
 async function show() {
   closeAssist()
   closeEditor()
@@ -271,12 +277,14 @@ async function show() {
   desk = /^#\/(import|quick)\/./.test(route) || matchMedia("(max-width: 700px)").matches
   collapse(desk || localStorage.getItem("studio-sidebar") === "collapsed")
   sidebar()
+  const showing = route
   try {
     if (route.startsWith("#/edit/")) editor = await openEditor(decodeURIComponent(route.slice(7)))
     else if (route.startsWith("#/history/")) await historyPage(decodeURIComponent(route.slice(10)))
     else if (route.startsWith("#/review/")) await reviewPage(decodeURIComponent(route.slice(9)))
     else if (route.startsWith("#/unpublish/")) await reviewPage(decodeURIComponent(route.slice(12)), true)
     else if (route === "#/writeups") await writeupsPage()
+    else if (route === "#/batch") await batchPage()
     else if (route === "#/publishing") await publishingPage()
     else if (route === "#/new") await newWriteup()
     else if (route === "#/capture") await capturePage()
@@ -309,6 +317,10 @@ async function show() {
     else if (/^#\/help(\/|$)/.test(route)) helpPage()
     else if (/^#\/settings(\/|$)/.test(route)) await settingsPage()
     else await showDashboard()
+    if (showing !== route) {
+      // you went on while this one was still loading. only if it drew over the newer page is that one drawn again
+      if (drawn.route === route && drawn.node !== $("#main").firstChild && ![showing, route].some((r) => /^#\/(edit|import)\//.test(r))) return show()
+    } else drawn = { route, node: $("#main").firstChild }
     wakeCat()
     placeHelp(route)
     const next = waiting

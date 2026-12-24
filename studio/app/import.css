@@ -120,7 +120,7 @@ dialog.ask:has(.look-box) { width: min(1100px, calc(100vw - 32px)) }
   .desk .desk-doc, .desk .desk-text, .desk .desk-side { display: none !important; flex: 1 1 100% }
   .desk[data-tab="document"] .desk-doc, .desk[data-tab="text"] .desk-text, .desk[data-tab="side"] .desk-side { display: flex !important }
 }
-@media (min-width: 701px) and (max-width: 1100px) { .desk .editor-top .doc-title { display: block } }
+@media (min-width: 701px) and (max-width: 1100px) { .desk .editor-top h1.doc-title { position: static; width: auto; min-width: 40px; height: auto; clip-path: none } }
 @media (max-width: 700px) {
   .desk .desk-panel li { flex-wrap: nowrap }
   .desk .desk-panel li.picture { flex-wrap: wrap }

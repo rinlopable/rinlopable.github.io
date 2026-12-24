@@ -10,6 +10,7 @@ import { eventSlug } from "../../src/lib/activity"
 import { type CtfEvent, eventId, folderFor, isTime } from "../../src/lib/ctfd"
 import { NotAllowed, safePath } from "../server/paths"
 import { createSafeFs, type SafeFs } from "../server/safe-fs"
+import { once } from "../server/snapshot"
 import { Conflict, createStore, sha256, writeAtomic } from "../server/store"
 import { damaged, textProblem } from "../../src/lib/shapes"
 import { createBackup, Damaged, Invalid, requireIgnored, resolveBackupDir } from "./backup"
@@ -30,9 +31,9 @@ export function headOf(text: string) {
   }
 }
 
-function events(fs: SafeFs) {
+function events(fs: SafeFs, paths = fs.list("writeups")) {
   const found = new Map<string, { slug: string; name: string; kind: string }>()
-  for (const path of fs.list("writeups")) {
+  for (const path of paths) {
     const match = path.match(/^(?:src\/content\/writeups|drafts)\/([^_/][^/]*)\/event\.yaml$/)
     if (!match) continue
     const data = Bun.YAML.parse(fs.read("writeups", path)) as { name?: unknown; kind?: unknown } | null
@@ -46,10 +47,12 @@ function events(fs: SafeFs) {
 
 export const eventList = (root: string) => [...events(createSafeFs(root)).values()].sort((a, b) => a.name.localeCompare(b.name))
 
-export function listWriteups(root: string) {
+export const listWriteups = (root: string) => [...once(`writeups:${root}`, () => readWriteups(root))]
+
+function readWriteups(root: string) {
   const fs = createSafeFs(root)
-  const groups = events(fs)
   const paths = fs.list("writeups")
+  const groups = events(fs, paths)
   return paths
     .filter((path) => path.endsWith(".md"))
     .flatMap((path) => {
@@ -91,7 +94,7 @@ export function find(root: string, id: string) {
 }
 
 /** where one from the list is read and written. whoever already has the list uses this: find() reads every write-up */
-export function placeOf(found: ReturnType<typeof listWriteups>[number]) {
+export function placeOf(found: ReturnType<typeof readWriteups>[number]) {
   const { id } = found
   const inPlace = found.path.startsWith("drafts/")
   const folder = found.path.endsWith("/index.md") ? dirname(found.path).replaceAll("\\", "/") : null

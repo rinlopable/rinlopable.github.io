@@ -1,4 +1,5 @@
 // The write-up list and the "new write-up" form.
+import { keep, publishable, selection } from "./batch.js"
 import { act, ago, api, art, confirmation, count, drawing, el, $, go, menu, moveTo, notice, section, send, when } from "./ui.js"
 import { statePill } from "./publishing.js"
 import { pickMarkdown } from "./quick.js"
@@ -21,6 +22,9 @@ export const categoryPicker = (selected, onchange) =>
       ),
     ),
   )
+
+// selecting is off until you ask for it, and stays on while something is selected
+let picking = false
 
 // kept while you move around, gone when the tab closes
 const filter = { query: "", status: "all", event: "all", category: "all", sort: "edited" }
@@ -52,6 +56,33 @@ export async function writeupsPage() {
   const events = [...new Map(data.writeups.map((w) => [w.group.slug, w.group.name]))].sort((a, b) => a[1].localeCompare(b[1]))
   if (filter.event !== "all" && !events.some(([slug]) => slug === filter.event)) filter.event = "all"
   const list = el("div")
+  const picked = selection()
+  for (const id of picked) if (!data.writeups.some((w) => w.id === id && publishable(w))) picked.delete(id)
+  keep(picked)
+  if (picked.size) picking = true
+  let visible = []
+
+  const bar = el("div", { class: "publish-bar pick-bar", role: "region", "aria-label": "selection" })
+  function tallyPicked() {
+    bar.hidden = !picking
+    if (!picking) return
+    const can = visible.filter(publishable)
+    const hidden = [...picked].filter((id) => !visible.some((w) => w.id === id)).length
+    const button = (label, onclick, props = {}) => el("button", { class: "btn", type: "button", onclick, ...props }, label)
+    bar.replaceChildren(
+      el("span", { role: "status", id: "picked-count" }, `${picked.size} selected${hidden ? ` · ${hidden} not shown by these filters` : ""}`),
+      button(`select all shown (${can.length})`, () => choose(can, true), { id: "pick-all", disabled: !can.length || can.every((w) => picked.has(w.id)) }),
+      button("clear", () => choose(data.writeups, false), { id: "pick-clear", disabled: !picked.size }),
+      el("span", { class: "grow" }),
+      button("done", () => { picking = false; choose(data.writeups, false) }),
+      el("button", { class: "btn solid", type: "button", id: "pick-review", disabled: !picked.size, onclick: () => go("#/batch") }, `review ${picked.size || ""}`.trim()),
+    )
+  }
+  function choose(writeups, on) {
+    for (const w of writeups) picked[on ? "add" : "delete"](w.id)
+    keep(picked)
+    draw()
+  }
 
   function draw() {
     const q = filter.query.trim().toLowerCase()
@@ -60,8 +91,10 @@ export async function writeupsPage() {
       .filter((w) => wanted(w) && (filter.event === "all" || w.group.slug === filter.event) && (filter.category === "all" || w.category === filter.category))
       .filter((w) => !q || `${w.title} ${w.group.name} ${w.stands?.solve ?? ""}`.toLowerCase().includes(q))
       .sort((a, b) => (filter.sort === "date" ? dated(b).localeCompare(dated(a)) : filter.sort === "edited" ? b.edited.localeCompare(a.edited) : 0) || a.title.localeCompare(b.title))
-    list.replaceChildren(section("write-ups", shown.length, shown.length ? el("ul", { class: "shelf" }, shown.map(row))
+    visible = shown
+    list.replaceChildren(section("write-ups", shown.length, shown.length ? el("ul", { class: picking ? "shelf picking" : "shelf" }, shown.map(row))
       : el("p", { class: "empty" }, data.writeups.length ? "nothing matches that." : "nothing written yet. let's start ^^")))
+    tallyPicked()
   }
 
   // on a phone the four choices are one button, which says how many are set
@@ -81,9 +114,13 @@ export async function writeupsPage() {
     const deletable = (w.draft && w.path.startsWith("drafts/")) || w.working
     const state = w.stands ? statePill(w.stands) : el("span", { class: w.draft ? "pill draft" : "pill" }, w.status)
     const facts = [w.group.name, w.category, w.stands?.solve && `solve: ${w.stands.solve}`, w.published && `published ${w.published}`, !w.published && w.solved && `solved ${w.solved}`].filter(Boolean)
+    const pick = picking && el("input", { type: "checkbox", class: "pick", "aria-label": `select ${w.title}`, checked: picked.has(w.id), disabled: !publishable(w),
+      title: publishable(w) ? undefined : "already published, with no changes to send",
+      onchange: (e) => { picked[e.target.checked ? "add" : "delete"](w.id); keep(picked); tallyPicked() } })
     return el(
       "li",
       {},
+      pick,
       drawing("icon", art.icons[w.category]),
       el("div", { class: "grow" },
         el("a", { class: "title", href: `#/edit/${w.id}` }, w.title),
@@ -132,7 +169,13 @@ export async function writeupsPage() {
       "div",
       { class: "page" },
       el("header", { class: "bar" }, el("h1", {}, "write-ups"),
-        el("span", { class: "actions" }, pickMarkdown(), el("a", { class: "btn", href: "#/import" }, "import a file"), el("button", { class: "btn solid", type: "button", onclick: () => go("#/new") }, "new write-up"))),
+        el("span", { class: "actions" }, el("button", { class: "btn", type: "button", id: "pick-mode", "aria-pressed": String(picking), onclick: () => {
+          picking = !picking
+          if (!picking) picked.clear()
+          keep(picked)
+          $("#pick-mode").setAttribute("aria-pressed", String(picking))
+          draw()
+        } }, "select several"), pickMarkdown(), el("a", { class: "btn", href: "#/import" }, "import a file"), el("button", { class: "btn solid", type: "button", onclick: () => go("#/new") }, "new write-up"))),
       el(
         "div",
         { class: "filters" },
@@ -146,6 +189,7 @@ export async function writeupsPage() {
       ),
       list,
       trash,
+      bar,
     ),
   )
 }

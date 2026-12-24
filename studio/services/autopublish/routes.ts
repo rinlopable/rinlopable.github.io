@@ -1,4 +1,5 @@
 import { Invalid } from "../backup"
+import { batchOf } from "../batch"
 import type { AutoAsk, createAutopublish } from "./job"
 
 type Reply = (status: number, body: unknown) => Response
@@ -11,6 +12,7 @@ const word = (value: unknown) => {
 
 const asked = (input: Record<string, unknown>): AutoAsk => {
   if (input.all === true) return { all: true }
+  if (input.items !== undefined) return { items: batchOf(input) }
   if (input.action !== "publish" && input.action !== "update" && input.action !== "unpublish") throw new Invalid("unknown action")
   return {
     id: word(input.id),

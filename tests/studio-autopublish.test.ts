@@ -541,3 +541,105 @@ test("the sandbox starts no program but git, so it runs on windows as it is", ()
   const started = [...script.matchAll(/spawn(?:Sync)?\(\[\s*"([^"]+)"/g)].map((m) => m[1])
   expect([...new Set(started)]).toEqual(["git"])
 })
+
+describe("a batch", () => {
+  const items = [{ id: "demo/one", action: "publish" }, { id: "demo/two", action: "publish" }]
+  const batch = { items }
+  const TWO = `${PUB}/two/index.md`
+  const versionOf = (path: string) => ({ version: writeupVersion(root, path) })
+  const later = async () => {
+    now = new Date(now.getTime() + 2 * 60_000)
+    return (await call("/api/auto")).job
+  }
+  const states = (job: any) => Object.fromEntries(job.articles.map((a: any) => [a.id, a.live === true]))
+  beforeEach(enable)
+
+  test("shows every file of every article before anything happens", async () => {
+    const found = await plan(batch)
+    expect(found.blockers).toEqual([])
+    expect(found.files.map((f: any) => f.path)).toEqual([ARTICLE, PICTURE, TWO, `${PUB}/event.yaml`].sort())
+    expect(found.message).toBe("writeups: 2 new")
+    expect(has(TWO)).toBe(false)
+  })
+
+  test("one build, one commit and one push for all of them", async () => {
+    const parent = repo.state.remote
+    const job = await publishNow(batch)
+    expect(job.stage).toBe("deploying")
+    expect(builds).toEqual(["quick"])
+    expect(repo.commit(repo.state.remote).parent).toBe(parent)
+    expect(repo.changed(repo.state.remote)).toEqual([ARTICLE, PICTURE, TWO, `${PUB}/event.yaml`].sort())
+    expect(repo.state.calls.filter((c) => c[0] === "push")).toHaveLength(1)
+    expect(job.articles.map((a: any) => [a.id, a.title])).toEqual([["demo/one", "First Challenge"], ["demo/two", "Second Secret"]])
+  })
+
+  test("an article with a problem stops the batch and is named", async () => {
+    put("drafts/demo/two/index.md", "---\ntitle: Second Secret\ncategory: web\ndraft: true\n---\n\n![gone](./assets/missing.png)\n")
+    const found = await plan(batch)
+    expect(found.blockers.join()).toContain("Second Secret")
+    await expect(call("/api/auto/start", { ...batch, token: found.token, confirm: true })).rejects.toThrow("missing.png")
+    expect(has(PUB)).toBe(false)
+    expect(builds).toEqual([])
+  })
+
+  test("a change after the review sends nothing", async () => {
+    const { token } = await plan(batch)
+    put("drafts/demo/two/index.md", "---\ntitle: Second Secret\ncategory: web\ndraft: true\n---\n\nrewritten\n")
+    await expect(call("/api/auto/start", { ...batch, token, confirm: true })).rejects.toThrow(/changed/)
+    expect(has(PUB)).toBe(false)
+    expect(repo.state.calls.filter((c) => c[0] === "push")).toEqual([])
+  })
+
+  test("each article is verified on the website by itself", async () => {
+    await publishNow(batch)
+    online.versions = { "demo/one": versionOf(ARTICLE) }
+    let job = await later()
+    expect(job.stage).toBe("deploying")
+    expect(states(job)).toEqual({ "demo/one": true, "demo/two": false })
+    online.versions = { "demo/one": versionOf(ARTICLE), "demo/two": versionOf(TWO) }
+    job = await later()
+    expect(job.stage).toBe("live")
+    expect(states(job)).toEqual({ "demo/one": true, "demo/two": true })
+  })
+
+  test("a failed push is retried as the same single commit, after a restart too", async () => {
+    const parent = repo.state.remote
+    repo.state.before = (args) => (args[0] === "push" ? { code: 1, out: Buffer.from(""), err: "rejected" } : undefined)
+    expect(await publishNow(batch)).toMatchObject({ stage: "failed", at: "pushing" })
+    expect(repo.state.remote).toBe(parent)
+    repo.state.before = undefined
+    await start()
+    await call("/api/auto/retry", {})
+    expect((await settled()).stage).toBe("deploying")
+    expect(repo.commit(repo.state.remote).parent).toBe(parent)
+    expect(builds).toEqual(["quick"])
+    await expect(call("/api/auto/retry", {})).rejects.toThrow(/nothing/)
+  })
+
+  test("sending it twice starts one job", async () => {
+    const { token } = await plan(batch)
+    const both = await Promise.allSettled([1, 2].map(() => call("/api/auto/start", { ...batch, token, confirm: true })))
+    expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"])
+    await settled()
+    expect(repo.state.calls.filter((c) => c[0] === "push")).toHaveLength(1)
+    await expect(call("/api/auto/start", { ...batch, token, confirm: true })).rejects.toThrow()
+  })
+})
+
+describe("a batch, one of which you publish again", () => {
+  beforeEach(enable)
+
+  test("keeps following the others", async () => {
+    await publishNow({ items: [{ id: "demo/one", action: "publish" }, { id: "demo/two", action: "publish" }] })
+    const doc = await call("/api/writeups/doc?id=demo/one")
+    await call("/api/writeups/save", { id: "demo/one", hash: doc.hash, body: "better words" })
+    await publishNow({ id: "demo/one", action: "update" })
+    let found = await call("/api/auto")
+    expect(found.history[0].stage).toBe("deploying")
+    expect(found.history[0].articles.map((a: any) => [a.id, a.replaced === true])).toEqual([["demo/one", true], ["demo/two", false]])
+    online.versions = { "demo/two": { version: writeupVersion(root, `${PUB}/two/index.md`) } }
+    now = new Date(now.getTime() + 2 * 60_000)
+    found = await call("/api/auto")
+    expect(found.history[0].stage).toBe("live")
+  })
+})

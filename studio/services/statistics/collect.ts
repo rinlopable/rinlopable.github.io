@@ -14,13 +14,16 @@ import { keyOf, practiceOf, readSynced } from "../practice/service"
 import { publishingRules } from "../upcoming/service"
 import { ctfEvents, listWriteups, solveList } from "../writeups"
 import { amount, type Competition, type Dataset, labelFor, type Solve } from "./engine"
+import { snapshot } from "../../server/snapshot"
 
 const RESTRICTED: Record<string, string> = { pwncollege: "pwn.college asks everyone not to publish solutions" }
 
 const siteKey = (record: string | undefined, topic: string | undefined): Category | undefined =>
   record && Object.hasOwn(CATEGORIES, record) ? (record as Category) : categoryNamed(topic ?? "")
 
-export function collectStatistics(root: string, now: Date) {
+export const collectStatistics = (...args: Parameters<typeof collectStatisticsNow>) => snapshot(() => collectStatisticsNow(...args))
+
+function collectStatisticsNow(root: string, now: Date) {
   const today = dayIn(now)
   const writeups = listWriteups(root)
   const doc = (id: string | undefined) => {

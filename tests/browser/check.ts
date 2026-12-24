@@ -24,6 +24,8 @@ import { makeTemp, removeTemp } from "../../studio/services/temp"
 import { openBrowser, type Tab } from "./chrome"
 import { HOME_NOW, homeProject } from "../fixtures/home"
 import { writeupVersion } from "../../src/lib/writeup-version"
+import { engineHash } from "../../studio/services/autopublish/git"
+import { fakeGit } from "../fake-git"
 import { listWriteups } from "../../studio/services/writeups"
 
 const REPO = join(import.meta.dir, "../..")
@@ -1408,7 +1410,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await phone(tab, "media-image")
     const wide = () => tab.run(`$(".zoom-frame img").offsetWidth`)
     // back from the phone size, the picture takes a moment to fill the page again
-    await Bun.sleep(200)
+    await tab.until(`$(".zoom-frame img")?.offsetWidth > 500`)
     const fit = await wide()
     await tab.run(`void $(".zoom-frame").dispatchEvent(new KeyboardEvent("keydown", { key: "+", bubbles: true }))`)
     ok((await wide()) > fit, "plus should bring it closer")
@@ -1439,7 +1441,9 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     ok((await tab.run("location.hash")).endsWith("shop-login.png"), "the address should follow the name")
     await tab.click(".notice button", "undo")
     await yes(tab)
-    await tab.until(`!$("dialog")`)
+    await tab.until(`byText(".notice", "undone")`)
+    ok(words(`${ALPHA}/index.md`).includes("(./assets/login-page.png") && !words(`${ALPHA}/index.md`).includes("shop-login.png"), "undo did not give the old name back")
+    ok(existsSync(join(shelf, `${ALPHA}/assets/login-page.png`)) && !existsSync(join(shelf, `${ALPHA}/assets/shop-login.png`)), "undo did not move the file back")
 
     await open(tab, `media/${ALPHA}/assets/desk-photo.jpg`, ".media-one .zoom-frame img")
     ok(await tab.run(`byText(".day-facts dd", "a location") !== undefined`), "the location should be named")
@@ -2912,6 +2916,241 @@ steps.push(["google calendar: connect, keep in step, what came in, what left, di
   await tab.until(`$("#google-address") && !byText("#main button", "remove it")`)
   ok(!tab.problems.length, tab.problems.join("\n"))
   studio.server.stop(true)
+}])
+steps.push(["batch: choose several, leave out the broken one, send once, keep writing meanwhile", async () => {
+  const at = join(base, "together")
+  cpSync(join(root, "src"), join(at, "src"), { recursive: true })
+  const PUB = "src/content/writeups/demo-ctf"
+  const article = (title: string, category: string, body: string) => `---\ntitle: ${title}\ncategory: ${category}\nsolved: 2026-05-02\ndraft: true\n---\n\n${body}\n`
+  put("together/.gitignore", "/drafts/\n/.studio/\ndata/activity/private/\n")
+  put("together/drafts/demo-ctf/event.yaml", "name: Demo CTF\nkind: competition\n")
+  put("together/drafts/demo-ctf/paper-boat/index.md", article("Paper Boat", "crypto", "## the idea\n\nfold it twice, then look at the crease."))
+  put("together/drafts/demo-ctf/tin-drum/index.md", article("Tin Drum", "web", "## the idea\n\nthe drum answers to any header."))
+  put("together/drafts/demo-ctf/cage/index.md", article("Cage", "misc", "![the bars](./assets/missing.png)"))
+  put("together/drafts/notes/later/index.md", article("For Later", "notes", "not part of this."))
+  put("together/.studio/publish-sandbox.json", JSON.stringify({ engine: engineHash() }))
+  const repo = fakeGit(at)
+  let finish = () => {}
+  const versions: Record<string, unknown> = {}
+  let time = new Date("2026-06-15T04:00:00Z")
+  const studio = startStudio({
+    root: at, backupDir: join(base, "backups-together"), port: 0, now: () => time, git: repo.git,
+    net: { get: async (address) => (address.endsWith("/writeups-version.json") ? Response.json(versions) : Response.json({ workflow_runs: [] })) },
+    build: () => new Promise((done) => (finish = () => done({ ok: true, log: "" }))),
+  })
+  writeFileSync(join(at, ".studio/auto-publish.json"), JSON.stringify({ remote: repo.state.url, branch: repo.state.branch }))
+  const tab = await signIn(studio.link)
+  const pick = (value: string) => tab.run(`(() => { const s = $('select[aria-label="event"]'); s.value = "${value}"; s.dispatchEvent(new Event("change", { bubbles: true })) })()`)
+
+  await open(tab, "writeups", ".shelf li")
+  ok(!(await tab.run(`$(".shelf .pick")`)), "selecting should be off until asked for")
+  await tab.click("#pick-mode")
+  await pick("demo-ctf")
+  await tab.click("#pick-all")
+  await tab.until(`$("#picked-count").textContent === "3 selected"`)
+  await pick("notes")
+  await tab.until(`$("#picked-count").textContent === "3 selected · 3 not shown by these filters"`)
+  await pick("all")
+  await shot(tab, "batch-1-select")
+  await phone(tab, "batch-select")
+
+  await tab.click("#pick-review")
+  await tab.until(`$$(".batch-item").length === 3`)
+  ok(await tab.run(`$('#nav [aria-current]').title === "write-ups" && [...document.querySelector(".together").children].every((e) => e.getBoundingClientRect().left === document.querySelector(".together > header").getBoundingClientRect().left)`), "the review should be one column, under write-ups")
+  ok(await tab.run(`$("#batch-website").disabled && $("#batch-local").disabled`), "an article with a problem must stop the batch")
+  ok(await tab.run(`$('.batch-item[data-state="blocked"]').textContent.includes("missing.png")`), "it does not say what is wrong")
+  ok(!(await tab.run(`$(".article-frame")`)), "previews should wait until asked")
+  await shot(tab, "batch-2-problem")
+  await tab.click('.batch-item[data-id="demo-ctf/cage"] button', "leave out")
+  await tab.until(`$$(".batch-item").length === 2 && $('[data-left="demo-ctf/cage"]') && !$("#batch-website").disabled`)
+  ok(!(await tab.run(`$("#batch-public").textContent.includes("cage")`)), "a left out article is listed as going public")
+  await tab.run(`void ($('.batch-item[data-id="demo-ctf/paper-boat"] details').open = true)`)
+  await tab.click('.batch-item[data-id="demo-ctf/paper-boat"] button', "preview the article")
+  await tab.until(`$$(".article-frame").length === 1 && parseFloat($(".article-frame").style.height) > 100`)
+  for (const theme of ["light", "dark"]) {
+    await tab.run(`void (document.documentElement.dataset.theme = "${theme}")`)
+    await shot(tab, `batch-3-review-${theme}`)
+  }
+  await tab.run(`void delete document.documentElement.dataset.theme`)
+  await phone(tab, "batch-review")
+
+  await tab.click("#batch-website")
+  await tab.until(`$("dialog .auto-files")`)
+  await shot(tab, "batch-4-confirm")
+  await yes(tab)
+  await tab.until(`$("#auto-chip")?.dataset.stage === "building"`)
+  await open(tab, "edit/notes/later", ".pane-edit .cm-content")
+  await write(tab, "still writing ")
+  await status(tab, "saved")
+  ok(readFileSync(join(at, "drafts/notes/later/index.md"), "utf8").includes("still writing"), "another draft could not be saved during the build")
+  await shot(tab, "batch-5-writing-meanwhile")
+  finish()
+  await tab.until(`$("#auto-chip")?.dataset.stage !== "building"`)
+  await open(tab, "publishing", ".auto-articles li")
+  await tab.until(`$$(".auto-articles li").length === 2`)
+  ok(repo.state.calls.filter((c) => c[0] === "push").length === 1, "one push was expected")
+  ok(!existsSync(join(at, `${PUB}/cage`)), "the left out article was published")
+
+  versions["demo-ctf/paper-boat"] = { version: writeupVersion(at, `${PUB}/paper-boat/index.md`) }
+  time = new Date("2026-06-15T04:05:00Z")
+  await open(tab, "publishing", ".auto-articles li")
+  await tab.until(`$$('.auto-articles li[data-live="true"]').length === 1`)
+  await shot(tab, "batch-6-one-live")
+  await phone(tab, "batch-publishing")
+  versions["demo-ctf/tin-drum"] = { version: writeupVersion(at, `${PUB}/tin-drum/index.md`) }
+  time = new Date("2026-06-15T04:10:00Z")
+  await open(tab, "publishing", ".auto-articles li")
+  await tab.until(`$('.auto-job[data-stage="live"]') && $$('.auto-articles li[data-live="true"]').length === 2`)
+  await shot(tab, "batch-7-all-live")
+  await open(tab, "writeups", ".shelf li")
+  ok((await tab.run(`$("#picked-count")?.textContent ?? ""`)).startsWith("1 selected"), "only the one left out stays selected")
+  ok(!tab.problems.length, tab.problems.join("\n"))
+  studio.server.stop(true)
+}])
+steps.push(["a slow answer never takes you back to a page you already left", async () => {
+  const tab = await openShelf()
+  /** the next request to this address is answered late, the way a busy computer answers */
+  const slow = (path: string) => tab.run(`void (() => { const real = window.fetch; window.__late = false; window.fetch = async (url, init) => {
+    if (!window.__late && String(url).startsWith("${path}")) { window.__late = true; const answer = await real(url, init); await new Promise((r) => setTimeout(r, 700)); window.__answered = true; return answer }
+    return real(url, init)
+  } })()`)
+  const go = (route: string) => tab.run(`void (location.hash = "#/${route}")`)
+  const settle = async () => { await tab.until(`window.__answered`); await Bun.sleep(400) }
+  const image = (name: string) => `media/${ALPHA}/assets/${name}`
+
+  // one picture is slow, you go on to another
+  await open(tab, "media", ".media-grid")
+  await slow("/api/media")
+  await go(image("burp-request.png"))
+  await Bun.sleep(100)
+  await go(image("notes-only.png"))
+  await tab.until(`$(".media-one h1")?.textContent === "notes-only.png"`)
+  await settle()
+  ok((await tab.run(`$(".media-one h1").textContent`)) === "notes-only.png", "an older picture replaced the one you opened")
+
+  // a picture that is gone is slow: it must not drag you, or your address, back to the list
+  await tab.run(`void (window.__answered = false)`)
+  await open(tab, "media", ".media-grid")
+  await slow("/api/media")
+  await go(image("never-there.png"))
+  await Bun.sleep(100)
+  await go("writeups")
+  await tab.until(`$(".filters")`)
+  await settle()
+  ok((await tab.run(`location.hash`)) === "#/writeups" && (await tab.run(`!!$(".filters")`)), "you were taken away from the write-ups")
+
+  // and the same anywhere else
+  await tab.run(`void (window.__answered = false)`)
+  await slow("/api/statistics")
+  await go("statistics")
+  await Bun.sleep(100)
+  await go("writeups")
+  await tab.until(`$(".filters")`)
+  await tab.run(`void $(".filters").setAttribute("data-kept", "")`)
+  await settle()
+  ok(await tab.run(`!!$(".filters[data-kept]")`), "the page you are on was drawn a second time")
+
+  // a restore preview asked for, and not waited for
+  await tab.run(`void (window.__answered = false)`)
+  await open(tab, "backups", ".path")
+  if (!(await tab.run(`!!byText("#main button", "preview restore")`))) {
+    await tab.click("#main .btn", "back up")
+    await tab.until(`byText("#main button", "preview restore")`)
+  }
+  await slow("/api/backups/")
+  await tab.click("#main button", "preview restore")
+  await go("writeups")
+  await tab.until(`$(".filters")`)
+  await settle()
+  ok((await tab.run(`location.hash`)) === "#/writeups" && (await tab.run(`!!$(".filters")`)), "the restore preview took over the write-ups")
+  ok(!tab.problems.length, tab.problems.join("\n"))
+}])
+/* every page, three widths, both themes: nothing sideways, nothing nameless, nothing on top of something else */
+steps.push(["every page at three sizes and both themes: fits, is named, and nothing sits on anything", async () => {
+  const PAGES = ["", "writeups", "batch", "publishing", "new", "capture", "import", "competitions", "competitions/new", "competitions/add",
+    "practice", "practice/archive", "practice/new", "practice/add", "practice/backlog", "practice/sync",
+    "calendar", "calendar/upcoming", "calendar/undated", "calendar/look", "media", "media/unused", "statistics",
+    "site", "backups", "help", "settings"]
+  /** pages that need an id: one of each, taken from the links studio itself draws */
+  const KINDS = /^#\/(edit|history|review|competition|platform|record|media|help|settings|site)\/[^/]/
+  const findings = new Set<string>()
+  const look = `(() => {
+    const seen = (e) => { const r = e.getBoundingClientRect(); const c = getComputedStyle(e); return r.width > 1 && r.height > 1 && c.visibility !== "hidden" && c.opacity !== "0" && !e.closest("[inert],[hidden],details:not([open]) > :not(summary),dialog:not([open])") }
+    const all = $$("button, a[href], input:not([type=hidden]):not([type=file]), select, textarea, summary").filter(seen)
+    const name = (e) => (e.getAttribute("aria-label") || e.getAttribute("aria-labelledby") || e.textContent.trim() || e.labels?.[0]?.textContent.trim() || e.getAttribute("title") || e.getAttribute("placeholder") || e.querySelector("img[alt]")?.alt || "").trim()
+    const tag = (e) => e.tagName.toLowerCase() + (e.className && typeof e.className === "string" ? "." + e.className.trim().replaceAll(" ", ".") : "")
+    const out = []
+    const wide = document.documentElement.scrollWidth - innerWidth
+    if (wide > 0) out.push("sideways by " + wide + "px: " + $$("#main *").filter((e) => e.getBoundingClientRect().right > innerWidth).slice(0, 3).map(tag).join(", "))
+    for (const e of all) if (!name(e)) out.push("no name: " + tag(e))
+    const h1 = $$("#main h1").length
+    if (h1 !== 1) out.push(h1 + " headings of level one")
+    // two controls on the same spot: what is on top of the middle of one is another
+    for (const e of all) {
+      e.scrollIntoView({ block: "center", inline: "nearest" })
+      const r = e.getBoundingClientRect()
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      if (!top || e === top || e.contains(top) || top.contains(e) || top.closest("label")?.contains(e) || e.closest("label")?.contains(top)) continue
+      const other = top.closest("button, a[href], input, select, textarea, summary, label")
+      if (other && other !== e) out.push("covered: " + tag(e) + " '" + name(e).slice(0, 30) + "' by " + tag(other) + " '" + name(other).slice(0, 30) + "'")
+    }
+    scrollTo(0, 0)
+    return out
+  })()`
+  for (const [studio, start] of [["year", openYear], ["shelf", openShelf], ["ahead", openAhead]] as const) {
+    const tab = await start()
+    const queue = [...PAGES]
+    const taken = new Set<string>()
+    for (const theme of ["dark", "light"]) {
+      for (let at = 0; at < queue.length; at++) {
+        const route = queue[at]!
+        // signing in and going around can leave a question or an editor behind
+        await tab.run(`void (location.hash = ${JSON.stringify(`#/${route}`)})`)
+        await tab.until(`location.hash === ${JSON.stringify(`#/${route}`)} || ${JSON.stringify(route)} === ""`)
+        await Bun.sleep(300)
+        await tab.run(`void (document.documentElement.dataset.theme = ${JSON.stringify(theme)})`)
+        for (const [width, height] of [[1366, 768], [820, 1100], [390, 844]] as const) {
+          await tab.size(width, height)
+          await Bun.sleep(120)
+          for (const what of (await tab.run(look)) as string[]) findings.add(`${studio} #/${route} ${width}: ${what}`)
+          if (process.env.SHOTS && studio === "year" && theme === "dark" && width !== 820) await shot(tab, `sweep-${width}-${route.replaceAll("/", "-").replace(/[^a-z0-9.-]/gi, "_") || "home"}`)
+        }
+        await tab.size(1366, 768)
+        for (const href of (await tab.run(`$$("#main a[href^='#/']").map((a) => a.getAttribute("href"))`)) as string[]) {
+          const kind = KINDS.exec(href)?.[1]
+          if (!kind || taken.has(`${studio}:${kind}`)) continue
+          taken.add(`${studio}:${kind}`)
+          queue.push(href.slice(2))
+        }
+      }
+    }
+    for (const problem of tab.problems) findings.add(`${studio} console: ${problem}`)
+  }
+  ok(!findings.size, `\n${[...findings].slice(0, 60).join("\n")}\n(${findings.size} in all)`)
+}])
+steps.push(["escape closes a question opened from a menu, and the keyboard is back where it was", async () => {
+  const tab = await openShelf()
+  const escape = async () => {
+    await tab.ask("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 })
+    await tab.ask("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 })
+  }
+  const through = async (route: string, ready: string, item: string) => {
+    await open(tab, route, ready)
+    // the menu that really has this action
+    const menu = ".menu[data-here] summary"
+    await tab.run(`void byText(".menu-items button", ${JSON.stringify(item)}).closest(".menu").setAttribute("data-here", "")`)
+    await tab.run(`void ((s) => { s.focus(); s.click() })($(${JSON.stringify(menu)}))`)
+    await tab.run(`void ((b) => { b.focus(); b.click() })($$(".menu[data-here] .menu-items button").find((b) => b.textContent === ${JSON.stringify(item)}))`)
+    await tab.until(`$("dialog[open]")`)
+    await escape()
+    await tab.until(`!$("dialog[open]")`)
+    const where = await tab.run(`document.activeElement === $(${JSON.stringify(menu)}) ? "back" : document.activeElement?.outerHTML.slice(0, 80)`)
+    ok(where === "back", `after “${item}” the keyboard was left on: ${where}`)
+  }
+  await open(tab, "media", ".media-grid a")
+  await through((await tab.run(`$(".media-grid a").getAttribute("href")`)).slice(2), ".media-one .zoom-frame img", "rename")
+  await through("writeups", ".filters", "delete draft…")
+  ok(!tab.problems.length, tab.problems.join("\n"))
 }])
 let failed = 0
 const main = await signIn()

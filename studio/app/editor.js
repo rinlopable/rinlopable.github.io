@@ -741,7 +741,7 @@ export async function openEditor(id) {
     el("header", { class: "editor-top" },
       button("←", "back to writeups", () => go("#/writeups")),
       drawing("icon", art.icons[meta.category]),
-      el("span", { class: "doc-title" }, meta.title),
+      el("h1", { class: "doc-title" }, meta.title),
       where,
       chip, words, el("span", { class: "spacer" }),
       group(...modeButtons),

@@ -34,6 +34,8 @@ export type Scope = keyof typeof SCOPES
 
 export function createSafeFs(root: string) {
   const base = resolve(root)
+  // what list() has just walked to without meeting a link: not looked at twice
+  const seen = new Set<string>()
 
   function allowed(scope: Scope, path: string) {
     const rule = SCOPES[scope]
@@ -48,28 +50,31 @@ export function createSafeFs(root: string) {
   }
 
   function locate(scope: Scope, path: string) {
-    if (!allowed(scope, path) || linked(base, path)) throw new NotAllowed(path)
+    if (!allowed(scope, path) || (!seen.has(path) && linked(base, path))) throw new NotAllowed(path)
     return join(base, path)
   }
 
+  // a link or junction is neither a file nor a folder here, so only the way in needs checking
   function walk(dir: string, deep: boolean): string[] {
-    if (!existsSync(join(base, dir)) || linked(base, dir)) return []
     return readdirSync(join(base, dir), { withFileTypes: true }).flatMap((item) => {
       const path = `${dir}/${item.name}`
       if (item.isDirectory()) return deep ? walk(path, deep) : []
       return item.isFile() ? [path] : []
     })
   }
+  const under = (dir: string, deep: boolean) => (!existsSync(join(base, dir)) || linked(base, dir) ? [] : walk(dir, deep))
 
   return {
     root: base,
     list(scope: Scope): string[] {
       const rule = SCOPES[scope]
       const found = [
-        ...("files" in rule ? rule.files.filter((f) => existsSync(join(base, f))) : []),
-        ...("dirs" in rule ? rule.dirs.flatMap((dir) => walk(dir, rule.deep)) : []),
+        ...("files" in rule ? rule.files.filter((f) => existsSync(join(base, f)) && !linked(base, f)) : []),
+        ...("dirs" in rule ? rule.dirs.flatMap((dir) => under(dir, rule.deep)) : []),
       ]
-      return found.filter((path) => allowed(scope, path) && !linked(base, path)).sort()
+      const listed = found.filter((path) => allowed(scope, path)).sort()
+      for (const path of listed) seen.add(path)
+      return listed
     },
     read: (scope: Scope, path: string) => readFileSync(locate(scope, path), "utf8"),
     modified: (scope: Scope, path: string) => statSync(locate(scope, path)).mtime,

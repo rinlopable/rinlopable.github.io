@@ -17,6 +17,7 @@ import { readBody } from "./checks"
 import { statistics } from "./dashboard"
 import { pathOf, usesIn } from "./media/refs"
 import { listWriteups, PUBLISHED, solveList } from "./writeups"
+import { snapshot } from "../server/snapshot"
 
 /** the only folders a commit is ever suggested from */
 const PUBLIC = ["src/content", "data", "public"]
@@ -59,8 +60,10 @@ const current = (root: string) => Object.fromEntries(PUBLIC.flatMap((f) => files
 
 const save = (root: string, state: State) => writeAtomic(join(root, STATE), `${JSON.stringify(state, null, 1)}\n`)
 
+export const publishingState = (...args: Parameters<typeof publishingStateNow>) => snapshot(() => publishingStateNow(...args))
+
 /** the first time, what is there counts as where watching began, and studio says so */
-export function publishingState(root: string, now: Date): State {
+function publishingStateNow(root: string, now: Date): State {
   if (existsSync(join(root, STATE))) {
     let kept: State | undefined
     try {
@@ -130,7 +133,9 @@ export function unusedImages(root: string, paths: string[], changes: Map<string,
 const folderOf = (path: string) => (path.endsWith("/index.md") ? path.slice(0, -"index.md".length) : null)
 const belongs = (article: string, path: string) => path === article || (folderOf(article) !== null && path.startsWith(folderOf(article)!))
 
-export function publishingView(root: string, now: Date) {
+export const publishingView = (...args: Parameters<typeof publishingViewNow>) => snapshot(() => publishingViewNow(...args))
+
+function publishingViewNow(root: string, now: Date) {
   const state = publishingState(root, now)
   const differs = pendingOf(state, current(root))
   const held = differs.filter((p) => isDraft(root, p)).map((p) => p.path)

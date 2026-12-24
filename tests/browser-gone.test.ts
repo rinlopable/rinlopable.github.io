@@ -10,7 +10,8 @@ const installed = ["C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe
 
 test.skipIf(!installed)("a browser that dies ends the run instead of hanging it", async () => {
   const profile = makeTemp("rin-temp-gone-")
-  const browser = await openBrowser(join(profile, "profile"))
+  // a short patience: a crashed edge may stay there, saying nothing
+  const browser = await openBrowser(join(profile, "profile"), { patience: 5_000 })
   const tab = await browser.tab()
   void tab.ask("Browser.crash").catch(() => {})
   const end = (async () => {

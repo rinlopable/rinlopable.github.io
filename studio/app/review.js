@@ -1,5 +1,5 @@
 // Everything about to happen, before it happens.
-import { askToPublish, showJob } from "./autopublish.js"
+import { askToPublish, building, showJob } from "./autopublish.js"
 import { compare } from "./diff.js"
 import { articleFrame, dateInput, ogCard, prettyDay } from "./parts.js"
 import { act, api, confirmation, count, el, $, go, notice, remember, send } from "./ui.js"
@@ -10,7 +10,7 @@ const WORDS = {
   update: { title: "review changes", button: "apply changes", ask: "apply these changes to the published article?", done: "ready to deploy! ^^" },
   unpublish: { title: "unpublish", button: "unpublish", ask: "take this article off the website?", done: "unpublished here. ready to deploy." },
 }
-const LEVELS = [["error", "fix before publishing"], ["warning", "worth a look, your call"], ["info", "good to know"]]
+export const LEVELS = [["error", "fix before publishing"], ["warning", "worth a look, your call"], ["info", "good to know"]]
 
 const message = (title, ...nodes) =>
   $("#main").replaceChildren(el("div", { class: "page narrow" }, el("header", {}, el("h1", {}, title)), ...nodes))
@@ -45,12 +45,12 @@ export async function interruptedPublish(after) {
     notice(result.skipped.length ? `done, but left alone because they were edited since: ${result.skipped.join(", ")}` : "done. everything is consistent again.")
   })
   return el("div", { class: "banner", role: "alert" },
-    el("span", { class: "grow" }, `publishing “${pending.id}” was interrupted.`),
+    el("span", { class: "grow" }, pending.ids ? `publishing ${count(pending.ids.length, "write-up")} together was interrupted. finishing or undoing covers all of them.` : `publishing “${pending.id}” was interrupted.`),
     el("button", { class: "btn", type: "button", onclick: fix("finish") }, "finish it"),
     el("button", { class: "btn", type: "button", onclick: fix("undo") }, "undo it"))
 }
 
-const NUMBERS = { practice: "practice solves", competition: "competition solves", activity: "calendar activity" }
+export const NUMBERS = { practice: "practice solves", competition: "competition solves", activity: "calendar activity" }
 
 /** the short answer, before the details */
 function outcome(review, action, direct) {
@@ -194,21 +194,23 @@ export async function reviewPage(id, unpublish) {
     const asked = { ...form, date: review.date }
     const plan = await send("/api/auto/plan", asked)
     if (!(await askToPublish(plan, words.ask))) return
-    notice("writing and building the site. this takes about a minute.")
-    const result = await send("/api/auto/start", { ...asked, token: plan.token, confirm: true })
+    notice("writing and building the site. you can leave this page and keep writing other drafts.")
+    const result = await building("publishing: building", send("/api/auto/start", { ...asked, token: plan.token, confirm: true }))
     if (!result.ok) {
+      if (!here()) return notice("it did not build, so nothing was sent. review it again to see why.", true)
       return failurePage(result,
         el("button", { class: "btn lav", type: "button", onclick: () => go(`#/edit/${id}`) }, "back to the editor"),
         el("button", { class: "btn", type: "button", onclick: () => reviewPage(id, unpublish) }, "review again"))
     }
     remember.drop(`studio-unsaved:${id}`)
     remember.set("studio-last", review.next)
-    await showJob(action === "unpublish" ? "taking it down" : "on its way")
+    if (here()) await showJob(action === "unpublish" ? "taking it down" : "on its way")
   }
 
   async function run(review, token) {
-    const result = await send("/api/publish/run", { ...form, date: review.date, token, confirm: true })
+    const result = await building("publishing: building", send("/api/publish/run", { ...form, date: review.date, token, confirm: true }))
     if (!result.ok) {
+      if (!here()) return notice("it did not build, so nothing was kept. review it again to see why.", true)
       return failurePage(result,
         el("button", { class: "btn lav", type: "button", onclick: () => go(`#/edit/${id}`) }, "back to the editor"),
         el("button", { class: "btn", type: "button", onclick: () => reviewPage(id, unpublish) }, "review again"))
@@ -216,6 +218,7 @@ export async function reviewPage(id, unpublish) {
     const next = review.next
     remember.drop(`studio-unsaved:${id}`)
     remember.set("studio-last", next)
+    if (!here()) return notice("your files are ready. commit and push from the publishing page.")
     message(words.done,
       el("p", { class: "soft" }, "your files are ready and the site builds. it is not live yet: review the changes, then commit and push them yourself."),
       el("section", {}, el("h2", {}, "files changed"), el("ul", { class: "files" }, review.files.map((f) => el("li", {}, el("span", { class: "pill" }, f.change === "add" ? "new" : f.change), " ", f.path)))),

@@ -218,6 +218,8 @@ body.editing main { padding: 0; display: flex; min-width: 0; height: 100vh }
 .editor-top { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); min-height: 46px; white-space: nowrap }
 .editor-top .spacer { flex: 1 }
 .doc-title { overflow: hidden; text-overflow: ellipsis; font-weight: 500; min-width: 40px; max-width: 34ch }
+/* the title is the page's heading, and looks like the line it always was */
+.editor-top h1.doc-title { margin: 0; font-size: inherit; line-height: inherit; letter-spacing: normal; white-space: nowrap }
 .words { font-size: 12px; overflow: hidden }
 .status { font-size: 12px; padding: 0 9px; border-radius: 20px; border: 1px solid var(--line); color: var(--soft) }
 .status[data-status="saved"] { color: var(--ok) }
@@ -265,7 +267,9 @@ iframe[src="/preview.html"]:not([data-shown]) { visibility: hidden }
 .focus .editor-top { border-bottom-color: transparent }
 
 @media (max-width: 1100px) {
-  .editor-top .words, .editor-top .doc-title { display: none }
+  .editor-top .words { display: none }
+  /* out of sight, still there for a screen reader */
+  .editor-top h1.doc-title { position: absolute; width: 1px; min-width: 0; height: 1px; clip-path: inset(50%) }
 }
 @media (max-width: 900px) {
   .editor-top { flex-wrap: wrap; white-space: normal }
@@ -665,3 +669,23 @@ a.resume .arrow { color: var(--lav); font-size: 22px }
 .place-how { border: 0; margin: 0; padding: 0; display: grid; gap: 4px }
 .place-how legend { padding: 0; margin-bottom: 6px; color: var(--soft) }
 .place-how label { display: flex; align-items: center; gap: 8px; min-height: 32px }
+
+/* choosing several, and looking at them together */
+.shelf .pick { width: 18px; height: 18px; flex: none; accent-color: var(--lav); cursor: pointer }
+.shelf .pick:disabled { cursor: default; opacity: .4 }
+.pick-bar[hidden] { display: none }
+.batch-list .batch-item { display: block; padding: 10px 0 }
+.batch-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px }
+.batch-head .grow { flex: 1 1 240px; min-width: 0; display: grid; gap: 1px; overflow-wrap: anywhere }
+.batch-head strong { font-weight: 500 }
+.batch-head small { color: var(--faint); font-size: 12px }
+.batch-item > details > summary { cursor: pointer; color: var(--faint); font-size: 12px; padding: 6px 0 0 }
+.batch-item > details > * + * { margin-top: 10px }
+.batch-item h3 { font-size: 12px; font-weight: 600; color: var(--soft) }
+.batch-item[data-state="blocked"] > .batch-head strong { color: var(--warn) }
+.auto-articles li { min-height: 28px }
+@media (max-width: 700px) {
+  .shelf.picking .pick { width: 24px; height: 24px }
+  .shelf.picking .pick + .icon + .grow { flex-basis: calc(100% - 130px) }
+  .pick-bar .btn, .batch-head .btn { min-height: 40px }
+}

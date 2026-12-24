@@ -11,6 +11,7 @@ import { writeupVersion } from "../../../src/lib/writeup-version"
 import { isTemporary, PRIVATE_DIR } from "../../server/paths"
 import { Conflict, sha256, writeAtomic } from "../../server/store"
 import { Invalid, requireIgnored } from "../backup"
+import { planBatch, publishBatch } from "../batch"
 import { HIDDEN, look as picture, telling } from "../media/image"
 import { type Build, pendingPublish, plan as planLocal, publish, type Request as Ask } from "../publish"
 import { checkLive, markPushed, publishingView, unusedImages } from "../publishing"
@@ -30,6 +31,8 @@ const SLOW = 15 * 60_000
 /** superseded: a newer publish of the same article took its place. untracked: you stopped following it */
 export type Stage = "committing" | "committed" | "pushing" | "tidying" | "deploying" | "live" | "failed" | "superseded" | "untracked"
 type Kept = { path: string; change: "add" | "change" | "remove"; n: number | null; base: string | null }
+/** `live`: seen on the website. `replaced`: a newer publish has this one now */
+export type Article = { id: string; version: string | null; title?: string; live?: boolean; replaced?: boolean }
 export type Job = {
   id: string
   title: string
@@ -44,8 +47,8 @@ export type Job = {
   pushed: boolean
   tidied: boolean
   files: Kept[]
-  /** what the website has to show before this counts as live. null: gone */
-  articles: { id: string; version: string | null }[]
+  /** what the website has to show before this counts as live. version null: gone */
+  articles: Article[]
   error?: { what: string; detail?: string }
   run?: { url: string; status: string; conclusion: string | null }
   note?: string
@@ -55,7 +58,7 @@ export type Job = {
   checkedAt?: string
 }
 
-export type AutoAsk = (Ask & { all?: false }) | { all: true }
+export type AutoAsk = (Ask & { all?: false; items?: undefined }) | { all: true; items?: undefined } | { items: Ask[]; all?: false }
 type Options = { root: string; backupDir: string; now: () => Date; git: g.Git; get: Get; build: Build; quickBuild: Build }
 
 const readJson = <T>(path: string): T | null => {
@@ -123,6 +126,7 @@ export function createAutopublish({ root, backupDir, now, git, get, build, quick
     let title: string
     let date: string | undefined
     let local: ReturnType<typeof planLocal> | undefined
+    let batch: ReturnType<typeof planBatch> | undefined
     const disk = (path: string) => (existsSync(at(path)) ? readFileSync(at(path)) : null)
 
     if (ask.all) {
@@ -136,6 +140,18 @@ export function createAutopublish({ root, backupDir, now, git, get, build, quick
       }
       title = waiting.length === 1 ? waiting[0].title : waiting.length ? `${waiting.length} write-ups` : "website content"
       message = waiting.length === 1 ? `${waiting[0].state === "unpublishing" ? "unpublish" : "writeup"}: ${title.toLowerCase()}` : waiting.length ? `writeups: ${waiting.length} updates` : "site: update content"
+    } else if (ask.items) {
+      if (pendingPublish(root)) throw new Conflict("an earlier publish was interrupted. finish it or undo it first")
+      batch = planBatch(root, ask.items, now())
+      const { items, files } = batch.review
+      const said = (level: string) => [...new Set(items.flatMap((i) => i.checks.filter((c) => c.level === level).map((c) => `${i.title}: ${c.message}`)))]
+      blockers.push(...said("error"))
+      warnings.push(...said("warning"))
+      const open = new Set(files.filter((f) => f.public).map((f) => f.path))
+      changes = [...batch.changes].filter(([path]) => open.has(path)).map(([path, after]) => ({ path, before: disk(path), after }))
+      const fresh = items.filter((i) => i.action === "publish").length
+      title = items.length === 1 ? items[0].title : `${items.length} write-ups`
+      message = `writeups: ${[fresh && `${fresh} new`, items.length - fresh && `${items.length - fresh} updated`].filter(Boolean).join(", ")}`
     } else {
       if (pendingPublish(root)) throw new Conflict("an earlier publish was interrupted. finish it or undo it first")
       local = planLocal(root, ask, now())
@@ -146,7 +162,7 @@ export function createAutopublish({ root, backupDir, now, git, get, build, quick
       title = local.review.title
       message = `${ask.action === "unpublish" ? "unpublish" : "writeup"}: ${title.toLowerCase()}`
     }
-    return { blockers, warnings, changes: changes.sort((a, b) => (a.path < b.path ? -1 : 1)), message: message.replace(/[\r\n]+/g, " "), title, date, local }
+    return { blockers, warnings, changes: changes.sort((a, b) => (a.path < b.path ? -1 : 1)), message: message.replace(/[\r\n]+/g, " "), title, date, local, batch }
   }
 
   /** the same, held up against the repository */
@@ -162,7 +178,7 @@ export function createAutopublish({ root, backupDir, now, git, get, build, quick
       head = state.head
       await g.inStep(git, state.head, state.tip)
       // a new address takes the whole folder along, also what no text shows
-      const stray = unusedImages(root, found.changes.filter((c) => c.after !== null).map((c) => c.path), found.local?.changes)
+      const stray = unusedImages(root, found.changes.filter((c) => c.after !== null).map((c) => c.path), found.local?.changes ?? found.batch?.changes)
       for (const change of found.changes) {
         const { path, after } = change
         if (!allowed(path)) {
@@ -200,7 +216,7 @@ export function createAutopublish({ root, backupDir, now, git, get, build, quick
       if (!(error instanceof g.GitError)) throw error
       blockers.push(error.detail ? `${error.message} (${error.detail})` : error.message)
     }
-    const token = sha256(JSON.stringify([where, head, found.message, found.local?.token, files.map((f) => [f.path, f.base, f.content && sha256(f.content)])]))
+    const token = sha256(JSON.stringify([where, head, found.message, found.local?.token ?? found.batch?.token, files.map((f) => [f.path, f.base, f.content && sha256(f.content)])]))
     return { ...found, ...where, blockers, files, head, token }
   }
 
@@ -253,7 +269,12 @@ export function createAutopublish({ root, backupDir, now, git, get, build, quick
         markPushed(root, now(), files.map((f) => ({ path: f.path, sha: f.content === null ? null : sha256(f.content) })), "studio")
         // an earlier wait for the same article can never be satisfied any more
         const newer = new Set(found.articles.map((a) => a.id))
-        record(history().map((j) => ((j.stage === "deploying" || j.stage === "failed") && j.articles.some((a) => newer.has(a.id)) ? { ...j, stage: "superseded" as const } : j)))
+        record(history().map((j) => {
+          if ((j.stage !== "deploying" && j.stage !== "failed") || !j.articles.some((a) => newer.has(a.id))) return j
+          // the others it sent are still waited for
+          const articles = j.articles.map((a) => (newer.has(a.id) ? { ...a, replaced: true } : a))
+          return { ...j, articles, ...(articles.every((a) => a.replaced) && { stage: "superseded" as const }) }
+        }))
         await g.tidy(git, where, found.commit!, found.head, files)
         found.tidied = true
       }
@@ -289,8 +310,10 @@ export function createAutopublish({ root, backupDir, now, git, get, build, quick
 
       // the same local publish as before: a backup, the files, a build, or everything put back
       if (!ask.all) {
-        const local = found.local!
-        const result = await exclusive(() => publish({ ...ask, date: found.date, root, backupDir, token: local.token, now: now(), build: checkedOnDeploy(root) ? quickBuild : build }))
+        const sending = { root, backupDir, now: now(), build: checkedOnDeploy(root) ? quickBuild : build }
+        const result = await exclusive(() => (ask.items
+          ? publishBatch({ ...sending, items: ask.items, token: found.batch!.token })
+          : publish({ ...ask, ...sending, date: found.date, token: found.local!.token })))
         if (!result.ok) return result
       }
 
@@ -303,7 +326,7 @@ export function createAutopublish({ root, backupDir, now, git, get, build, quick
       })
       const next: Job = {
         id: randomUUID(), title: found.title, message: found.message, remote: found.remote, branch: found.branch, head: found.head,
-        stage: "committing", pushed: false, tidied: false, files: kept, articles: articlesOf(ask, found.local),
+        stage: "committing", pushed: false, tidied: false, files: kept, articles: articlesOf(ask, found),
         started: now().toISOString(), updated: now().toISOString(),
       }
       launch(next)
@@ -315,15 +338,19 @@ export function createAutopublish({ root, backupDir, now, git, get, build, quick
     }
   }
 
-  function articlesOf(ask: AutoAsk, local?: ReturnType<typeof planLocal>): Job["articles"] {
+  function articlesOf(ask: AutoAsk, found: Awaited<ReturnType<typeof gather>>): Article[] {
     if (ask.all) {
       return publishingView(root, now()).articles
         .filter((a) => a.waiting)
-        .map((a) => ({ id: a.id, version: a.state === "unpublishing" ? null : writeupVersion(root, find(root, a.id).path) }))
+        .map((a) => ({ id: a.id, title: a.title, version: a.state === "unpublishing" ? null : writeupVersion(root, find(root, a.id).path) }))
     }
-    if (ask.action === "unpublish") return [{ id: ask.id, version: null }]
-    const next = local!.review.next
-    return [{ id: next, version: writeupVersion(root, local!.destination) }, ...(next !== ask.id ? [{ id: ask.id, version: null }] : [])]
+    const gone = (id: string, title: string): Article => ({ id, title, version: null })
+    if (ask.items) {
+      return found.batch!.review.items.flatMap((i) => [{ id: i.next, title: i.title, version: writeupVersion(root, find(root, i.next).path) }, ...(i.next !== i.id ? [gone(i.id, i.title)] : [])])
+    }
+    if (ask.action === "unpublish") return [gone(ask.id, found.title)]
+    const next = found.local!.review.next
+    return [{ id: next, title: found.title, version: writeupVersion(root, found.local!.destination) }, ...(next !== ask.id ? [gone(ask.id, found.title)] : [])]
   }
 
   /* after the push: ask github and your own website, gently */
@@ -381,13 +408,14 @@ export function createAutopublish({ root, backupDir, now, git, get, build, quick
       if (run) found.run = { url: String(run.html_url), status: String(run.status), conclusion: run.conclusion }
       else if (runs) found.note = "github has not started the build yet."
       const done = found.run?.status === "completed"
-      const online = found.articles.length
-        ? !!listed && found.articles.every((a) => (a.version === null ? !listed[a.id] : listed[a.id]?.version === a.version))
-        : done && found.run!.conclusion === "success"
+      const mine = found.articles.filter((a) => !a.replaced)
+      // each article by itself: some can be there while others are not yet
+      if (listed) for (const a of mine) a.live = a.version === null ? !listed[a.id] : listed[a.id]?.version === a.version
+      mine.filter((a) => a.live).forEach((a) => verified.add(a.id))
+      const online = mine.length ? !!listed && mine.every((a) => a.live) : done && found.run!.conclusion === "success"
       if (online) {
         found.stage = "live"
         delete found.error
-        found.articles.forEach((a) => verified.add(a.id))
       } else if (done && found.run!.conclusion !== "success") {
         found.stage = "failed"
         found.at = "deploying"

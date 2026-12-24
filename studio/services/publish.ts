@@ -13,7 +13,7 @@ import { frontmatter } from "../../scripts/writeups"
 import { dayIn, eventSlug, parseEntries } from "../../src/lib/activity"
 import { competitions } from "../../src/lib/competitions"
 import { eventId, folderFor, lostEvent, publicFiles, type CtfEvent, type PublicEvent } from "../../src/lib/ctfd"
-import { Conflict, createStore, sha256 } from "../server/store"
+import { Conflict, createStore, hold, letGo, sha256 } from "../server/store"
 import { damaged, textProblem } from "../../src/lib/shapes"
 import { createBackup, Damaged, Invalid, requireIgnored, resolveBackupDir } from "./backup"
 import { checkArticle, localPath, references, relativeLink, type Check } from "./checks"
@@ -28,6 +28,7 @@ import { pathOf } from "./media/refs"
 import { json, liveOf, readFile, relink } from "./practice/files"
 import { publishingRules } from "./upcoming/service"
 import { ctfEvents, filesIn, find, listWriteups, PUBLISHED, solveList, WORKING } from "./writeups"
+import { once, snapshot } from "../server/snapshot"
 
 export type Action = "publish" | "update" | "unpublish"
 export type Request = { id: string; action: Action; date?: string; slug?: string; markUpdated?: boolean; solve?: string }
@@ -48,18 +49,22 @@ const isDraftText = (text: string) => {
 const idOf = (path: string, top: string) =>
   path.slice(top.length + 1).replace(/\.md$/, "").replace(/\/index$/, "").toLowerCase()
 
+/** the frontmatter of a published write-up, or nothing for a draft or no file */
+function publicHead(content: Buffer | null | undefined) {
+  if (!content) return null
+  const text = content.toString("utf8")
+  return isDraftText(text) ? null : frontmatter(text)!
+}
+
 /** the published write-ups as they will be once `changes` are on disk */
 function publishedAfter(root: string, changes: Changes) {
-  const paths = new Set([...filesIn(root, PUBLISHED), ...[...changes.keys()].filter((p) => p.startsWith(`${PUBLISHED}/`))])
+  const paths = new Set([...once(`published:${root}`, () => filesIn(root, PUBLISHED)), ...[...changes.keys()].filter((p) => p.startsWith(`${PUBLISHED}/`))])
   return [...paths].flatMap((path) => {
     const inside = path.slice(PUBLISHED.length + 1)
     if (!path.endsWith(".md") || inside.split("/").some((p) => p.startsWith("_"))) return []
-    const content = changes.has(path) ? changes.get(path) : read(root, path)
-    if (!content) return []
-    const text = content.toString("utf8")
-    if (isDraftText(text)) return []
-    const data = frontmatter(text)!
-    return [{ id: idOf(path, PUBLISHED), data }]
+    // a plan asks this several times over: what is on disk is parsed once for all of them
+    const data = changes.has(path) ? publicHead(changes.get(path)) : once(`head:${root}/${path}`, () => publicHead(read(root, path)))
+    return data ? [{ id: idOf(path, PUBLISHED), data }] : []
   })
 }
 
@@ -208,7 +213,12 @@ export function privateNames(root: string, event: string) {
   return [...new Set([...names, ...readAliases(root)])]
 }
 
-export function plan(root: string, input: Request, now: Date) {
+/** `together`: ids going out in the same batch, so they may name each other. `numbers: false` skips counting */
+export type PlanOptions = { together?: Set<string>; numbers?: boolean }
+
+export const plan = (...args: Parameters<typeof planNow>) => snapshot(() => planNow(...args))
+
+function planNow(root: string, input: Request, now: Date, { together = new Set<string>(), numbers: counting = true }: PlanOptions = {}) {
   const { id, action } = input
   const doc = find(root, id)
   const changes: Changes = new Map()
@@ -391,13 +401,13 @@ export function plan(root: string, input: Request, now: Date) {
   const published = new Set(after_.map((w) => w.id))
   relink(root, changes, liveOf(after_.map(({ id, data }) => ({ id, uid: typeof data.uid === "string" ? data.uid : undefined }))), renamed)
   if (action !== "unpublish") {
-    const others = listWriteups(root).filter((w) => w.status === "draft" && w.id !== id)
+    const others = listWriteups(root).filter((w) => w.status === "draft" && w.id !== id && !together.has(w.id))
     checks.push(...checkArticle({
       meta: { ...data, title: data.title ?? "", category: data.category ?? "" },
       body,
       has: (path) => find_(path) !== undefined,
       assets,
-      published,
+      published: new Set([...published, ...together]),
       draftTitles: others.map((w) => w.title),
       privateNames: privateNames(root, event),
     }))
@@ -439,7 +449,7 @@ export function plan(root: string, input: Request, now: Date) {
   // what the website's numbers do. a list that cannot be counted is said elsewhere
   let numbers: ReturnType<typeof effects> | null = null
   try {
-    numbers = effects(root, changes, now)
+    if (counting) numbers = effects(root, changes, now)
   } catch {}
 
   return {
@@ -502,28 +512,29 @@ export const siteBuild: Build = builder(["run", "build"])
 /** without the type check, for publishing where the deployment runs it anyway */
 export const quickSiteBuild: Build = builder(["run", "astro", "build", "--force"])
 
-type Note = { action: Action; id: string; next: string }
+/** `moves`: where each article's history goes, for a batch. `ids`: what a batch holds */
+type Note = { action: Action | "batch"; id: string; next: string; ids?: string[]; moves?: [string, string][] }
 const journalOf = (root: string) => createJournal<Note>(root, "publish")
 type Journal = NonNullable<ReturnType<ReturnType<typeof journalOf>["pending"]>>
 export const pendingPublish = (root: string) => journalOf(root).pending()
 
-type Run = Request & { root: string; backupDir: string; token: string; now: Date; build: Build; onWrite?: () => void }
+type Sending = { root: string; backupDir: string; now: Date; build: Build; onWrite?: () => void }
+type Work = { files: Parameters<ReturnType<typeof journalOf>["start"]>[0]; changes: Changes }
 
-export async function publish({ root, backupDir, token, now, build, onWrite, ...input }: Run) {
+export function ready(root: string) {
   requireQuiet(root, "publish")
   if (pendingPublish(root)) throw new Conflict("an earlier publish was interrupted. finish it or undo it first")
-  const work = plan(root, input, now)
-  if (work.token !== token) throw new Conflict("files changed since the review. look at it again")
-  const errors = work.review.checks.filter((c) => c.level === "error")
-  if (errors.length) throw new Invalid(`fix these first: ${errors.map((e) => e.message).join("; ")}`)
-  requireIgnored(root, work.files.map((f) => f.path))
+}
 
+/** a backup, the versions as they are, then every file or none of them, and a build */
+export async function send({ root, backupDir, now, build, onWrite }: Sending, work: Work, note: Note) {
+  requireIgnored(root, work.files.map((f) => f.path))
   createBackup({ root, dir: resolveBackupDir(root, backupDir), kind: "before-publish", now })
   const store = createStore(root)
-  for (const path of places(work.review.id)) if (store.hash(path) !== null) store.snapshot(path, now, "publish")
+  for (const id of note.ids ?? [note.id]) for (const path of places(id)) if (store.hash(path) !== null) store.snapshot(path, now, "publish")
 
   const journals = journalOf(root)
-  const journal = journals.start(work.files, work.changes, { action: input.action, id: work.review.id, next: work.review.next }, now)
+  const journal = journals.start(work.files, work.changes, note, now)
 
   try {
     journals.apply(journal, "after")
@@ -536,29 +547,45 @@ export async function publish({ root, backupDir, token, now, build, onWrite, ...
   return settle(root, journal, build)
 }
 
+type Run = Request & Sending & { token: string }
+
+export async function publish({ root, backupDir, token, now, build, onWrite, ...input }: Run) {
+  ready(root)
+  const work = plan(root, input, now)
+  if (work.token !== token) throw new Conflict("files changed since the review. look at it again")
+  const errors = work.review.checks.filter((c) => c.level === "error")
+  if (errors.length) throw new Invalid(`fix these first: ${errors.map((e) => e.message).join("; ")}`)
+  return send({ root, backupDir, now, build, onWrite }, work, { action: input.action, id: work.review.id, next: work.review.next })
+}
+
 /** builds the site with the changes in place; a failure undoes them */
 async function settle(root: string, journal: Journal, build: Build) {
   const journals = journalOf(root)
   let result: Awaited<ReturnType<Build>>
+  // what was approved stays as approved until the build has seen it
+  const release = hold(root, journal.ids ?? [journal.id, journal.next], journal.ops.map((o) => o.path))
   try {
     result = await build(root)
   } catch (error) {
     result = { ok: false, log: (error as Error).message }
+  } finally {
+    release()
   }
   if (!result.ok) {
     const skipped = journals.apply(journal, "before")
     journals.clear()
     return { ok: false as const, ...explain(result.log, root), skipped, files: [] as string[] }
   }
-  if (journal.next !== journal.id) {
-    const store = createStore(root)
-    places(journal.id).forEach((path, i) => store.moveHistory(path, places(journal.next)[i]))
+  const store = createStore(root)
+  for (const [from, to] of journal.moves ?? [[journal.id, journal.next]]) {
+    if (from !== to) places(from).forEach((path, i) => store.moveHistory(path, places(to)[i]))
   }
   journals.clear()
   return { ok: true as const, log: result.log, skipped: [] as string[], files: journal.ops.map((o) => o.path) }
 }
 
 export async function recoverPublish(root: string, direction: "finish" | "undo", build: Build) {
+  letGo(root)
   const journals = journalOf(root)
   const journal = journals.pending()
   if (!journal) throw new Invalid("there is nothing to recover")

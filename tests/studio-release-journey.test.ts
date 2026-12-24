@@ -36,7 +36,7 @@ async function call(path: string, body?: unknown) {
   if (!response.ok) throw Object.assign(new Error(data.error), { status: response.status })
   return data
 }
-const save = async (area: "practice" | "competitions", op: unknown) => {
+const save = async (area: "practice" | "competitions" | "upcoming", op: unknown) => {
   const { base: at } = await call(`/api/${area}`)
   const planned = await call(`/api/${area}/plan`, { op, base: at })
   return call(`/api/${area}/save`, { op, base: at, token: planned.token, confirm: true })
@@ -127,5 +127,60 @@ describe("one dataset, the same numbers everywhere", () => {
     const read = (path: string) => readFileSync(join(root, path), "utf8")
     const files = ["data/practice.json", "data/competitions.json", "data/activity/practice.json"].map(read).join("\n")
     expect(files).not.toMatch(/Alpha|Beta|Gamma|Tide|Harbor/)
+  })
+
+  test("a competition that is only scheduled counts for nothing, today's included", async () => {
+    const days = home().days
+    const on = (name: string, day: string) => ({ name, zone: "Asia/Makassar", start: { day, time: "01:00" }, end: { day, time: "09:00" } })
+    await save("upcoming", { type: "add", fields: on("Running Right Now CTF", "2027-01-01") })
+    await save("upcoming", { type: "add", fields: on("Next Week CTF", "2027-01-08") })
+    expect((await call("/api/upcoming")).events).toHaveLength(2)
+    expect(home().numbers).toEqual(EXPECTED)
+    expect(home().days).toEqual(days)
+    expect(stats().figures).toMatchObject({ total: 107, competition: 2, competitions: 1 })
+  })
+
+  test("publishing several at once adds articles, never solves", async () => {
+    const items = []
+    for (const title of ["Batch One", "Batch Two"]) {
+      const { id } = await call("/api/writeups", { title, category: "notes", event: "notes" })
+      const open = openWriteup(root, id)
+      await call("/api/writeups/save", { id, hash: open.hash, body: "## how\n\nwords ^^\n", meta: { ...open.meta, description: "made up" } })
+      items.push({ id, action: "publish" })
+    }
+    const { token } = await call("/api/publish/batch/plan", { items })
+    expect((await call("/api/publish/batch/run", { items, token, confirm: true })).ok).toBe(true)
+    expect(home().numbers).toEqual(EXPECTED)
+    expect(stats().figures).toMatchObject({ total: 107, competition: 2, published: 4 })
+  })
+
+  test("a backup brings everything back byte for byte, and the same numbers", async () => {
+    await call("/api/capture/start", { key: "capture-0001", title: "Half Done", category: "web", kind: "practice", state: "solved", platform: "portswigger" })
+    const draft = listWriteups(root).find((w) => w.title === "Only A Draft")!
+    const png = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex")
+    mkdirSync(join(root, dirname(draft.path), "assets"), { recursive: true })
+    writeFileSync(join(root, dirname(draft.path), "assets/shot.png"), png)
+
+    const everything = () => {
+      const paths = [".studio/captures.json"]
+      for (const top of ["drafts", "data", "src/content"]) {
+        for (const path of new Bun.Glob("**/*").scanSync({ cwd: join(root, top), dot: false })) paths.push(`${top}/${path.replaceAll("\\", "/")}`)
+      }
+      return Object.fromEntries(paths.sort().map((path) => [path, readFileSync(join(root, path)).toString("base64")]))
+    }
+    const before = everything()
+    for (const part of ["drafts/", "data/activity/private/upcoming.json", ".studio/captures.json", "assets/shot.png", "src/content/writeups/"]) {
+      expect(Object.keys(before).some((path) => path.includes(part))).toBe(true)
+    }
+
+    const { id } = await call("/api/backups", {})
+    for (const gone of ["drafts", "data", "src/content", ".studio/captures.json"]) rmSync(join(root, gone), { recursive: true, force: true })
+    const { token } = await call(`/api/backups/${id}`)
+    await call(`/api/backups/${id}/restore`, { token, confirm: true })
+
+    expect(everything()).toEqual(before)
+    expect(home().numbers).toEqual(EXPECTED)
+    expect((await call("/api/capture")).captures).toHaveLength(1)
+    expect((await call("/api/upcoming")).events).toHaveLength(2)
   })
 })

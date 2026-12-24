@@ -75,6 +75,10 @@ export function jobPanel(job, running, after) {
       job.error?.detail && el("p", { class: "hint" }, job.error.detail),
       el("p", { class: "soft" }, RECOVER[job.at] ?? RECOVER.committing),
       !job.pushed && el("p", { class: "hint" }, "trying again sends exactly what you approved. edits since then are not included.")),
+    job.articles.length > 1 && el("ul", { class: "files auto-articles", "aria-label": "each article" }, job.articles.filter((a) => a.version !== null).map((a) => {
+      const state = a.replaced ? "replaced by a newer publish" : a.live ? "live" : !job.pushed ? "not sent yet" : "waiting for the website"
+      return el("li", { "data-live": a.live && !a.replaced ? "true" : undefined }, el("span", { class: `pill ${a.live ? "state-ok" : ""}` }, state), " ", a.title ?? a.id)
+    })),
     job.note && el("p", { class: "hint" }, job.note),
     job.commit && el("p", { class: "hint" }, `commit ${job.commit.slice(0, 7)}`, job.run && [" · ", el("a", { href: job.run.url, target: "_blank", rel: "noreferrer" }, "the run on github ↗")]),
     !running && el("div", { class: "actions" },
@@ -157,18 +161,32 @@ export async function showJob(title) {
 let timer
 let redraw
 let before = ""
+let busy = ""
+
+/** while this window waits for a build, the note says so wherever you go */
+export async function building(label, request) {
+  busy = label
+  chip()
+  try {
+    return await request
+  } finally {
+    busy = ""
+    chip()
+    watch()
+  }
+}
 
 function chip(job, running, older) {
   let node = $("#auto-chip")
-  const show = running || job?.stage === "deploying" || job?.stage === "failed" || older
+  const show = busy || running || job?.stage === "deploying" || job?.stage === "failed" || older
   if (!show) return node?.remove()
   if (!node) {
     node = el("a", { id: "auto-chip", href: "#/publishing", role: "status" })
     document.body.append(node)
   }
-  const stage = job && (running || job.stage === "failed") ? job.stage : "deploying"
+  const stage = busy ? "building" : job && (running || job.stage === "failed") ? job.stage : "deploying"
   node.dataset.stage = stage
-  node.textContent = stage === "failed" ? "publishing stopped" : `publishing: ${stage}`
+  node.textContent = busy || (stage === "failed" ? "publishing stopped" : `publishing: ${stage}`)
 }
 
 async function tick() {

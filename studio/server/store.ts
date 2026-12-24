@@ -10,7 +10,8 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, rea
 import { dirname, join, resolve } from "node:path"
 import { damaged, hasShape, textProblem } from "../../src/lib/shapes"
 import { Damaged } from "../services/backup"
-import { isContent, linked, NotAllowed } from "./paths"
+import { CAPTURES, isContent, linked, NotAllowed } from "./paths"
+import { forget } from "./snapshot"
 
 export class Conflict extends Error {}
 
@@ -33,6 +34,7 @@ export function rename(from: string, to: string) {
 
 /** written beside the target and renamed over it: whole, or not at all */
 export function writeAtomic(target: string, data: string | Uint8Array) {
+  forget()
   mkdirSync(dirname(target), { recursive: true })
   const temp = `${target}.${randomBytes(6).toString("hex")}.studio-tmp`
   try {
@@ -58,12 +60,37 @@ export function setAside(file: string, fine: (data: unknown) => boolean) {
   rename(file, `${file}.damaged-${new Date().toISOString().replaceAll(/[:.]/g, "")}`)
 }
 
+const held = new Map<string, { ids: string[]; paths: Set<string> }>()
+
+/**
+ * While a build runs with approved files in place, only drafts and studio's own
+ * notes change, and nothing of what is going out. Returns how to let go.
+ */
+export function hold(root: string, ids: string[], paths: string[]) {
+  const base = resolve(root)
+  held.set(base, { ids, paths: new Set(paths) })
+  return () => void held.delete(base)
+}
+export const isHeld = (root: string) => held.has(resolve(root))
+/** for recovery, which takes over from a publish that never finished */
+export const letGo = (root: string) => void held.delete(resolve(root))
+
 export function createStore(root: string) {
   const base = resolve(root)
 
   function locate(path: string) {
     if (!isContent(path) || linked(base, path)) throw new NotAllowed(path)
     return join(base, path)
+  }
+
+  /** where a change is about to be made */
+  function changing(path: string) {
+    forget()
+    const going = held.get(base)
+    if (!going || path === CAPTURES) return locate(path)
+    const mine = path.startsWith("drafts/") && !going.paths.has(path) && !going.ids.some((id) => path === `drafts/${id}.md` || path.startsWith(`drafts/${id}/`) || path.startsWith(`drafts/_working/${id}/`))
+    if (!mine) throw new Conflict("this is part of what is being published right now. try again when the build is done")
+    return locate(path)
   }
 
   /** null when there is no such file */
@@ -97,20 +124,21 @@ export function createStore(root: string) {
     write(path: string, data: string | Uint8Array, { expect, repair }: { expect: string | null; repair?: boolean }) {
       expectVersion(path, expect)
       if (!repair) sound(path)
-      writeAtomic(locate(path), data)
+      writeAtomic(changing(path), data)
       return sha256(data)
     },
 
     /** takes back a file that was only just added, and only while it is still the same */
     unwrite(path: string, expect: string) {
       expectVersion(path, expect)
-      rmSync(locate(path), { maxRetries: 10, retryDelay: 50 })
+      rmSync(changing(path), { maxRetries: 10, retryDelay: 50 })
     },
 
     /** moves a file to .studio/trash and returns what `untrash` needs */
     trash(path: string, expect: string, { repair }: { repair?: boolean } = {}) {
       expectVersion(path, expect)
       if (!repair) sound(path)
+      changing(path)
       const id = `${Date.now()}-${randomBytes(4).toString("hex")}`
       mkdirSync(inStudio("trash", id), { recursive: true })
       writeFileSync(inStudio("trash", id, "path.txt"), path)
@@ -122,7 +150,7 @@ export function createStore(root: string) {
       if (!/^\d+-[0-9a-f]{8}$/.test(id)) throw new NotAllowed(id)
       const path = readFileSync(inStudio("trash", id, "path.txt"), "utf8")
       expectVersion(path, null)
-      mkdirSync(dirname(locate(path)), { recursive: true })
+      mkdirSync(dirname(changing(path)), { recursive: true })
       rename(inStudio("trash", id, "file"), locate(path))
       rmSync(inStudio("trash", id), { recursive: true })
     },
@@ -130,8 +158,8 @@ export function createStore(root: string) {
     /** renames a file; never onto another one */
     move(from: string, to: string) {
       if (hash(to) !== null) throw new Conflict(`${to} already exists`)
-      mkdirSync(dirname(locate(to)), { recursive: true })
-      rename(locate(from), locate(to))
+      mkdirSync(dirname(changing(to)), { recursive: true })
+      rename(changing(from), locate(to))
     },
 
     /** where a trashed file came from */

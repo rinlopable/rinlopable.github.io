@@ -14,7 +14,8 @@ const PLACES = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 ]
 
-export async function openBrowser(profile: string) {
+/** `patience` is how long one command may go unanswered before the browser is taken for dead */
+export async function openBrowser(profile: string, { patience = 60_000 } = {}) {
   const exe = PLACES.find((p) => p && existsSync(p))
   if (!exe) throw new Error("no Edge or Chrome found. set STUDIO_BROWSER to its full path")
   mkdirSync(profile, { recursive: true })
@@ -22,12 +23,13 @@ export async function openBrowser(profile: string) {
   // its profile cannot be cleared while it runs
   let real: number | undefined
   let closed = false
-  beforeClearing(() => {
-    // on windows the browser starts itself again, so what was spawned here is not the one
-    // that holds the files. it is asked for its own number, and its whole tree is ended
-    if (!closed && real && process.platform === "win32") Bun.spawnSync(["taskkill", "/pid", String(real), "/t", "/f"], { stdout: "ignore", stderr: "ignore" })
+  // on windows the browser starts itself again, so what was spawned here is not the one
+  // that holds the files. it is asked for its own number, and its whole tree is ended
+  const end = () => {
+    if (real && process.platform === "win32") Bun.spawnSync(["taskkill", "/pid", String(real), "/t", "/f"], { stdout: "ignore", stderr: "ignore" })
     child.kill()
-  })
+  }
+  beforeClearing(() => (closed ? child.kill() : end()))
   const portFile = join(profile, "DevToolsActivePort")
   for (let n = 0; !existsSync(portFile) || readFileSync(portFile, "utf8").split("\n").length < 2; n++) {
     if (n > 300) throw new Error("the browser did not start")
@@ -49,15 +51,26 @@ export async function openBrowser(profile: string) {
     } else listeners.get(m.sessionId)?.(m.method, m.params)
   }
   // a browser that dies answers nothing more. without this the run would wait for ever
-  socket.onclose = () => {
-    closed = true
+  const gone = () => {
     for (const w of waiting.values()) w.reject(new Error("the browser is gone"))
     waiting.clear()
+  }
+  socket.onclose = () => {
+    closed = true
+    gone()
+  }
+  // a browser can also hang with the line still open, as edge does after some crashes
+  const giveUp = () => {
+    end()
+    closed = true
+    socket.close()
+    gone()
   }
   const send = (method: string, params = {}, sessionId?: string) =>
     new Promise<any>((resolve, reject) => {
       if (socket.readyState !== WebSocket.OPEN) return reject(new Error("the browser is gone"))
-      waiting.set(++last, { resolve, reject })
+      const timer = setTimeout(giveUp, patience)
+      waiting.set(++last, { resolve: (v) => { clearTimeout(timer); resolve(v) }, reject: (e) => { clearTimeout(timer); reject(e) } })
       socket.send(JSON.stringify({ id: last, method, params, sessionId }))
     })
 

@@ -321,7 +321,7 @@ describe("routes", () => {
     return { post, request, wait: (ms: number) => (time += ms) }
   }
 
-  test("publishing needs a session, a yes, and nothing else changes meanwhile", async () => {
+  test("publishing needs a session, a yes, and only unrelated drafts change meanwhile", async () => {
     let release = () => {}
     const { post, request, wait } = await signedIn(() => new Promise((done) => (release = () => done({ ok: true, log: "" }))))
     expect((await request("/api/publish/pending")).status).toBe(401)
@@ -329,7 +329,9 @@ describe("routes", () => {
     expect((await post("/api/publish/run", { ...one, token })).status).toBe(400)
     const running = post("/api/publish/run", { ...one, token, confirm: true })
     await Bun.sleep(100)
-    expect((await post("/api/writeups", { title: "x", category: "web", event: "demo" })).status).toBe(409)
+    expect((await post("/api/writeups", { title: "x", category: "web", event: "demo" })).status).toBe(200)
+    expect((await post("/api/writeups/trash", { id: "demo/two" })).status).toBe(409)
+    expect((await post("/api/publish/run", { ...one, token, confirm: true })).status).toBe(409)
     release()
     expect(((await (await running).json()) as { ok: boolean }).ok).toBe(true)
 

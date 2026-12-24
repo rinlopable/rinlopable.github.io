@@ -1,10 +1,11 @@
 /*
-  `bun run check:publish`: studio's publisher against a real git, in a throwaway
+  `bun run check:publish`: studio's publisher, one article and several at once,
+  against a real git, in a throwaway
   repository with a local "remote". Nothing of yours is committed or pushed and
   nothing goes over the network. When every check passes it writes one small
   file, .studio/publish-sandbox.json, which lets you turn publishing on.
 */
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { engineHash, realGit } from "./services/autopublish/git"
 import { type AutoAsk, createAutopublish } from "./services/autopublish/job"
@@ -50,25 +51,30 @@ try {
   for (const [key, value] of [["user.name", "sandbox"], ["user.email", "sandbox@example.invalid"], ["core.autocrlf", "true"], ["commit.gpgsign", "false"]]) sh(root, "config", key, value)
   put(root, ".gitignore", "/drafts/\n/.studio/\ndata/activity/private/\n")
   put(root, "notes.txt", "start\n")
+  put(root, "data/activity/private/accounts.json", JSON.stringify({ cryptohack: { username: "hidden-account" } }))
   put(root, "drafts/demo/event.yaml", "name: Demo\nkind: competition\nteam: hidden-team\n")
   put(root, "drafts/demo/one/index.md", draft("First Challenge", "![shot](./assets/shot-é.png)\r\n\r\nwords"))
   put(root, "drafts/demo/one/assets/shot-é.png", "not really a picture\r\nbut bytes")
   put(root, "drafts/demo/two/index.md", draft("Second Challenge", "more words"))
   put(root, "drafts/demo/three/index.md", draft("Third Secret", "not yet"))
+  put(root, "drafts/demo/four/index.md", draft("Fourth Challenge", "goes with the third"))
+  put(root, "drafts/demo/five/index.md", draft("Fifth Secret", "left out of the batch"))
   sh(root, "add", "-A")
   sh(root, "commit", "-m", "start")
   sh(root, "remote", "add", "origin", remote.replaceAll("\\", "/"))
   sh(root, "push", "-u", "origin", "main")
 
-  const auto = createAutopublish({
+  let builds = true
+  const open = () => createAutopublish({
     root,
     backupDir: join(base, "backups"),
     now: () => new Date(),
     git: realGit(root),
     get: async () => new Response("", { status: 404 }),
-    build: async () => ({ ok: true, log: "" }),
-    quickBuild: async () => ({ ok: true, log: "" }),
+    build: async () => ({ ok: builds, log: "" }),
+    quickBuild: async () => ({ ok: builds, log: "" }),
   })
+  let auto = open()
   put(root, ".studio/publish-sandbox.json", JSON.stringify({ engine: engineHash() }))
   await auto.enable(await auto.detect())
 
@@ -79,7 +85,7 @@ try {
   const publishNow = async (ask: AutoAsk) => {
     const found = await auto.plan(ask)
     if (found.blockers.length) throw new Error(`blocked: ${found.blockers.join("; ")}`)
-    await auto.start(ask.all ? ask : { ...ask, date: found.date }, found.token, (task) => task())
+    await auto.start(ask.all || ask.items ? ask : { ...ask, date: found.date }, found.token, (task) => task())
     return finished()
   }
   const there = () => sh(remote, "rev-parse", "refs/heads/main")
@@ -144,10 +150,56 @@ try {
   check("as that one file", committed(there()).join() === `${PUB}/one/index.md`, committed(there()))
   check("and the repository is clean", status().length === 0, status())
 
-  /* 6. taking one down */
+  /* 6. several at once, with a build that fails, a refused push and a restart */
+  const both: AutoAsk = { items: [{ id: "demo/three", action: "publish" }, { id: "demo/four", action: "publish" }] }
+  const drafts = () => ["three", "four"].every((n) => existsSync(join(root, `drafts/demo/${n}/index.md`)) && !existsSync(join(root, `${PUB}/${n}/index.md`)))
+  const send = async () => auto.start(both, (await auto.plan(both)).token, (task) => task())
+  parent = there()
+  builds = false
+  const broken = await send()
+  check("a batch that does not build changes nothing", !broken.ok && drafts() && there() === parent && here() === parent && status().length === 0, status())
+  builds = true
+
+  put(remote, "hooks/pre-receive", "#!/bin/sh\necho sandbox-says-no >&2\nexit 1\n")
+  chmodSync(join(remote, "hooks/pre-receive"), 0o755)
+  const approved = (await auto.plan(both)).token
+  const first = auto.start(both, approved, (task) => task())
+  const twice = await auto.start(both, approved, (task) => task()).then(() => "accepted", (e: Error) => e.message)
+  check("sending the same batch twice is refused", twice.includes("already running"), twice)
+  await first
+  job = await finished()
+  check("a refused batch push is reported as failed", job.stage === "failed" && job.at === "pushing" && there() === parent, job)
+  rmSync(join(remote, "hooks/pre-receive"))
+
+  // edited after you approved it, and studio closed and opened again
+  const late = `${PUB}/three/index.md`
+  put(root, late, `${readFileSync(join(root, late), "utf8")}\r\nwritten after approving\r\n`)
+  auto = open()
+  auto.retry()
+  job = await finished()
+  check("after a restart, trying again sends the batch", job.stage === "deploying" && sh(remote, "rev-parse", "main^") === parent, job)
+  check("as one commit with exactly the two articles", committed(there()).join() === [`${PUB}/four/index.md`, `${PUB}/three/index.md`].join(), committed(there()))
+  check("in the words you approved, not the later ones", !sh(remote, "show", `main:${late}`).includes("written after approving"))
+  check("each article is followed on its own", job.articles.map((a) => a.id).sort().join() === "demo/four,demo/three", job.articles)
+  check("the one you left out stayed private", !listed().includes(`${PUB}/five/`) && !sh(remote, "show", `main:${PUB}/event.yaml`).includes("five"))
+  const again = await send().then(() => "accepted", (e: Error) => e.message)
+  check("and the same batch cannot be published a second time", again !== "accepted", again)
+  sh(root, "checkout", "--", late)
+
+  /* 7. taking one down */
   job = await publishNow({ id: "demo/one", action: "unpublish" })
   check("unpublishing removes it from github", job.stage === "deploying" && !listed().includes(`${PUB}/one/`), listed())
   check("and the repository is clean", here() === there() && status().length === 0, status())
+
+  /* 8. everything that ever reached the other side, old versions too */
+  const history = sh(remote, "cat-file", "--batch-all-objects", "--batch")
+  check("the history can be read: a published article is in it", history.includes("goes with the third"))
+  for (const [what, secret] of [
+    ["the team name", "hidden-team"],
+    ["an account name", "hidden-account"],
+    ["the draft you left out", "Fifth Secret"],
+    ["words written after you approved", "written after approving"],
+  ] as const) check(`not in any version on github: ${what}`, !history.includes(secret))
 } catch (error) {
   failed++
   console.log("FAIL  the sandbox stopped:", (error as Error).message)

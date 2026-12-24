@@ -87,7 +87,6 @@ type Create = { root: string; dir: string; kind: Kind; now: Date; onFile?: (path
 
 export function createBackup({ root, dir, kind, now, onFile }: Create): Manifest {
   const target = resolveBackupDir(root, dir)
-  const store = createStore(root)
   mkdirSync(target, { recursive: true })
 
   let id = stamp(now)
@@ -97,10 +96,13 @@ export function createBackup({ root, dir, kind, now, onFile }: Create): Manifest
   try {
     const { files, excluded } = contentFiles(root)
     mkdirSync(join(partial, "files"), { recursive: true })
+    const made = new Set<string>()
     const copied = files.map((path) => {
-      const data = store.read(path)
+      // the walk above met no link on the way to it, so it is read straight
+      const data = readFileSync(join(root, path))
       const copy = join(partial, "files", path)
-      mkdirSync(dirname(copy), { recursive: true })
+      const folder = dirname(copy)
+      if (!made.has(folder)) made.add((mkdirSync(folder, { recursive: true }), folder))
       writeFileSync(copy, data)
       const hash = sha256(data)
       if (sha256(readFileSync(copy)) !== hash) throw new Error(`the copy of ${path} does not match`)

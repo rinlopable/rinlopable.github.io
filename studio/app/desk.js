@@ -615,7 +615,7 @@ export async function openDesk(id) {
   const root = el("div", { class: "editor desk" },
     el("header", { class: "editor-top" },
       button("←", "back to import", () => (cover ? closeCover() : go("#/import"))),
-      el("span", { class: "doc-title" }, data.session.name), chip, el("span", { class: "faint words" }, facts),
+      el("h1", { class: "doc-title" }, data.session.name), chip, el("span", { class: "faint words" }, facts),
       el("span", { class: "spacer" }),
       progress,
       group(setupButton, docToggle, sideToggle),

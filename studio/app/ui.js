@@ -72,6 +72,8 @@ export function menu(name, items, label = "more") {
   }, onfocusout: (e) => { if (e.relatedTarget && !node.contains(e.relatedTarget)) node.open = false },
   onclick: (e) => { if (e.target.closest(".menu-items :is(a, button)")) node.open = false } },
     el("summary", { class: "btn", "aria-label": `${label}: ${name}` }, label), el("div", { class: "menu-items" }, items))
+  // before the item does its work: a question it opens gives the keyboard back to something you can see
+  node.addEventListener("click", (e) => { if (e.target.closest(".menu-items :is(a, button)")) node.firstElementChild.focus() }, true)
   return node
 }
 addEventListener("pointerdown", (e) => {

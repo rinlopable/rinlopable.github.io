@@ -59,8 +59,15 @@ const open = (id, line) => {
 
 /* ---- the list ---- */
 
-export async function mediaPage() {
+/** loads, and says whether you are still where you were when it was asked for */
+async function loadHere() {
+  const at = location.hash
   await load()
+  return location.hash === at
+}
+
+export async function mediaPage() {
+  if (!(await loadHere())) return
   for (const path of state.chosen) if (!data.files.some((f) => f.path === path)) state.chosen.delete(path)
   draw()
   scrollTo(0, state.scroll)
@@ -266,7 +273,7 @@ async function bulk(files, edit) {
 /* ---- one image ---- */
 
 export async function mediaImagePage(path) {
-  await load()
+  if (!(await loadHere())) return
   const file = data.files.find((f) => f.path === path)
   if (!file) {
     history.replaceState(null, "", "#/media")

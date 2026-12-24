@@ -8,6 +8,7 @@ import { readLibrary } from "./media/library"
 import { amount, report } from "./statistics/engine"
 import { collectStatistics } from "./statistics/collect"
 import { listWriteups } from "./writeups"
+import { snapshot } from "../server/snapshot"
 
 type Import = { id: string; name: string; phase: string; chosen: number; error?: string }
 /** something unfinished, what is wrong with it, and the page where it is settled */
@@ -17,7 +18,9 @@ const RECENT = 8
 /** an older backup than this, with changes since, is worth saying */
 const STALE_DAYS = 7
 
-export function loadHome({ root, backupDir, now, imports }: { root: string; backupDir: string; now: Date; imports: () => Import[] }) {
+export const loadHome = (...args: Parameters<typeof loadHomeNow>) => snapshot(() => loadHomeNow(...args))
+
+function loadHomeNow({ root, backupDir, now, imports }: { root: string; backupDir: string; now: Date; imports: () => Import[] }) {
   const base = loadDashboard({ root, backupDir, now })
   const attention: Attention[] = []
   /** one part that cannot be read never takes the page with it */

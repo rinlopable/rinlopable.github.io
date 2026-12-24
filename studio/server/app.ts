@@ -24,7 +24,7 @@ import {
 } from "../services/writeups"
 import { NotAllowed } from "./paths"
 import { createSafeFs } from "./safe-fs"
-import { Conflict } from "./store"
+import { Conflict, isHeld } from "./store"
 import { listVersions, readVersion, restoreVersion, saveVersion } from "../services/history"
 import { previewOg } from "../services/og"
 import { competitionRoutes } from "../services/competitions/routes"
@@ -47,10 +47,12 @@ import { statisticsView } from "../services/statistics/routes"
 import { upcomingRoutes } from "../services/upcoming/routes"
 import { siteRoutes } from "../services/site/routes"
 import { type Ask, bindCapture, finishCapture, type How, listCaptures, placeCapture, startCapture, suggestPlace } from "../services/capture"
+import { batchOf, planBatch, publishBatch } from "../services/batch"
 import { pendingPublish, plan, publish, quickSiteBuild, recoverPublish, siteBuild, type Build } from "../services/publish"
 import { type Git, realGit } from "../services/autopublish/git"
 import { createAutopublish } from "../services/autopublish/job"
 import { autopublishRoutes } from "../services/autopublish/routes"
+import { snapshot } from "./snapshot"
 
 const HERE = join(import.meta.dirname, "..")
 const FONT = join(HERE, "..", "node_modules", "@fontsource")
@@ -107,6 +109,8 @@ const PREVIEW_CSP =
   "sandbox allow-scripts; default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
   "img-src data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
 
+/** what may go on while a publish builds: your other drafts. store.ts guards which files */
+const WHILE_PUBLISHING = /^\/api\/(render|history\/save|capture\/start|writeups(\/(save|duplicate|image|image\/remove))?)$/
 const CODE_MS = 2 * 60_000
 const MAX_MS = 12 * 3_600_000
 const token = () => randomBytes(32).toString("base64url")
@@ -168,6 +172,11 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     } finally {
       publishing = false
     }
+  }
+  /** one publish at a time, and none while an earlier one is still on its way to github */
+  function alone<T>(task: () => Promise<T>) {
+    if (auto.running()) throw new Conflict("a publish is still being sent. wait for it to finish")
+    return exclusive(task)
   }
   const siteApi = siteRoutes({ root, backupDir, now, reply, hold, build, previewBuild, get: net?.get, exclusive, studio: () => `http://127.0.0.1:${app.port}` })
   const auto = createAutopublish({ root, backupDir, now, git, get: net?.get ?? fetch, build, quickBuild })
@@ -239,7 +248,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     const id = url.searchParams.get("id") ?? ""
     if (request.method === "GET") {
       if (pathname === "/api/writeups") {
-        return reply(200, { writeups: listWriteups(root), events: eventList(root), solves: solveList(root), trash: listTrash(root) })
+        return reply(200, snapshot(() => ({ writeups: listWriteups(root), events: eventList(root), solves: solveList(root), trash: listTrash(root) })))
       }
       if (pathname === "/api/writeups/doc") return reply(200, openWriteup(root, id))
       if (pathname === "/api/writeups/version") return reply(200, { hash: currentHash(root, id) })
@@ -313,25 +322,28 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       case "/api/history/restore":
         if (input.confirm !== true) return reply(400, { error: "a restore needs your confirmation" })
         return reply(200, restoreVersion(root, text(input.id), { version: text(input.version), hash: text(input.hash) }, now()))
+      case "/api/publish/batch/plan": {
+        const { review, token } = planBatch(root, batchOf(input), now())
+        return reply(200, { review, token })
+      }
+      case "/api/publish/batch/run": {
+        if (input.confirm !== true) return reply(400, { error: "publishing needs your confirmation" })
+        const items = batchOf(input)
+        return reply(200, await alone(() => publishBatch({ root, backupDir, now: now(), build, items, token: text(input.token) })))
+      }
       case "/api/publish/plan": {
         const { review, token } = plan(root, action(), now())
         return reply(200, { review, token })
       }
       case "/api/publish/run":
       case "/api/publish/recover": {
-        if (publishing) throw new Conflict("publishing is already running")
         const run = pathname.endsWith("run")
         if (run && input.confirm !== true) return reply(400, { error: "publishing needs your confirmation" })
         if (!run && input.direction !== "finish" && input.direction !== "undo") return reply(400, { error: "choose finish or undo" })
         const request_ = run ? action() : undefined
-        publishing = true
-        try {
-          return reply(200, request_
-            ? await publish({ ...request_, root, backupDir, token: text(input.token), now: now(), build })
-            : await recoverPublish(root, input.direction as "finish" | "undo", build))
-        } finally {
-          publishing = false
-        }
+        return reply(200, await alone(async () => request_
+          ? await publish({ ...request_, root, backupDir, token: text(input.token), now: now(), build })
+          : await recoverPublish(root, input.direction as "finish" | "undo", build)))
       }
       default:
         return reply(404, { error: "not found" })
@@ -465,7 +477,8 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
         hold.clear()
         return reply(200, {})
       }
-      if (publishing && pathname !== "/api/render") return reply(409, { error: "publishing is running. try again in a moment" })
+      // a site preview holds nothing, so there only the renderer goes on
+      if (publishing && !(isHeld(root) ? WHILE_PUBLISHING.test(pathname) : pathname === "/api/render")) return reply(409, { error: "publishing is running. try again in a moment" })
       if (pathname === "/api/undo/plan" || pathname === "/api/undo/save") return undo(request, pathname)
       if (/^\/api\/auto\//.test(pathname)) return autoApi(request, pathname)
       // before "publish", which would take these too
