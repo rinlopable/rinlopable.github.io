@@ -44,7 +44,7 @@ export const PAGE_HELP = {
   },
   "write-ups": {
     what: "every article you are writing or have published.",
-    can: ["start a new write-up", "open, filter, duplicate or remove one"],
+    can: ["start a new write-up", "open, filter, duplicate or remove one", "drop a .md or .zip here or on home to import it in one screen"],
     start: "press new write-up, or import one you already wrote.",
     counts: "a draft counts nothing. a published write-up adds a “published” activity, and its solve when it has a solve day.",
     public: "only published write-ups, and only after you commit and push.",
@@ -144,12 +144,12 @@ export const PAGE_HELP = {
   },
   publishing: {
     what: "where your work is: private, published here, waiting for you to push, or live.",
-    can: ["see which public files changed and copy the git commands", "say you pushed them", "check whether an article is online as you wrote it"],
+    can: ["publish from studio, once set up", "see which public files changed and copy the git commands", "say you pushed them", "check whether an article is online as you wrote it"],
     start: "publish a write-up first. then come here for the commands.",
     counts: "nothing. this page changes no number.",
-    public: "only what you commit and push yourself. checking only reads your public website.",
+    public: "only what you push yourself, or approve in “publish to the website”. checking only reads.",
     edit: "to change an article, edit it and publish again.",
-    undo: "nothing is sent from here. before you push, you can still unpublish.",
+    undo: "before anything is pushed you can still unpublish. git history keeps what was pushed.",
     next: [["write-ups", "#/writeups"], ["backups", "#/backups"]],
   },
   "site editor": {

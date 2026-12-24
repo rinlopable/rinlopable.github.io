@@ -25,6 +25,8 @@ export type Piece = {
   level?: number
   /** what a markdown file's frontmatter says */
   facts?: Fact[]
+  /** what else it says about the solve. a suggestion for the review, never an action */
+  about?: { kind?: SolveKind; platform?: string; year?: string; folder?: string }
 }
 /** `missing` is the path a markdown file named, for a picture that did not come with it */
 export type Picture = { name: string; width: number; height: number; how: string; held: boolean; notes: Note[]; missing?: string }
@@ -38,6 +40,9 @@ export type Document = {
   ignored: { text: string; pages: number }[]
 }
 
+/** how it was solved, or that it is no solve at all */
+export const SOLVE_KINDS = ["competition", "practice", "archive", "note"] as const
+export type SolveKind = (typeof SOLVE_KINDS)[number]
 export type Mark = { piece: string; at: number }
 export type Section = {
   id: string
@@ -57,6 +62,7 @@ export type Section = {
   solve: string
   /** also a solve of yours: "new", or "other" when it is not the look-alike you already have. nothing is a draft only */
   record?: "" | "new" | "other" | "practice" | "archive" | "link"
+  solveKind?: SolveKind
   /** for the three above: the platform or archived event. a link adds `/` and the solve */
   to?: string
   /** a practice solve that looks like one you have elsewhere, and is not */
@@ -91,8 +97,58 @@ const need = (list: Section[], id: string) => {
 }
 export const change = (list: Section[], id: string, with_: Partial<Section>) => list.map((s) => (s.id === id ? { ...s, ...with_ } : s))
 
-export const slugOf = (title: string) =>
-  title.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+/* other alphabets in latin letters, so their titles can be addresses. chinese characters
+   have no spelling without a dictionary, so those get a made-up address you can change */
+
+const pairs = (from: string, to: string) => Object.fromEntries([...from].map((c, i) => [c, to.split(" ")[i].replace("_", "")]))
+const LETTERS: Record<string, string> = {
+  ...pairs("абвгдежзийклмнопрстуфхцчшщъыьэюяёєіїґ", "a b v g d e zh z i y k l m n o p r s t u f kh ts ch sh shch _ y _ e yu ya yo ye i yi g"),
+  ...pairs("αβγδεζηθικλμνξοπρσςτυφχψω", "a v g d e z i th i k l m n x o p r s s t y f ch ps o"),
+  ...pairs("ßæœøđłþð", "ss ae oe o d l th d"),
+  ...pairs("あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ",
+    "a i u e o ka ki ku ke ko sa shi su se so ta chi tsu te to na ni nu ne no ha hi fu he ho ma mi mu me mo ya yu yo ra ri ru re ro wa o n ga gi gu ge go za ji zu ze zo da ji zu de do ba bi bu be bo pa pi pu pe po"),
+}
+const HANGUL = [
+  "g kk n d tt r m b pp s ss _ j jj ch k t p h",
+  "a ae ya yae eo e yeo ye o wa wae oe yo u wo we wi yu eu ui i",
+  "_ k k k n n n t l k m l l l p l m p p t t ng t t k t p t",
+].map((row) => row.split(" ").map((x) => x.replace("_", "")))
+
+function latin(text: string) {
+  let out = ""
+  let twice = false
+  for (let c of text.normalize("NFKC").toLowerCase()) {
+    let code = c.codePointAt(0)!
+    if (code >= 0xac00 && code <= 0xd7a3) {
+      code -= 0xac00
+      out += HANGUL[0][Math.floor(code / 588)] + HANGUL[1][Math.floor((code % 588) / 28)] + HANGUL[2][code % 28]
+      continue
+    }
+    // katakana is the same sounds as hiragana, a fixed distance away
+    if (code >= 0x30a1 && code <= 0x30f6) c = String.fromCodePoint(code - 0x60)
+    if (c === "ー") continue
+    if (c === "っ") {
+      twice = true
+      continue
+    }
+    const small = "ゃゅょ".indexOf(c)
+    if (small >= 0 && out.endsWith("i")) {
+      out = out.slice(0, -1) + (/(sh|ch|j)i$/.test(out) ? "" : "y") + "auo"[small]
+      continue
+    }
+    const said = LETTERS[c] ?? LETTERS[c.normalize("NFD")[0]] ?? c
+    out += twice ? said.slice(0, 1) + said : said
+    twice = false
+  }
+  return out
+}
+
+export const slugOf = (title: string) => {
+  const said = latin(title).normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+  // letters that could not be written: what is left of them says nothing, unless the title has latin words
+  if (/(?![a-z])\p{L}/u.test(said) && !/[a-z]{2}/i.test(title.normalize("NFKD"))) return ""
+  return said.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+}
 
 /** the number in front of a heading belongs to the document, not to the title */
 export const withoutNumber = (title: string) => title.replace(/^\s*(\d+(\.\d+)+\.?|\d+[.)])\s+(?=\S)/, "").trim()

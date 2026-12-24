@@ -97,7 +97,7 @@ describe("waiting to be pushed", () => {
     expect(marked).toBe(shown.length - 1)
     expect(view().pending.map((p) => p.path)).toEqual(["src/content/writeups/demo-ctf-2026/tin-drum/index.md"])
     markPushed(root, HOME_NOW, view().pending)
-    expect(article(DRUM)).toMatchObject({ state: "here", saidPushed: true, live: undefined })
+    expect(article(DRUM)).toMatchObject({ state: "here", pushedBy: "you", live: undefined })
   })
 
   test("an edit kept apart is not something to push", () => {

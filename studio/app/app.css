@@ -617,3 +617,18 @@ a.resume .arrow { color: var(--lav); font-size: 22px }
   .editor-top > .help-dot { bottom: 4px; right: 6px }
   .editor-top a.where { min-height: 30px }
 }
+
+/* publishing from studio */
+.auto-plan { display: flex; flex-direction: column; gap: 10px }
+.auto-files summary { cursor: pointer }
+.auto-files .diff { max-height: 30vh }
+.auto-job { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px }
+.auto-job p { margin: 0 }
+.auto-steps { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; margin: 0; padding: 0 }
+.auto-steps li { color: var(--faint); border: 0; padding: 0; min-height: 0 }
+.auto-steps li[data-state="done"] { color: var(--ok) }
+.auto-steps li[data-state="now"] { color: var(--text) }
+.auto-steps li[data-state="failed"] { color: var(--warn) }
+.auto-why { border-left: 3px solid var(--warn); padding-left: 10px; overflow-wrap: anywhere }
+#auto-chip { position: fixed; right: 58px; top: 10px; z-index: 30; padding: 2px 12px; border-radius: 20px; background: var(--lav-bg); border: 1px solid var(--line); font-size: 12px }
+#auto-chip[data-stage="failed"] { border-color: var(--warn); color: var(--warn) }

@@ -1,6 +1,8 @@
 // The write-up list and the "new write-up" form.
 import { act, ago, api, art, confirmation, count, drawing, el, $, go, menu, moveTo, notice, section, send, when } from "./ui.js"
 import { statePill } from "./publishing.js"
+import { pickMarkdown } from "./quick.js"
+import { slugOf } from "../services/import/sections.ts"
 import { prefs } from "./prefs.js"
 
 export const CATEGORIES = { crypto: "crypto", rev: "reverse", web: "web", forensics: "forensics", pwn: "pwn", misc: "misc", notes: "notes" }
@@ -130,7 +132,7 @@ export async function writeupsPage() {
       "div",
       { class: "page" },
       el("header", { class: "bar" }, el("h1", {}, "write-ups"),
-        el("span", { class: "actions" }, el("a", { class: "btn", href: "#/import" }, "import a file"), el("button", { class: "btn solid", type: "button", onclick: () => go("#/new") }, "new write-up"))),
+        el("span", { class: "actions" }, pickMarkdown(), el("a", { class: "btn", href: "#/import" }, "import a file"), el("button", { class: "btn solid", type: "button", onclick: () => go("#/new") }, "new write-up"))),
       el(
         "div",
         { class: "filters" },
@@ -148,8 +150,7 @@ export async function writeupsPage() {
   )
 }
 
-export const slugOf = (title) =>
-  title.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+export { slugOf }
 
 export async function newWriteup() {
   const { events, solves } = await api("/api/writeups")

@@ -5,6 +5,7 @@ import { eventChoices, solveList } from "../writeups"
 import { converterStatus } from "./converter"
 import { readAliases, saveAliases } from "./aliases"
 import { suggest } from "./metadata"
+import { hintsFor } from "./hints"
 import { createDrafts, inspect, pendingImport, recoverImport, review } from "./drafts"
 import { createImports, KEEP_SOURCE_DAYS, MAX_FILE } from "./sessions"
 
@@ -38,7 +39,8 @@ export function importRoutes(root: string, backupDir: string, now: () => Date, r
   const open = (id: string) => {
     const found = imports.open(id)
     const events = eventChoices(root)
-    return { ...found, events, solves: solveList(root), aliases: readAliases(root), ...(found.document && { suggested: suggest(found.document, events, found.session.name) }) }
+    const solves = solveList(root)
+    return { ...found, events, solves, aliases: readAliases(root), ...(found.document && { suggested: suggest(found.document, events, found.session.name), hints: found.document.kind === "markdown" ? hintsFor(found.work!.sections, found.document, events, solves) : {} }) }
   }
 
   /** the imports as this server knows them, the running ones too */

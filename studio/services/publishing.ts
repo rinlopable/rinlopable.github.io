@@ -25,7 +25,22 @@ const VERSIONS = "writeups-version.json"
 export type Pending = { path: string; change: "add" | "change" | "remove"; sha: string | null }
 export type LiveState = "same" | "different" | "missing" | "online" | "gone" | "unknown" | "unreachable"
 export type Checked = { state: LiveState; at: string; local: string | null; liveTitle?: string }
-type State = { since: string; base: Record<string, string>; pushed: { at: string; paths: string[] }[]; checks: Record<string, Checked> }
+type State = { since: string; base: Record<string, string>; pushed: { at: string; paths: string[]; by?: "studio" }[]; checks: Record<string, Checked> }
+
+/** what studio itself sent, newest first. read only: autopublish writes these */
+type Sent = { pushed?: boolean; stage: string; at?: string; articles?: { id: string; version: string | null }[] }
+function sentByStudio(root: string): Sent[] {
+  const read = (path: string): unknown => {
+    try {
+      return JSON.parse(readFileSync(join(root, path), "utf8"))
+    } catch {
+      return undefined
+    }
+  }
+  const current = read(".studio/publish-job.json") as Sent | undefined
+  const earlier = read(".studio/publish-history.json")
+  return [...(current ? [current] : []), ...(Array.isArray(earlier) ? (earlier as Sent[]) : [])].filter((j) => j.pushed)
+}
 
 function files(root: string, folder: string): string[] {
   if (!existsSync(join(root, folder))) return []
@@ -98,6 +113,7 @@ export function publishingView(root: string, now: Date) {
   const pending = differs.filter((p) => !held.includes(p.path))
   const writeups = listWriteups(root)
   const taken = new Set<string>()
+  const sent = sentByStudio(root)
   const linked = new Map(solveList(root).filter((s) => s.writeup).map((s) => [s.writeup!, s.name]))
 
   const articles = writeups.map((w) => {
@@ -109,6 +125,10 @@ export function publishingView(root: string, now: Date) {
     const published = inSite && !w.draft
     const local = published ? writeupVersion(root, w.path) : null
     const check = state.checks[w.id]
+    // the newest deployment of exactly what is here now
+    const last = sent.find((j) => j.articles?.some((a) => a.id === w.id))
+    const about = last?.articles!.find((a) => a.id === w.id)!.version === local
+    const batch = state.pushed.findLast((b) => b.paths.includes(w.path))
     return {
       id: w.id,
       title: w.title,
@@ -120,8 +140,9 @@ export function publishingView(root: string, now: Date) {
       state: !published ? (gone.length ? "unpublishing" : "draft") : waiting.length ? "waiting" : "here",
       changes: w.working,
       waiting: waiting.length,
-      /** you said you pushed the files as they are now */
-      saidPushed: published && !waiting.length && state.pushed.some((b) => b.paths.includes(w.path)),
+      /** the files as they are now went out: by studio, or by your word */
+      pushedBy: published && !waiting.length && batch ? (batch.by ?? "you") : undefined,
+      deploy: !about || waiting.length ? undefined : last!.stage === "deploying" ? ("deploying" as const) : last!.stage === "failed" ? ("failed" as const) : undefined,
       /** only about the version on disk now */
       live: check && check.local === local ? check : undefined,
     }
@@ -150,7 +171,7 @@ export function publishingView(root: string, now: Date) {
 }
 
 /** only what is still exactly as you were shown it */
-export function markPushed(root: string, now: Date, shown: { path: string; sha: string | null }[]) {
+export function markPushed(root: string, now: Date, shown: { path: string; sha: string | null }[], by?: "studio") {
   const state = publishingState(root, now)
   const disk = current(root)
   const paths: string[] = []
@@ -161,7 +182,7 @@ export function markPushed(root: string, now: Date, shown: { path: string; sha: 
     paths.push(path)
   }
   if (paths.length) {
-    state.pushed = [...state.pushed, { at: now.toISOString(), paths }].slice(-50)
+    state.pushed = [...state.pushed, { at: now.toISOString(), paths, ...(by && { by }) }].slice(-50)
     save(root, state)
   }
   return { marked: paths.length, left: shown.length - paths.length }

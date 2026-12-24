@@ -44,7 +44,10 @@ import { importRoutes } from "../services/import/routes"
 import { statisticsView } from "../services/statistics/routes"
 import { upcomingRoutes } from "../services/upcoming/routes"
 import { siteRoutes } from "../services/site/routes"
-import { pendingPublish, plan, publish, recoverPublish, siteBuild, type Build } from "../services/publish"
+import { pendingPublish, plan, publish, quickSiteBuild, recoverPublish, siteBuild, type Build } from "../services/publish"
+import { type Git, realGit } from "../services/autopublish/git"
+import { createAutopublish } from "../services/autopublish/job"
+import { autopublishRoutes } from "../services/autopublish/routes"
 
 const HERE = join(import.meta.dirname, "..")
 const FONT = join(HERE, "..", "node_modules", "@fontsource")
@@ -110,9 +113,12 @@ export type Options = {
   /** a png to use as the tab icon instead of the site's: the desktop launcher's cat */
   icon?: string
   onSignIn?: () => void
+  /** publishing from studio. tests give a pretend one */
+  git?: Git
+  quickBuild?: Build
 }
 
-export function createApp({ root, backupDir, port, now = () => new Date(), build = siteBuild, net, previewBuild, icon, onSignIn }: Options) {
+export function createApp({ root, backupDir, port, now = () => new Date(), build = siteBuild, net, previewBuild, icon, onSignIn, git = realGit(root), quickBuild = quickSiteBuild }: Options) {
   /** requests that may be writing, so whoever owns this process knows when it can end */
   let writing = 0
   /** while the site is being built with new files in place, nothing else changes them */
@@ -153,6 +159,8 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     }
   }
   const siteApi = siteRoutes({ root, backupDir, now, reply, hold, build, previewBuild, get: net?.get, exclusive, studio: () => `http://127.0.0.1:${app.port}` })
+  const auto = createAutopublish({ root, backupDir, now, git, get: net?.get ?? fetch, build, quickBuild })
+  const autoApi = autopublishRoutes(auto, reply, exclusive)
   const nonce = token()
   const serve = (content: string | Uint8Array<ArrayBuffer>, type: string, extra: Record<string, string> = {}) =>
     new Response(content, { headers: { ...SECURITY, "content-type": type, "x-dns-prefetch-control": "off", ...extra } })
@@ -426,6 +434,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       }
       if (publishing && pathname !== "/api/render") return reply(409, { error: "publishing is running. try again in a moment" })
       if (pathname === "/api/undo/plan" || pathname === "/api/undo/save") return undo(request, pathname)
+      if (/^\/api\/auto\//.test(pathname)) return autoApi(request, pathname)
       // before "publish", which would take these too
       if (/^\/api\/publishing\//.test(pathname)) return standing(request, pathname)
       if (/^\/api\/(history|publish|og)/.test(pathname)) return workflow(request, url)
@@ -442,6 +451,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
     }
 
     if (pathname === "/api/session") return reply(200, {})
+    if (pathname === "/api/auto") return autoApi(request, pathname)
     if (pathname === "/api/undo") return reply(200, { changes: recentUndo(root) })
     if (pathname === "/api/publishing") return reply(200, publishingView(root, now()))
     if (pathname === "/api/dashboard") return reply(200, loadHome({ root, backupDir, now: now(), imports: imports.list }))
@@ -471,7 +481,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       codes.set(code, now().getTime() + CODE_MS)
       return code
     },
-    busy: () => writing,
+    busy: () => writing + (auto.running() ? 1 : 0),
     fetch: (request: Request) => {
       const writes = request.method !== "GET" ? 1 : 0
       writing += writes

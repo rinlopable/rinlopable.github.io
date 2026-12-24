@@ -24,6 +24,7 @@ import { refreshStatistics, statisticsPage } from "./statistics.js"
 import { lookForUpdates, syncPage, syncReviewPage } from "./sync.js"
 import { settingsPage } from "./settings.js"
 import { sitePage } from "./site.js"
+import { quickPage, watchDrops } from "./quick.js"
 import { prefs, take } from "./prefs.js"
 import { foldedFrom, GROUPS, pageOf, PHONE } from "./nav.js"
 import { closeAssist, helpPage, openCreate, openSearch, placeHelp, setUp } from "./assist.js"
@@ -265,7 +266,7 @@ async function show() {
   closeEditor()
   guard.dirty = () => false
   // the import desk and a phone-width window need the room. your own choice comes back afterwards
-  desk = /^#\/import\/./.test(route) || matchMedia("(max-width: 700px)").matches
+  desk = /^#\/(import|quick)\/./.test(route) || matchMedia("(max-width: 700px)").matches
   collapse(desk || localStorage.getItem("studio-sidebar") === "collapsed")
   sidebar()
   try {
@@ -277,6 +278,7 @@ async function show() {
     else if (route === "#/publishing") await publishingPage()
     else if (route === "#/new") await newWriteup()
     else if (route === "#/import") await importPage(pixelCat)
+    else if (route.startsWith("#/quick/")) await quickPage(route.slice(8))
     else if (route.startsWith("#/import/")) editor = await openImport(route.slice(9), (opened) => (editor = opened))
     else if (route === "#/competitions") await competitionsPage()
     else if (route === "#/competitions/new") await newCompetition()
@@ -477,5 +479,6 @@ setInterval(() => {
 }, 60_000)
 
 watchPages($("#main"))
+watchDrops()
 collapse(root.classList.contains("collapsed"))
 open()

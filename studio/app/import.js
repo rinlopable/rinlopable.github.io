@@ -3,7 +3,8 @@ import { act, ago, api, confirmation, count, el, $, go, notice, send, sendFile, 
 import { openDesk } from "./desk.js"
 
 const TYPES = { pdf: "pdf", docx: "word document", markdown: "markdown" }
-const IS_MARKDOWN = /\.(md|markdown)$/i
+// a zip is a bundle of markdown files and pictures
+const IS_MARKDOWN = /\.(md|markdown|zip)$/i
 const IS_PICTURE = /\.(png|jpe?g|gif|webp)$/i
 const MAX = 100 * 1024 * 1024
 
@@ -115,8 +116,8 @@ export async function importPage(makeCat) {
     const local = el("p", { class: "hint" }, "pictures in a markdown file come along when you choose them together with it.")
     // markdown needs no converter, so it works before that is set up
     top.replaceChildren(...(status.ready
-      ? [dropBox(`.md,.markdown,.pdf,.docx,${pictures}`, take, title, el("p", { class: "soft" }, "markdown (.md, as many as you like), or one .pdf or .docx up to 100 MB and 300 pages"), local)]
-      : [dropBox(`.md,.markdown,${pictures}`, take, title, el("p", { class: "soft" }, "markdown files (.md), as many as you like"), local), setupBox(status, look)]))
+      ? [dropBox(`.md,.markdown,.zip,.pdf,.docx,${pictures}`, take, title, el("p", { class: "soft" }, "markdown (.md, or a .zip of them), or one .pdf or .docx up to 100 MB and 300 pages"), local)]
+      : [dropBox(`.md,.markdown,.zip,${pictures}`, take, title, el("p", { class: "soft" }, "markdown files (.md), as many as you like, or a .zip of them"), local), setupBox(status, look)]))
   }
 
   const row = (s) => {

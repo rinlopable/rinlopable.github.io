@@ -487,7 +487,7 @@ export function eventFor(section: Section, work: Work, doc: Document, events: Ev
 /** the details as a draft gets them */
 export const valuesOf = (section: Section, details: Details): Record<string, unknown> => ({
   ...Object.fromEntries(FIELDS.flatMap((f) => (filled(details[f].value) ? [[f, details[f].value]] : []))),
-  ...Object.fromEntries(["cover", "coverAlt"].flatMap((f) => (filled(section.meta[f]) ? [[f, section.meta[f]]] : []))),
+  ...Object.fromEntries(["cover", "coverAlt", "also"].flatMap((f) => (filled(section.meta[f]) ? [[f, section.meta[f]]] : []))),
 })
 
 /* people. private: shown to you, and never put in a draft by themselves */

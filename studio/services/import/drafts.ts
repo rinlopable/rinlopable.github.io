@@ -197,13 +197,13 @@ function prepare(section: Section, work: Work, doc: Document, folder: string, co
   }
   if (errors.length) return { plan, files: [] }
 
-  const order = ["category", "solved", "solvedTime", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt"]
+  const order = ["category", "also", "solved", "solvedTime", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt"]
   let head = "draft: true"
   const fields: Record<string, unknown> = { title: plan.title }
   for (const key of order) if (meta[key] !== undefined) fields[key] = meta[key]
   if (solve || newSolve) fields.uid = `solve:${solve?.uid ?? newSolve}`
   // said in the setup: solved afterwards. such a draft never counts as taking part
-  else if (work.defaults.archive) fields.archive = true
+  else if (work.defaults.archive || section.solveKind === "practice" || section.solveKind === "archive") fields.archive = true
   head = patchFrontmatter(head, fields)
   const [draft, ...rest] = head.split("\n")
   return {
@@ -237,7 +237,7 @@ export function review(root: string, id: string, now = new Date()) {
     const path = `drafts/${plan.event.slug}/event.yaml`
     // one event file for all of them, and only when there is none anywhere
     if (plan.event.isNew && !plan.errors.length && !files.some((f) => f.path === path)) {
-      files.push({ path, data: eventFile(plan.event, work, chosen.filter((s, i) => made[i].plan.event.slug === plan.event.slug).every((s) => s.record === "practice")) })
+      files.push({ path, data: eventFile(plan.event, work, chosen.filter((s, i) => made[i].plan.event.slug === plan.event.slug).every((s) => s.record === "practice" || s.solveKind === "practice" || s.solveKind === "note")) })
     }
   }
   files.push(...made.flatMap((m) => m.files))

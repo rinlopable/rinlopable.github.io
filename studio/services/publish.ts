@@ -485,8 +485,8 @@ export type Build = (root: string) => Promise<{ ok: boolean; log: string }>
 const BUILD_MINUTES = 5
 
 /** one fixed command, nothing from a request reaches it */
-export const siteBuild: Build = async (root) => {
-  const child = Bun.spawn([process.execPath, "run", "build"], { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" } })
+const builder = (command: string[]): Build => async (root) => {
+  const child = Bun.spawn([process.execPath, ...command], { cwd: root, stdout: "pipe", stderr: "pipe", env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" } })
   let late = ""
   const timer = setTimeout(() => {
     late = `\nstudio stopped the build after ${BUILD_MINUTES} minutes`
@@ -496,6 +496,10 @@ export const siteBuild: Build = async (root) => {
   clearTimeout(timer)
   return { ok: code === 0, log: `${out}\n${errors}${late}`.trim().slice(-20_000) }
 }
+
+export const siteBuild: Build = builder(["run", "build"])
+/** without the type check, for publishing where the deployment runs it anyway */
+export const quickSiteBuild: Build = builder(["run", "astro", "build", "--force"])
 
 type Note = { action: Action; id: string; next: string }
 const journalOf = (root: string) => createJournal<Note>(root, "publish")

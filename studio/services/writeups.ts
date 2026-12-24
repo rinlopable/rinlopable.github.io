@@ -146,7 +146,7 @@ export function solveList(root: string) {
 
 /* reading */
 
-export const META = ["title", "category", "solved", "solvedTime", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt", "archive"] as const
+export const META = ["title", "category", "solved", "solvedTime", "written", "challengeAuthor", "difficulty", "points", "tags", "description", "cover", "coverAlt", "archive", "also"] as const
 
 function images(root: string, folders: string[], texts: string) {
   const seen = new Map<string, { name: string; ref: string; size: number; used: boolean }>()
@@ -228,6 +228,10 @@ export function check(key: string, value: unknown): unknown {
     return value.trim()
   }
   if (empty) return undefined
+  if (key === "also") {
+    if (!Array.isArray(value) || !value.every((c) => (CATEGORY_KEYS as string[]).includes(c))) throw new Invalid("also lists categories")
+    return value
+  }
   if (key === "points") {
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0) throw new Invalid("points must be a number")
     return value

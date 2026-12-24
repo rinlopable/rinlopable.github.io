@@ -122,6 +122,9 @@ export const sendFile = (path, file) =>
   api(path, { method: "POST", headers: { "x-studio-csrf": session?.csrf ?? "", "x-file-name": encodeURIComponent(file.name), "content-type": "application/octet-stream" }, body: file })
 
 /** markdown files and their pictures, together */
+/** what a change has to carry, for a request made by hand */
+export const csrfToken = () => session?.csrf ?? ""
+
 export const sendFiles = (path, files) => {
   const form = new FormData()
   for (const file of files) form.append("files", file)

@@ -1,4 +1,5 @@
 // Everything about to happen, before it happens.
+import { askToPublish, showJob } from "./autopublish.js"
 import { compare } from "./diff.js"
 import { articleFrame, dateInput, ogCard, prettyDay } from "./parts.js"
 import { act, api, confirmation, count, el, $, go, notice, remember, send } from "./ui.js"
@@ -52,7 +53,7 @@ export async function interruptedPublish(after) {
 const NUMBERS = { practice: "practice solves", competition: "competition solves", activity: "calendar activity" }
 
 /** the short answer, before the details */
-function outcome(review, action) {
+function outcome(review, action, direct) {
   const kind = action === "unpublish" ? "leaves the website. your text becomes a private draft again, nothing is deleted."
     : action === "update" ? "an update of an article that is already published."
     : review.isNew ? "a new article." : "published again, with its earlier date."
@@ -65,7 +66,8 @@ function outcome(review, action) {
     line("this is", kind),
     review.archive && line("classification", "ctf archive: practice, never a competition you played."),
     line("your numbers", numbers),
-    line("then", action === "unpublish" ? "commit and push. the page goes away when the new build is live." : "commit and push. the publishing page shows the commands.")))
+    line("then", direct ? "studio can commit and push it for you, after showing what goes out. or keep it here and do that yourself."
+      : action === "unpublish" ? "commit and push. the page goes away when the new build is live." : "commit and push. the publishing page shows the commands.")))
 }
 
 export async function reviewPage(id, unpublish) {
@@ -96,15 +98,25 @@ export async function reviewPage(id, unpublish) {
   }
 
   const ticked = new Set()
+  // offered only once it is set up and tested; otherwise the page is as it was
+  const auto = await api("/api/auto")
+  const direct = auto.config && auto.tested
   function draw({ review, token }) {
     const errors = review.checks.filter((c) => c.level === "error")
     const warnings = review.checks.filter((c) => c.level === "warning")
-    const ready = () => (button.disabled = !agree.checked || errors.length > 0 || points.some((p) => !p.checked))
+    const unticked = () => errors.length > 0 || points.some((p) => !p.checked)
+    const ready = () => {
+      button.disabled = !agree.checked || unticked()
+      // its own question is the confirmation; your checklist still counts
+      if (send_) send_.disabled = unticked()
+    }
     const agree = el("input", { type: "checkbox", onchange: () => ready() })
     // your own points, from settings. what you ticked stays while you change something else here
     const mine = action === "unpublish" ? [] : prefs.privacy.checklist
     const points = mine.map((text) => el("input", { type: "checkbox", checked: ticked.has(text), disabled: errors.length > 0, onchange: (e) => { ticked[e.target.checked ? "add" : "delete"](text); ready() } }))
-    const button = el("button", { class: "btn solid", type: "button", disabled: true, onclick: async (e) => { if (await sure()) act(e.target, "writing and building the site…", () => run(review, token)) } }, words.button)
+    const button = el("button", { class: "btn solid", type: "button", disabled: true, onclick: async (e) => { if (await sure()) act(e.target, "writing and building the site…", () => run(review, token)) } }, direct ? "only prepare the files" : words.button)
+    const send_ = direct && el("button", { class: "btn solid", type: "button", id: "to-website", disabled: errors.length > 0 || points.some((p) => !p.checked), onclick: (e) => act(e.target, "checking…", () => publishOut(review)) }, action === "unpublish" ? "unpublish from the website" : "publish to the website")
+    if (send_) button.classList.remove("solid")
 
     const row = (name, value) => value !== undefined && value !== "" && value !== null && el("tr", {}, el("th", { scope: "row" }, name), el("td", {}, value))
     const solvePicker = () => el("fieldset", { class: "solve-pick" },
@@ -149,8 +161,8 @@ export async function reviewPage(id, unpublish) {
 
     $("#main").replaceChildren(el("div", { class: "page" },
       el("header", {}, back, el("h1", {}, words.title),
-        el("p", { class: "soft" }, "nothing has changed yet. this prepares files on your computer; the website changes only after you commit and push.")),
-      outcome(review, action),
+        el("p", { class: "soft" }, direct ? "nothing has changed yet." : "nothing has changed yet. this prepares files on your computer; the website changes only after you commit and push.")),
+      outcome(review, action, direct),
       el("div", { class: "columns" },
         el("div", { class: "stack" },
           summary,
@@ -169,13 +181,30 @@ export async function reviewPage(id, unpublish) {
         mine.length > 0 && el("div", { class: "checklist", role: "group", "aria-label": "your checklist" }, mine.map((text, i) => el("label", { class: "confirm" }, points[i], text))),
         el("label", { class: "confirm" }, agree, errors.length ? `${count(errors.length, "error")} to fix first` : warnings.length ? `i read the ${count(warnings.length, "warning")} and want to go on` : "i checked this"),
         el("span", { class: "grow" }),
-        button),
+        button,
+        send_),
     ))
     if (errors.length) agree.disabled = true
     if (action !== "unpublish") card.update({ title: review.title, category: review.category, event: review.group })
   }
 
   const sure = () => confirmation(words.ask, "a backup is made first, then the site is built to make sure nothing breaks. if it does, everything is put back.", words.button)
+
+  async function publishOut(review) {
+    const asked = { ...form, date: review.date }
+    const plan = await send("/api/auto/plan", asked)
+    if (!(await askToPublish(plan, words.ask))) return
+    notice("writing and building the site. this takes about a minute.")
+    const result = await send("/api/auto/start", { ...asked, token: plan.token, confirm: true })
+    if (!result.ok) {
+      return failurePage(result,
+        el("button", { class: "btn lav", type: "button", onclick: () => go(`#/edit/${id}`) }, "back to the editor"),
+        el("button", { class: "btn", type: "button", onclick: () => reviewPage(id, unpublish) }, "review again"))
+    }
+    remember.drop(`studio-unsaved:${id}`)
+    remember.set("studio-last", review.next)
+    await showJob(action === "unpublish" ? "taking it down" : "on its way")
+  }
 
   async function run(review, token) {
     const result = await send("/api/publish/run", { ...form, date: review.date, token, confirm: true })

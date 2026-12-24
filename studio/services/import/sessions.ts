@@ -20,12 +20,15 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:f
 import { join } from "node:path"
 import { Conflict, rename, sha256, writeAtomic } from "../../server/store"
 import { Invalid } from "../backup"
-import { check, META } from "../writeups"
+import { check, eventChoices, listWriteups, META, solveList } from "../writeups"
 import { ask, Stopped } from "./converter"
+import { dayIn } from "../../../src/lib/activity"
 import { withRecovered } from "./equations"
-import { type Defaults, DEFAULTS, withoutTags, ZONES } from "./metadata"
+import { certain } from "./hints"
+import { IS_ZIP, unzip } from "./zip"
+import { type Defaults, DEFAULTS, eventCalled, withoutTags, ZONES } from "./metadata"
 import { MAX_FILES, readMarkdown, type Upload } from "./markdown"
-import { begin, type Document, isHeld, type Section, type Work } from "./sections"
+import { begin, type Document, isHeld, type Section, slugOf, SOLVE_KINDS, type Work } from "./sections"
 
 export const MAX_FILE = 100 * 1024 * 1024
 const DAY = 86_400_000
@@ -134,6 +137,7 @@ export function checkWork(input: unknown): Work {
       id: s.id, title: s.title, chosen: s.chosen === true, looks: s.looks, says: s.says, heading: h && { markdown: h.markdown, level: h.level, ...(typeof h.piece === "string" && { piece: h.piece }) },
       text: s.text, marks: s.marks.map(({ piece, at }) => ({ piece, at })), slug: s.slug, event: s.event, eventName: s.eventName, solve: s.solve, meta,
       ...(s.record && ["new", "other", "practice", "archive", "link"].includes(s.record) && { record: s.record }),
+      ...(s.solveKind && SOLVE_KINDS.includes(s.solveKind) && { solveKind: s.solveKind }),
       ...(typeof s.to === "string" && s.to.length <= 300 && s.to && { to: s.to }),
       ...(s.sure === true && { sure: true }),
       ...((s.covered === "in" || s.covered === "new") && { covered: s.covered }),
@@ -162,6 +166,23 @@ export const fieldError = (key: string, value: unknown) => {
   } catch (error) {
     return (error as Error).message
   }
+}
+
+/** a title that cannot be written in an address gets a dated one, which no other write-up or import has */
+function madeUpAddresses(root: string, sections: Section[], day: string) {
+  const used = new Set(listWriteups(root).map((w) => w.id.split("/").at(-1)!))
+  if (existsSync(importsDir(root))) {
+    for (const id of readdirSync(importsDir(root))) {
+      if (ID.test(id) && existsSync(join(importsDir(root), id, "work.json"))) for (const s of readWork(root, id).sections) used.add(s.slug)
+    }
+  }
+  return sections.map((s) => {
+    if (slugOf(s.title)) return s
+    let slug = `challenge-${day}`
+    for (let n = 2; used.has(slug); n++) slug = `challenge-${day}-${n}`
+    used.add(slug)
+    return { ...s, slug }
+  })
 }
 
 export function createImports(root: string, now: () => Date) {
@@ -231,27 +252,44 @@ export function createImports(root: string, now: () => Date) {
     /** markdown files and their pictures. nothing has to be converted, so it is ready at once */
     markdown(uploads: Upload[]) {
       requireHidden(root)
-      const size = uploads.reduce((n, u) => n + u.bytes.length, 0)
+      let size = uploads.reduce((n, u) => n + u.bytes.length, 0)
       if (size > MAX_FILE || uploads.length > MAX_FILES * 4) throw new Invalid("that is too much at once. 100 MB and 200 files at most")
-      const clean = (name: string) => name.replace(/[\\/\p{Cc}]/gu, " ").trim().slice(0, 200)
+      const given = uploads
+      // a zip is opened in memory. with more than one thing dropped, each keeps its own folder
+      uploads = uploads.flatMap((u) => (IS_ZIP.test(u.name) ? unzip(u.name, u.bytes).map((e) => ({ name: given.length > 1 ? `${u.name}/${e.name}` : e.name, bytes: e.bytes })) : [u]))
+      size = uploads.reduce((n, u) => n + u.bytes.length, 0)
+      if (size > MAX_FILE || uploads.length > MAX_FILES * 4) throw new Invalid("that is too much at once. 100 MB and 200 files at most")
+      // folders stay, so pictures can be matched by their path. nothing is written by these names
+      const clean = (name: string) => name.replace(/\p{Cc}/gu, " ").split(/[\\/]/).filter((part) => part && part !== "." && part !== "..").join("/").trim().slice(-300)
       const read = readMarkdown(uploads.map((u) => ({ ...u, name: clean(u.name) })))
       const id = randomBytes(8).toString("hex")
       const folder = folderOf(root, id)
       mkdirSync(join(folder, "pictures"), { recursive: true })
       for (const [name, bytes] of read.pictures) writeAtomic(join(folder, "pictures", name), bytes)
-      store(root, id, "document.json", read.document)
       // you chose these files yourself, so each one starts chosen, with its title as written
       const work = begin(read.document)
+      const events = eventChoices(root)
       work.sections = work.sections.map((s, i) => {
         const { title, ...meta } = read.files[i]
-        return { ...s, title, chosen: true, meta }
+        const { facts, about = {} } = read.document.pieces[i]
+        const event = facts?.find((f) => f.field === "event")
+        const name = String(event?.value ?? "")
+        // "Lantern CTF" with year 2027 is a new "Lantern CTF 2027", unless you have one by the plain name
+        if (event && about.year && !/(19|20)\d\d/.test(name) && !eventCalled(name, events)) event.value = `${name} ${about.year}`
+        // a practice platform or a note is its own place
+        const eventName = event ? "" : about.kind === "practice" && about.platform ? about.platform : about.kind === "note" ? "notes" : ""
+        return { ...s, title, chosen: true, meta, eventName, ...(about.kind && { solveKind: about.kind }) }
       })
+      work.sections = madeUpAddresses(root, work.sections, dayIn(now()).replaceAll("-", ""))
+      const sure = certain(work.sections, read.document, events, solveList(root))
+      work.sections = work.sections.map((s) => (sure.has(s.id) ? { ...s, solve: sure.get(s.id)! } : s))
       // nothing to ask when every file says where it is from
-      work.setup = read.document.pieces.every((p) => p.facts?.some((f) => f.field === "event" && f.sure))
+      work.setup = work.sections.every((s, i) => s.eventName || read.document.pieces[i].facts?.some((f) => f.field === "event" && f.sure))
+      store(root, id, "document.json", read.document)
       store(root, id, "work.json", work)
-      const names = uploads.filter((u) => /\.(md|markdown)$/i.test(u.name)).map((u) => clean(u.name))
+      const names = uploads.filter((u) => /\.(md|markdown)$/i.test(u.name)).map((u) => clean(u.name).split("/").at(-1)!)
       const time = now().toISOString()
-      store(root, id, "session.json", { id, name: names.length === 1 ? names[0] : `${names.length} markdown files`, kind: "markdown", size, created: time, touched: time, phase: "ready", rev: 0, pages: null } satisfies Session)
+      store(root, id, "session.json", { id, name: given.length === 1 && IS_ZIP.test(given[0].name) ? clean(given[0].name) : names.length === 1 ? names[0] : `${names.length} markdown files`, kind: "markdown", size, created: time, touched: time, phase: "ready", rev: 0, pages: null } satisfies Session)
       return id
     },
 

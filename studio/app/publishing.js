@@ -1,17 +1,10 @@
-// Publishing: what waits for you to push, and what the live website has. Studio
-// only writes files: every git command here is for you to run.
+// Publishing: what waits for you to push, and what the live website has. The
+// commands here are for you to run; autopublish.js can send them instead.
+import { autoSection } from "./autopublish.js"
+import { stateOf } from "./state-of.js"
 import { act, ago, api, confirmation, count, el, $, go, notice, send, when } from "./ui.js"
 
-/** how one write-up stands, in the fewest words that are still true */
-export function stateOf(a) {
-  if (a.state === "draft") return a.live?.state === "online" ? ["still online", "warn"] : ["private draft", "draft"]
-  if (a.state === "unpublishing") return a.live?.state === "gone" ? ["gone from the site", "ok"] : ["unpublished here, not pushed", "warn"]
-  if (a.live?.state === "same") return ["verified live", "ok"]
-  if (a.live?.state === "different") return ["live version differs", "warn"]
-  if (a.state === "waiting") return ["waiting to push", "warn"]
-  if (a.live?.state === "missing") return ["not on the live site", "warn"]
-  return [a.saidPushed ? "pushed, you said" : "published here", "here"]
-}
+export { stateOf }
 export const statePill = (a) => {
   const [text, tone] = stateOf(a)
   return el("span", { class: `pill state-${tone}` }, text)
@@ -37,6 +30,7 @@ function copyable(line) {
 
 export async function publishingPage() {
   const data = await api("/api/publishing")
+  const auto = await autoSection(data.pending.length, publishingPage)
   if (location.hash !== "#/publishing") return
   const published = data.articles.filter((a) => a.state !== "draft" || a.live?.state === "online")
   const drafts = data.articles.filter((a) => a.state === "draft" && a.live?.state !== "online")
@@ -97,10 +91,11 @@ export async function publishingPage() {
 
   $("#main").replaceChildren(el("div", { class: "page publishing" },
     el("header", {}, el("h1", {}, "publishing"),
-      el("p", { class: "soft" }, "private on this computer → published here → you push → live. studio never runs git.")),
-    el("p", { class: "hint" }, `this list starts at ${when(data.since)}, when studio first looked${data.lastPushed ? `. you last said you pushed ${ago(data.lastPushed)}` : ""}.`),
+      el("p", { class: "soft" }, "private on this computer → published here → you push → live. studio runs git only when you set that up below, and say yes.")),
+    el("p", { class: "hint" }, `this list starts at ${when(data.since)}, when studio first looked${data.lastPushed ? `. last marked as pushed ${ago(data.lastPushed)}` : ""}.`),
     el("details", { class: "how" }, el("summary", {}, "what this list can miss"),
       el("p", { class: "hint" }, "studio never reads git. it remembers what your public files looked like and shows what differs. something changed before it first looked, and not pushed then, is not here. “git status” shows everything.")),
+    auto,
     waiting,
     changes.length > 0 && el("section", {}, el("h2", {}, "changes not published", el("small", {}, String(changes.length))),
       el("p", { class: "soft" }, "kept apart from the published article until you apply them."),

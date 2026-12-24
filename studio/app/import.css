@@ -236,3 +236,25 @@ dialog.equations { width: min(760px, calc(100vw - 24px)); max-width: none; max-h
 .eq-block { display: block; margin-bottom: 8px; }
 .eq-problem { color: var(--soft); }
 @media (max-width: 560px) { .eq-row { grid-template-columns: minmax(0, 1fr); } }
+
+/* quick import */
+body.dropping #main .page { outline: 2px dashed var(--lav); outline-offset: 8px }
+body.dropping #main .page::before { content: "drop to import"; grid-column: 1 / -1; padding: 14px; border-radius: 10px; background: var(--lav-bg); color: var(--lav); text-align: center }
+.quick-columns { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; align-items: start }
+.quick-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px }
+.quick-kinds { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 14px }
+.quick-kinds label { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; cursor: pointer }
+.quick-kinds input { accent-color: var(--lav) }
+.quick-issues ul, .quick-effects { display: grid; gap: 6px; margin: 0; padding-left: 18px }
+.quick-issues li { color: var(--warn) }
+.quick-issues li .btn { margin-left: 8px }
+.quick-effects { color: var(--soft); overflow-wrap: anywhere }
+.quick-files { display: flex; flex-wrap: wrap; gap: 6px }
+.quick-files:empty { display: none }
+.quick-files [aria-pressed="true"] { background: var(--lav-bg); border-color: var(--lav) }
+.quick-frame { width: 100%; height: 72vh; position: sticky; top: 16px; border: 1px solid var(--line); border-radius: 10px }
+.quick-links { display: flex; flex-wrap: wrap; align-items: center; gap: 14px }
+@media (max-width: 900px) { .quick-columns { grid-template-columns: minmax(0, 1fr) } .quick-frame { position: static; height: 60vh } }
+
+.quick-keep { display: flex; gap: 8px; align-items: center }
+.quick .stack-small[hidden] { display: none }
