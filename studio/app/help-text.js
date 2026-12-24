@@ -2,6 +2,7 @@
 
 /** what you can do, in the create menu and in the search */
 export const CREATE = [
+  { id: "capture", icon: "misc", title: "quick capture", about: "note a challenge while you are on it. stays private.", words: "capture quick note solving screenshot catat" },
   { id: "practice", icon: "crypto", title: "I solved a practice challenge", about: "from a platform or a lab. counts as practice.", words: "tambah soal latihan log solve cryptohack picoctf portswigger pwn" },
   { id: "old", icon: "rev", title: "I solved an old CTF challenge", about: "after the event ended. counts as practice, never as playing.", words: "past ctf archive arsip upsolve lama soal" },
   { id: "competition", icon: "pwn", title: "I participated in a competition", about: "record the event, and what you solved in it.", words: "lomba kompetisi ikut ctf tambah soal competition solve event" },
@@ -54,7 +55,7 @@ export const PAGE_HELP = {
   },
   editor: {
     what: "where one article is written and reviewed.",
-    can: ["write in markdown with a live preview (ctrl+alt+w, s, p)", "add pictures by paste or drop", "save with ctrl+s. ctrl+k inside the text makes a link", "review and publish"],
+    can: ["write in markdown with a live preview (ctrl+alt+w, s, p)", "paste or drop pictures straight in, then write alt text and a caption below the text", "save with ctrl+s. ctrl+k inside the text makes a link", "review and publish"],
     start: "write. it saves by itself after a short pause.",
     counts: "nothing until you publish.",
     public: "the article and its pictures, after you publish, commit and push.",

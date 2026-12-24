@@ -149,6 +149,7 @@ export function homePage(data, { cat, banners, ahead, backUp }) {
   return el("div", { class: "page home-page" },
     el("header", { class: "hero home" },
       el("div", {}, el("h1", {}, "where were we?"), el("p", { class: "soft" }, day(data.today, { weekday: "long", day: "numeric", month: "long" }))),
+      el("a", { class: "btn lav capture-go", href: "#/capture", title: "ctrl+alt+c" }, "quick capture"),
       cat),
     banners,
     welcomeCard(data),

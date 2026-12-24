@@ -1,0 +1,133 @@
+/*
+  Quick capture. A capture is nothing new: it is an ordinary private draft, so
+  "write it up" later opens the very same text and pictures. The solve behind it
+  is recorded the usual way. All that is kept here is which draft a capture became
+  and where it stands, in a private list that is never published.
+*/
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { createStore, sha256, writeAtomic } from "../server/store"
+import { Invalid, requireIgnored } from "./backup"
+import { joinDocument, patchFrontmatter, splitDocument } from "./frontmatter"
+import { eventCalled } from "./import/metadata"
+import { slugOf } from "./import/sections"
+import { readState } from "./practice/service"
+import { check, createWriteup, eventChoices, find, listWriteups, taken, writable } from "./writeups"
+
+const LIST = ".studio/captures.json"
+export const KINDS = ["practice", "competition", "archive", "unsure"] as const
+export const STATES = ["solved", "doing", "later"] as const
+export type Kind = (typeof KINDS)[number]
+export type State = (typeof STATES)[number]
+
+export type Ask = { key: string; title: string; category: string; kind: Kind; state: State; platform?: string; event?: string; year?: string }
+export type Capture = { key: string; id: string | null; title: string; category: string; kind: Kind; state: State; platform?: string; event?: string; year?: string; created: string }
+
+/** no write-ups there: they ask everyone not to publish solutions */
+const NOTES_ONLY = "pwncollege"
+
+function all(root: string): Capture[] {
+  const file = join(root, LIST)
+  if (!existsSync(file)) return []
+  try {
+    const found = JSON.parse(readFileSync(file, "utf8"))
+    return Array.isArray(found) ? found.filter((c) => typeof c?.key === "string") : []
+  } catch {
+    // only labels are in here: the drafts themselves are untouched
+    return []
+  }
+}
+
+function keep(root: string, list: Capture[]) {
+  requireIgnored(root, [LIST])
+  writeAtomic(join(root, LIST), `${JSON.stringify(list, null, 1)}\n`)
+}
+
+/** the list, without the ones whose draft is gone */
+export function listCaptures(root: string) {
+  const drafts = new Set(listWriteups(root).map((w) => w.id))
+  return all(root).filter((c) => c.id === null || drafts.has(c.id)).reverse()
+}
+
+const one = (root: string, key: string) => {
+  const found = all(root).find((c) => c.key === key)
+  if (!found) throw new Invalid("that capture is not there any more")
+  return found
+}
+
+const change = (root: string, key: string, next: Partial<Capture>) => keep(root, all(root).map((c) => (c.key === key ? { ...c, ...next } : c)))
+
+/** where the draft goes, and the event file a new folder needs */
+function placeOf(root: string, ask: Ask) {
+  if (ask.kind === "practice") {
+    const state = readState(root)
+    const platform = ask.platform ?? ""
+    const own = Object.hasOwn(state.own.platforms, platform) ? state.own.platforms[platform] : undefined
+    const built = ["cryptohack", "pwncollege", "picoctf", "portswigger", "tryhackme", "htb"].includes(platform)
+    if (!built && !own?.custom) throw new Invalid("choose the platform it is from")
+    return { folder: platform, name: own?.name ?? platform, kind: "platform" }
+  }
+  const said = ask.event?.trim() ?? ""
+  if (!said) {
+    if (ask.kind !== "unsure") throw new Invalid("which event is it from?")
+    // not a competition, so publishing by accident never counts as taking part
+    return { folder: "captures", name: "captures", kind: "platform" }
+  }
+  const name = ask.kind === "archive" && ask.year && !said.includes(ask.year) ? `${said} ${ask.year}` : said
+  const known = eventCalled(name, eventChoices(root))
+  const folder = known?.slug ?? slugOf(name)
+  if (!folder) throw new Invalid("that event name makes no address. write it with a few latin letters")
+  return { folder, name: known?.name ?? name, kind: "competition" }
+}
+
+export function startCapture(root: string, ask: Ask, now: Date): { id: string | null; resumed: boolean } {
+  if (!/^[a-z0-9-]{8,64}$/.test(ask.key ?? "")) throw new Invalid("something is missing in that request")
+  const before = all(root).find((c) => c.key === ask.key)
+  // the same capture again: a save that was interrupted, or a second press
+  if (before && (before.id === null || listWriteups(root).some((w) => w.id === before.id))) return { id: before.id, resumed: true }
+
+  if (!ask.title?.trim()) throw new Invalid("it needs a title, any title")
+  const title = check("title", ask.title.trim()) as string
+  const category = check("category", ask.category) as string
+  if (!KINDS.includes(ask.kind)) throw new Invalid("say how it is being solved")
+  if (!STATES.includes(ask.state)) throw new Invalid("choose where you are with it")
+  const place = placeOf(root, ask)
+
+  let id: string | null = null
+  if (!(ask.kind === "practice" && place.folder === NOTES_ONLY)) {
+    const stem = slugOf(title) || `challenge-${now.toISOString().slice(0, 10).replaceAll("-", "")}`
+    let slug = stem
+    for (let n = 2; taken(root, `${place.folder}/${slug}`); n++) slug = `${stem}-${n}`
+    const exists = eventChoices(root).some((e) => e.slug === place.folder && e.hasFolder)
+    if (!exists) createStore(root).write(writable(root, `drafts/${place.folder}/event.yaml`), `${patchFrontmatter(`kind: ${place.kind}`, { name: place.name })}\n`, { expect: null })
+    id = createWriteup(root, { title, category, event: place.folder, slug })
+    if (ask.kind === "archive") setHead(root, id, { archive: true })
+  }
+
+  const { key, kind, state, platform, event, year } = ask
+  keep(root, [...all(root).filter((c) => c.key !== key), { key, id, title, category, kind, state, platform, event, year, created: now.toISOString() }])
+  return { id, resumed: false }
+}
+
+function setHead(root: string, id: string, updates: Record<string, unknown>) {
+  const doc = find(root, id)
+  const store = createStore(root)
+  const raw = store.read(doc.current)
+  const parts = splitDocument(raw.toString("utf8"))
+  store.write(writable(root, doc.current), joinDocument({ ...parts, head: patchFrontmatter(parts.head, updates) }), { expect: sha256(raw) })
+}
+
+/** ties an unfinished capture to its backlog entry. solving that later keeps the same id */
+export function bindCapture(root: string, key: string, uid: string) {
+  const capture = one(root, key)
+  if (!readState(root).own.backlog.some((t) => t.uid === uid)) throw new Invalid("that one is not in your backlog")
+  if (!capture.id) return
+  const doc = find(root, capture.id)
+  if (doc.status === "draft" && !doc.uid) setHead(root, capture.id, { uid: `practice:${uid}` })
+}
+
+export function finishCapture(root: string, key: string, state: State) {
+  one(root, key)
+  if (!STATES.includes(state)) throw new Invalid("choose where you are with it")
+  change(root, key, { state })
+}

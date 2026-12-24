@@ -1059,6 +1059,8 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
 
   ["media: paste a screenshot into a draft, name it, redact a secret, describe it, insert", async () => {
     const tab = await openShelf()
+    // pasting goes straight in by default. here every picture is looked at first
+    await tab.run(`void localStorage.setItem("studio-editor", JSON.stringify({ askPictures: true }))`)
     await open(tab, "edit/demo-ctf/alpha", ".pane-edit .cm-content")
     const picture = (await terminal(SECRET)).toString("base64")
     const paste = (target: string) => tab.run(`void (async () => { const bytes = Uint8Array.from(atob("${picture}"), (c) => c.charCodeAt(0)); const d = new DataTransfer(); d.items.add(new File([bytes], "image.png", { type: "image/png" })); (${target}).dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })) })()`)
@@ -1380,6 +1382,7 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
 
     await tab.reload()
     await tab.until(`$(".type-sample")`)
+    await tab.run(`void localStorage.setItem("studio-editor", JSON.stringify({ askPictures: true }))`)
     await open(tab, "edit/loose-notes/quiet-draft", ".pane-edit .cm-content")
     const look = await tab.run(`(() => { const c = $(".pane-edit .cm-content"), s = getComputedStyle($(".pane-edit .cm-scroller")); return { size: s.fontSize, height: s.lineHeight, spell: c.getAttribute("spellcheck"), wrap: c.classList.contains("cm-lineWrapping"), mode: $(".editor").dataset.mode } })()`)
     ok(JSON.stringify(look) === JSON.stringify({ size: "18px", height: "36px", spell: "true", wrap: false, mode: "write" }), `the editor looks like ${JSON.stringify(look)}`)
@@ -1390,6 +1393,13 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await tab.until(`byText("dialog .field-error", "no alt text")`)
     await shot(tab, "settings-import")
     await tab.click("dialog .btn", "cancel")
+    // and without asking: straight in, your format still applied, alt text written afterwards
+    await tab.run(`void localStorage.removeItem("studio-editor")`)
+    await tab.reload()
+    await open(tab, "edit/loose-notes/quiet-draft", ".pane-edit .cm-content")
+    await tab.run(`void (async () => { const bytes = Uint8Array.from(atob("${picture}"), (c) => c.charCodeAt(0)); const d = new DataTransfer(); d.items.add(new File([bytes], "image.png", { type: "image/png" })); $(".pane-edit .cm-content").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })) })()`)
+    await tab.until(`$(".context-bar input") && $(".pane-edit .cm-content").textContent.includes("./assets/quiet-draft-1.webp")`)
+    ok(await tab.run(`!$("dialog[open]")`), "pasting should not ask anything")
     await open(tab, "settings/editor", ".type-sample")
     for (const n of [0, 1]) { await tab.run(`void ${forms}[${n}].querySelector(".back").click()`); await tab.until(`byText(".notice", "back to the defaults")`) }
     ok(![...tab.problems, ...late.problems].length, [...tab.problems, ...late.problems].join("\n"))
@@ -2052,7 +2062,7 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
     for (const file of ["data/practice.json", "data/activity/practice.json", "data/competitions.json"]) {
       if (existsSync(join(root, file))) ok(!/Tide Clock|Low Water|Spring Tide|Harbor Demo/i.test(text(file)), `${file} names a private archive record`)
     }
-  }],["create, search and help: eight choices, words in two languages, keys that stay out of the way, and nothing while locked", async (tab) => {
+  }],["create, search and help: nine choices, words in two languages, keys that stay out of the way, and nothing while locked", async (tab) => {
   const look = (theme: string) => tab.run(`void (document.documentElement.dataset.theme = "${theme}")`)
   const press = (key: string, more = "") => tab.run(`void (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true, cancelable: true, ${more} }))`)
   const ctrlK = () => press("k", `code: "KeyK", ctrlKey: true`)
@@ -2071,7 +2081,7 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
   for (const theme of ["dark", "light"]) {
     await look(theme)
     await tab.click("#create")
-    ok((await tab.run(`$$(".create-panel [data-create]").length`)) === 8, "create should offer eight things")
+    ok((await tab.run(`$$(".create-panel [data-create]").length`)) === 9, "create should offer nine things")
     await shot(tab, `create-${theme}`)
     await tab.click(".create-panel .quiet")
     await gone()
@@ -2294,7 +2304,7 @@ steps.push(["site: draft, order, links, projects, numbers, sharing, a real previ
     await tab.size(width, height)
     await open(tab, "", ".home-page .heat i")
     ok(await tab.run(`$(".heat-box").scrollWidth <= $(".heat-box").clientWidth && document.documentElement.scrollWidth <= innerWidth`), `${name}: something on home scrolls sideways`)
-    ok(await tab.run(`$$(".home-page .btn.solid").length <= 1 && !$(".home-page .hero .btn")`), "home should not have a row of actions")
+    ok(await tab.run(`$$(".home-page .btn.solid").length <= 1 && $$(".home-page .hero .btn").length === 1 && !!$(".hero a.capture-go[href='#/capture']")`), "home has quick capture and no row of actions")
     ok(await tab.run(`$$(".needs a").every((a) => a.getAttribute("href").startsWith("#/"))`), "everything that needs attention should lead somewhere")
     for (const theme of ["dark", "light"]) {
       await tab.run(`void (document.documentElement.dataset.theme = "${theme}")`)

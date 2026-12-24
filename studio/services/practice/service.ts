@@ -975,6 +975,8 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
           item.notes ??= todo.notes
           if (todo.revisit) item.revisit = true
           Object.assign(item, clean({ url: item.url ?? todo.url, tags: item.tags ?? todo.tags }))
+          // notes captured while solving already name this solve, so both are one
+          if (writeups.some((w) => w.uid === `practice:${item.uid}`)) item.linked = true
           if (item.notes === undefined) delete item.notes
           ref = item.uid
         }

@@ -632,3 +632,32 @@ a.resume .arrow { color: var(--lav); font-size: 22px }
 .auto-why { border-left: 3px solid var(--warn); padding-left: 10px; overflow-wrap: anywhere }
 #auto-chip { position: fixed; right: 58px; top: 10px; z-index: 30; padding: 2px 12px; border-radius: 20px; background: var(--lav-bg); border: 1px solid var(--line); font-size: 12px }
 #auto-chip[data-stage="failed"] { border-color: var(--warn); color: var(--warn) }
+
+/* quick capture: one column, the name first */
+.hero .capture-go { margin-left: auto; align-self: center }
+.page.capture { max-width: 720px }
+.capture-title { width: 100%; font-size: 18px !important; min-height: 44px !important }
+.capture .seg { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.capture .seg legend { float: left; margin-right: 6px; min-width: 130px; padding: 0 }
+.capture-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end }
+.capture-row .capture-where { display: contents }
+.capture-row .year input { width: 90px }
+.capture-notes { font: 13.5px/1.6 PlexMono, monospace !important; tab-size: 4 }
+.capture-found:empty, .capture-pictures:empty { display: none }
+.capture-found li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; color: var(--soft) }
+.capture-found li + li { margin-top: 6px }
+.capture-pictures { display: flex; flex-wrap: wrap; gap: 8px }
+.capture-pictures li { display: flex; align-items: flex-start; gap: 2px; border: 0; padding: 0; min-height: 0 }
+.capture-pictures img { max-width: 120px; max-height: 80px; border: 1px solid var(--line); border-radius: 6px }
+@media (max-width: 700px) {
+  .hero .capture-go { margin-left: 0; align-self: flex-start }
+  .capture .seg legend { float: none; width: 100% }
+}
+
+/* settings for what the cursor is in: over the foot of the text, so nothing moves */
+.editor .pane-edit { position: relative }
+.context-bar { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; max-height: 45%; overflow: auto; z-index: 2 }
+.context-bar[hidden] { display: none }
+.context-field { display: flex; align-items: center; gap: 6px; flex: 1 1 180px; color: var(--soft) }
+.context-field input { flex: 1; min-width: 0; min-height: 30px !important }
+.context-math { overflow: auto hidden; max-width: 100%; padding: 3px 2px; font-size: 15px }

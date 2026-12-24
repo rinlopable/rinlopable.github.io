@@ -14,7 +14,7 @@ export const PHONE = ["home", "write-ups", "practice"]
 
 // the first that fits wins, so the longer of two routes comes first
 const ROUTES = [
-  [/^#\/(writeups|new|edit|history|review|unpublish|quick)(\/|$)/, "write-ups"],
+  [/^#\/(writeups|new|edit|history|review|unpublish|quick|capture)(\/|$)/, "write-ups"],
   [/^#\/publishing(\/|$)/, "publishing"],
   [/^#\/import(\/|$)/, "import"],
   [/^#\/media(\/|$)/, "media"],

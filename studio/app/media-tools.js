@@ -475,6 +475,31 @@ export async function importPictures(files, { doc, docs, words = false, title = 
   })
 }
 
+/**
+ * pasted and dropped pictures, straight in, with no question. your picture settings
+ * still apply. named after the write-up and numbered: a name that is taken moves on,
+ * and the very same picture is used again instead of being kept twice
+ */
+export async function addPictures(files, doc) {
+  const stem = doc.split("/").at(-1).slice(0, 50)
+  const items = []
+  for (const [n, file] of files.entries()) {
+    const { held } = await prepared(await sendFile("/api/media/hold", file))
+    const op = { type: "add", doc, items: [{ key: held.key, name: `${stem}-${n + 1}`, use: "same" }] }
+    let planned = await send("/api/media/plan", { op })
+    const [state] = planned.preview.items
+    if (state.state === "taken") {
+      op.items[0].name = state.free.replace(/\.[^.]*$/, "")
+      planned = await send("/api/media/plan", { op })
+    }
+    if (planned.preview.errors.length) throw new Error(planned.preview.errors.join(" "))
+    if (planned.preview.items[0].state === "wrong") throw new Error(planned.preview.items[0].why)
+    const saved = await saveOp(op, planned.token)
+    items.push({ ref: saved.items[0].ref, name: saved.items[0].name, alt: "", caption: "" })
+  }
+  return items
+}
+
 /** what goes into the text for new pictures */
 export const markdownFor = (items) => items.map(({ ref, alt, caption }) => `![${altText(alt)}](${ref})${caption.trim() ? `\n\n*${caption.trim().replaceAll("*", "\\*")}*` : ""}`).join("\n\n")
 /** the write-up you had open last */

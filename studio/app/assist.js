@@ -45,6 +45,7 @@ const leave = (route) => () => (closeAssist(), go(route))
 const CREATORS = {
   practice: leave("#/record/practice"),
   writeup: leave("#/new"),
+  capture: leave("#/capture"),
   import: leave("#/import"),
   upcoming: () => (closeAssist(), shell.then("#/calendar/upcoming", () => editForm())),
   project: () => (closeAssist(), shell.then("#/site/projects", () => newProject())),
@@ -227,6 +228,12 @@ export function placeHelp(route) {
 /* optional keys. anything that already used one, the editor's ctrl+k first of all, keeps it */
 addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.isComposing) return
+  // quick capture, from anywhere, also mid-sentence
+  if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.code === "KeyC") {
+    if (!free() || !signedIn()) return
+    e.preventDefault()
+    return go("#/capture")
+  }
   const typing = e.target.closest?.("input, textarea, select, [contenteditable], .cm-editor")
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === "KeyK") {
     if (e.target.closest?.(".cm-editor") || !free()) return

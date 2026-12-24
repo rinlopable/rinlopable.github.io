@@ -44,6 +44,7 @@ import { importRoutes } from "../services/import/routes"
 import { statisticsView } from "../services/statistics/routes"
 import { upcomingRoutes } from "../services/upcoming/routes"
 import { siteRoutes } from "../services/site/routes"
+import { type Ask, bindCapture, finishCapture, listCaptures, startCapture } from "../services/capture"
 import { pendingPublish, plan, publish, quickSiteBuild, recoverPublish, siteBuild, type Build } from "../services/publish"
 import { type Git, realGit } from "../services/autopublish/git"
 import { createAutopublish } from "../services/autopublish/job"
@@ -198,6 +199,24 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
   const text = (value: unknown) => {
     if (typeof value !== "string") throw new Invalid("something is missing in that request")
     return value
+  }
+
+  /** quick capture: the draft here, its solve through the practice and competition routes */
+  async function captures(request: Request, url: URL) {
+    const { pathname } = url
+    const input = await body(request)
+    switch (pathname) {
+      case "/api/capture/start":
+        return reply(200, startCapture(root, input as Ask, now()))
+      case "/api/capture/bind":
+        bindCapture(root, text(input.key), text(input.uid))
+        return reply(200, {})
+      case "/api/capture/state":
+        finishCapture(root, text(input.key), text(input.state) as Ask["state"])
+        return reply(200, {})
+      default:
+        return reply(404, { error: "not found" })
+    }
   }
 
   /** write-ups and their preview */
@@ -443,6 +462,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
       if (/^\/api\/practice(\/|$)/.test(pathname)) return practice(request, url)
       if (/^\/api\/calendar(\/|$)/.test(pathname)) return calendar(request, url)
       if (/^\/api\/upcoming(\/|$)/.test(pathname)) return upcoming(request, url)
+      if (/^\/api\/capture(\/|$)/.test(pathname)) return captures(request, url)
       if (/^\/api\/media(\/|$)/.test(pathname)) return media(request, url)
       if (/^\/api\/settings(\/|$)/.test(pathname)) return settings(request, url)
       if (/^\/api\/sync(\/|$)/.test(pathname)) return sync(request, url, session.id)
@@ -452,6 +472,7 @@ export function createApp({ root, backupDir, port, now = () => new Date(), build
 
     if (pathname === "/api/session") return reply(200, {})
     if (pathname === "/api/auto") return autoApi(request, pathname)
+    if (pathname === "/api/capture") return reply(200, { captures: listCaptures(root) })
     if (pathname === "/api/undo") return reply(200, { changes: recentUndo(root) })
     if (pathname === "/api/publishing") return reply(200, publishingView(root, now()))
     if (pathname === "/api/dashboard") return reply(200, loadHome({ root, backupDir, now: now(), imports: imports.list }))

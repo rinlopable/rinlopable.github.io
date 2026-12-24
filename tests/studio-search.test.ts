@@ -58,7 +58,7 @@ describe("what studio says leads somewhere", () => {
 
   test("eight things to create, each with an icon", () => {
     const { icons } = loadArt(createSafeFs(join(import.meta.dir, "..")))
-    expect(CREATE).toHaveLength(8)
+    expect(CREATE).toHaveLength(9)
     for (const c of CREATE) expect([c.id, Boolean(icons[c.icon]), c.about.length < 80]).toEqual([c.id, true, true])
     for (const id of ["gear", "box", "brush", "page", "ask"]) expect(icons[id]).toStartWith("<svg")
   })

@@ -25,6 +25,7 @@ import { lookForUpdates, syncPage, syncReviewPage } from "./sync.js"
 import { settingsPage } from "./settings.js"
 import { sitePage } from "./site.js"
 import { quickPage, watchDrops } from "./quick.js"
+import { capturePage } from "./capture.js"
 import { prefs, take } from "./prefs.js"
 import { foldedFrom, GROUPS, pageOf, PHONE } from "./nav.js"
 import { closeAssist, helpPage, openCreate, openSearch, placeHelp, setUp } from "./assist.js"
@@ -277,6 +278,7 @@ async function show() {
     else if (route === "#/writeups") await writeupsPage()
     else if (route === "#/publishing") await publishingPage()
     else if (route === "#/new") await newWriteup()
+    else if (route === "#/capture") await capturePage()
     else if (route === "#/import") await importPage(pixelCat)
     else if (route.startsWith("#/quick/")) await quickPage(route.slice(8))
     else if (route.startsWith("#/import/")) editor = await openImport(route.slice(9), (opened) => (editor = opened))

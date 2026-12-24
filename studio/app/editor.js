@@ -4,13 +4,15 @@
   closed tab or an ended session loses nothing.
 */
 import { Compartment, EditorState } from "@codemirror/state"
-import { EditorView } from "@codemirror/view"
+import { EditorView, keymap } from "@codemirror/view"
 import * as md from "./commands.js"
 import { button, formattingToolbar, group, sourceEditing } from "./source.js"
 import { undo } from "@codemirror/commands"
 import { findEquations, toMath } from "../services/import/equations.ts"
 import { equationsDialog } from "./equations.js"
-import { importPictures, markdownFor, pictureFiles, picturePicker, reviewMedia } from "./media-tools.js"
+import { addPictures, importPictures, markdownFor, pictureFiles, picturePicker, reviewMedia } from "./media-tools.js"
+import { tableCell } from "./context.js"
+import { contextBar, lastLanguage } from "./context-bar.js"
 import { prefs as chosen } from "./prefs.js"
 import { act, ago, api, art, confirmation, count, dialog, drawing, el, $, go, menu, newLink, notice, remember, send, size } from "./ui.js"
 import { stateOf } from "./publishing.js"
@@ -68,10 +70,13 @@ export async function openEditor(id) {
       doc: doc.body,
       extensions: [
         readOnly.of(EditorState.readOnly.of(false)),
+        // before the others: tab moves between cells only while the cursor is in a table
+        keymap.of([{ key: "Tab", run: (v) => toCell(v, false), shift: (v) => toCell(v, true) }]),
         sourceEditing(),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) changed()
           if (update.selectionSet) rememberCursor()
+          if (update.selectionSet || update.docChanged) context?.update()
         }),
         EditorView.domEventHandlers({
           paste: (event) => takeImages(event, event.clipboardData, null),
@@ -84,6 +89,15 @@ export async function openEditor(id) {
   // what the editor holds is the baseline, so opening alone never counts as a change
   saved.body = text()
 
+  function toCell(v, back) {
+    if (v.state.readOnly) return false
+    const next = tableCell(v.state.doc.toString(), v.state.selection.main.head, back)
+    if (!next) return false
+    v.dispatch({ changes: next.changes, selection: { anchor: next.anchor, head: next.head }, scrollIntoView: true, userEvent: "input" })
+    return true
+  }
+
+  let context
   function replaceText(next) {
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next } })
   }
@@ -302,7 +316,7 @@ export async function openEditor(id) {
     if (!transfer?.files?.length) return false
     event.preventDefault()
     const files = pictureFiles(transfer)
-    if (files.length) addImages(files, position)
+    if (files.length) (prefs.askPictures ? addImages : dropIn)(files, position)
     else banner("image", "only png, jpg, gif and webp images can go in here.", [["ok", async () => dismiss("image")]])
     return true
   }
@@ -323,6 +337,38 @@ export async function openEditor(id) {
     } finally {
       addingImages = false
     }
+  }
+
+  /** pasted or dropped: straight into the text. alt and caption are written afterwards */
+  let arriving = Promise.resolve()
+  function dropIn(files, position) {
+    // taken now: the clipboard is emptied as soon as the event is over
+    const taken = [...files]
+    arriving = arriving.then(() => putIn(taken, position))
+  }
+  async function putIn(files, position) {
+    if (destroyed || view.state.readOnly) return
+    // the dialog is open: what comes now would land behind it
+    if (addingImages) return banner("image", "finish the picture you are adding, then paste this one again", [["ok", async () => dismiss("image")]])
+    try {
+      if (dirty() && !(await save())) throw new Error("your words are not saved yet. fix that first, then insert this")
+      const added = await addPictures(files, id)
+      if (destroyed) return
+      dismiss("image")
+      if (position !== null && position !== undefined) view.dispatch({ selection: { anchor: Math.min(position, view.state.doc.length) } })
+      md.block(view, markdownFor(added))
+      await refreshImages()
+    } catch (error) {
+      if (!destroyed) banner("image", error.message, [["ok", async () => dismiss("image")]])
+    }
+  }
+
+  /** where a picture can be cropped or covered before anyone else sees it */
+  async function crop(ref) {
+    if (!(await save())) return
+    const mine = (await api("/api/media")).files.filter((f) => f.owner?.id === id && f.ref === ref).sort((a, b) => a.public - b.public)
+    if (mine[0]) return go(`#/media/${encodeURIComponent(mine[0].path)}`)
+    banner("image", `${ref} is not there. the text points at a picture that was moved or never added`, [["ok", async () => dismiss("image")]])
   }
 
   async function refreshImages() {
@@ -602,7 +648,8 @@ export async function openEditor(id) {
 
   /* ---- layout ---- */
 
-  const toolbar = formattingToolbar(() => view, () => picker.click(), () => openEquations())
+  // no question first: the language is changed in the strip at the foot of the text
+  const toolbar = formattingToolbar(() => view, () => picker.click(), () => openEquations(), () => md.codeBlock(view, lastLanguage()))
 
   // nothing here changes until a button in the list is pressed
   function openEquations() {
@@ -668,7 +715,12 @@ export async function openEditor(id) {
   })
   const focusButton = button("focus", "focus mode (ctrl+shift+f, escape to leave)", () => focusMode(!document.documentElement.classList.contains("focus")))
 
-  const source = el("div", { class: "pane pane-edit" }, view.dom)
+  const askToggle = button("ask before pictures", "name and check pasted or dropped pictures before they go in", () => {
+    pref("askPictures", !prefs.askPictures)
+    askToggle.setAttribute("aria-pressed", String(!!prefs.askPictures))
+  }, { "aria-pressed": String(!!prefs.askPictures) })
+  context = contextBar(view, { crop })
+  const source = el("div", { class: "pane pane-edit" }, view.dom, context.node)
   const preview = el("div", { class: "pane pane-preview" }, frame)
   const divider = el("div", { class: "divider", role: "separator", tabindex: "0", "aria-orientation": "vertical", "aria-label": "resize editor and preview" })
   const body = el("div", { class: "editor-body" }, source, divider, preview, inspector)
@@ -680,7 +732,7 @@ export async function openEditor(id) {
       where,
       chip, words, el("span", { class: "spacer" }),
       group(...modeButtons),
-      menu("view", [...deviceButtons, themeToggle, syncToggle, toolbarToggle], "view"),
+      menu("view", [...deviceButtons, themeToggle, syncToggle, toolbarToggle, askToggle], "view"),
       el("span", { class: "tool-group leave" }, focusButton, inspectorToggle),
       el("button", { class: "tool", type: "button", title: "earlier versions", onclick: () => go(`#/history/${id}`) }, "history"),
       el("button", { class: "btn solid publish", type: "button", title: "check everything before it becomes public", onclick: () => go(`#/review/${id}`) },
