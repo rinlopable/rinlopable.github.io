@@ -199,8 +199,8 @@ function counting() {
   return el("details", { class: "adds counting" }, el("summary", {}, "why the numbers differ"), el("dl", { class: "day-facts" }, [
     ["on this calendar", `${activities(s.all)}: ${count(s.solves, "solve")}, ${count(s.events, "competition")} joined, ${count(s.published, "write-up")} published.`],
     ["visitors see", `${activities(s.public)}. ${s.all > s.public ? `${s.all - s.public} ${s.all - s.public === 1 ? "is" : "are"} private.` : "nothing is private right now."}`],
-    ["solve totals", `${count(data.totals.all, "solve")} on the dashboard: every recorded solve on the website once, with or without a day. ${undated} known ${undated === 1 ? "solve has" : "solves have"} no day, so ${undated === 1 ? "it is" : "they are"} not on this calendar.`],
-    ["only here", "what you log by hand, competitions you joined, published write-ups, and picoctf's own number per day. none of them add to the solve totals."],
+    ["solve totals", `${count(data.totals.all, "solve")} on the dashboard: your practice and competition lists, plus published competition write-ups with no record there, each solve once, with or without a day. ${undated} known ${undated === 1 ? "solve has" : "solves have"} no day, so ${undated === 1 ? "it is" : "they are"} not on this calendar.`],
+    ["only here", "what you log by hand, competitions you joined, solved dates from write-ups outside competitions with no record, and picoctf's own number per day. none of them add to the solve totals."],
     ["counted once", "a solve that is in several places, and a number that already includes solves listed by name. a day can list more records than it counts. each one says why."],
     ["scheduled", "what is only planned is on the calendar, and in none of these numbers."],
   ].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])))

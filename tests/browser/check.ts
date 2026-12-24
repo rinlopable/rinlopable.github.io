@@ -898,6 +898,9 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
       await tab.until(`$(".cal-view").dataset.view === "${name}"`)
     }
     await open(tab, "calendar/2026-05-04", ".cal-year")
+    // a competition write-up with no record is in the totals, so the page may not say write-ups never are
+    const why = await tab.run(`$(".counting dl").textContent`) as string
+    ok(why.includes("published competition write-ups with no record") && !/published write-ups, and/.test(why), `the totals are explained wrongly: ${why}`)
     ok((await tab.run(`$$(".cal-year .cell").length`)) === 365, "the year is not complete")
     ok(!(await tab.run(`$$(".cal-year .cell").some((c) => !c.style.gridColumn)`)), "a day has no place in the grid")
     ok((await day()) === "04 may 2026", "the link to a day opened another one")
