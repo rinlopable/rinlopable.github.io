@@ -133,6 +133,12 @@
 .ev.k-block.k-point { flex-wrap: nowrap; align-items: center; align-content: center; border-radius: 11px }
 .ev.k-block.k-point .ev-name { display: block; flex: 1 1 auto; white-space: nowrap }
 .ev.k-block.k-point .ev-sub { display: none }
+/* "register:" and "write-up:" in front of a deadline, when its own box has the room */
+.ev.is-due { container-type: inline-size }
+.ev-tag { display: none; font-weight: 600 }
+.ev-tag-due { display: none }
+@container (min-width: 96px) { .ev-tag { display: inline } }
+@container (min-width: 220px) { .ev-tag-due { display: inline } }
 .cut-top { border-top-style: dotted; border-top-left-radius: 0; border-top-right-radius: 0 }
 .cut-bottom { border-bottom-style: dotted; border-bottom-left-radius: 0; border-bottom-right-radius: 0 }
 /* behind the blocks, so it never crosses their words */

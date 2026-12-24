@@ -127,10 +127,12 @@ export function createCalendar(host) {
   const classes = (i) => `t-${i.type} ${i.done ? "is-done" : "is-plan"}${i.cancelled ? " is-off" : ""}`
   const open = (item, anchor) => itemPop({ item, anchor, ctx })
 
+  /** which deadline it is, in words. the stylesheet leaves it out where the box is too narrow */
+  const tag = (item) => isDeadline(item) && el("span", { class: "ev-tag" }, item.type === "reg" ? "register: " : ["write-up", el("span", { class: "ev-tag-due" }, " due"), ": "])
   function chip(item, { day, time = false, cls = "", text } = {}) {
-    return el("button", { type: "button", class: `ev ${classes(item)} ${cls}`, "data-id": item.id, "aria-label": `${kindText(item)}: ${item.title}, ${timeText(item, day)}`, title: `${item.title} · ${timeText(item, day)}`,
+    return el("button", { type: "button", class: `ev ${classes(item)} ${isDeadline(item) ? "is-due" : ""} ${cls}`, "data-id": item.id, "aria-label": `${kindText(item)}: ${item.title}, ${timeText(item, day)}`, title: `${item.title} · ${timeText(item, day)}`,
       onclick: (e) => { e.stopPropagation(); open(item, e.currentTarget) } },
-    glyph(item.type), time && !item.allDay && el("span", { class: "ev-time" }, clock(item.start)), el("span", { class: "ev-name" }, text ?? item.title))
+    glyph(item.type), time && !item.allDay && el("span", { class: "ev-time" }, clock(item.start)), el("span", { class: "ev-name" }, tag(item), text ?? item.title))
   }
 
   function line(item, day) {

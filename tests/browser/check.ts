@@ -1039,6 +1039,8 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await pick("2026-12-28")
     ok(await tab.run(`$$(".k-more").length > 0`), "a crowded day hides nothing behind more")
     ok(await tab.run(`$$(".through").length > 0`), "a month-long competition has no mark on its days")
+    // a deadline says which one it is, where there is room for the words
+    ok(await tab.run(`$$(".week-row .ev.t-reg").some((e) => /register: ?Lantern/.test(e.innerText))`), "a registration deadline is not labelled in the month")
     ok(await tab.run(`$$(".week-row .ev-name").some((n) => n.textContent.includes("Lantern CTF 2027"))`), "no names in the month")
     ok(await tab.run(`$(".day-panel .kal-summary").textContent.includes("competition")`), "the chosen day has no summary")
     await tab.run(`void $(".k-more").click()`)
@@ -1048,6 +1050,11 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     await tab.until(`!$(".kal-pop")`)
 
     await view("week")
+    await pick("2026-12-25")
+    ok(await tab.run(`$$(".hours-col .k-block.t-reg").some((e) => /register: ?Lantern/.test(e.innerText))`), "a registration deadline is not labelled in the week")
+    await pick("2027-01-03")
+    ok(await tab.run(`$$(".all-day .ev.t-wu").some((e) => /write-up( due)?: ?Lantern/.test(e.innerText))`), "a write-up deadline is not labelled in the week")
+    await pick("2026-12-28")
     ok(apart(await boxesOf(".hours-col .k-block, .hours-col .k-stack")), "boxes cover each other in the week")
     // five hours look like five hours, however crowded
     ok(Math.abs((await tab.run(`byText(".hours-col .k-block", "Alpha CTF").getBoundingClientRect().height`) as number) - 228) < 2, "an overlapping event lost its length in the week")
