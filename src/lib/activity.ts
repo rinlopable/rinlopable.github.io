@@ -153,19 +153,23 @@ export function parseEntries(data: unknown): Entry[] {
   })
 }
 
+/** its id names a solve on a practice platform, so it is that solve and never a competition one */
+export const ofPractice = (uid?: string) => /^(practice|cryptohack|pwncollege):/.test(uid ?? "")
+
 const sourceOfWriteup = ({ uid, group, archive }: WriteupSource): Source => {
   if (archive) return "other"
   for (const name of [uid?.split(":")[0], group.slug]) {
     if (name && name !== "writeups" && Object.hasOwn(SOURCES, name)) return name as Source
   }
-  return group.kind === "competition" ? "ctf" : "other"
+  return group.kind === "competition" && !ofPractice(uid) ? "ctf" : "other"
 }
 
 function fromWriteup(item: WriteupSource): Activity[] {
   const shared = { count: 1, title: item.title, href: item.href, category: item.category }
-  const event = item.group.kind === "competition" && !item.archive ? item.group.name : undefined
+  const event = item.group.kind === "competition" && !item.archive && !ofPractice(item.uid) ? item.group.name : undefined
   return [
-    ...(item.solved
+    // notes are not about a solve
+    ...(item.solved && item.category !== "notes"
       ? [{
           ...shared, event,
           id: `solve:${item.id}`,
@@ -260,9 +264,9 @@ export function collect(entries: Entry[], writeups: WriteupSource[], today: stri
   // a write-up about a competition with recorded solves may be one of them,
   // even when nobody linked the two yet: never count both
   const recorded = records.filter((r) => r.source === "ctf" && r.origin === "import" && !r.writeup)
-  const archived = new Set(writeups.filter((w) => w.archive).map((w) => w.id))
+  const practised = new Set(writeups.filter((w) => w.archive || ofPractice(w.uid)).map((w) => w.id))
   for (const r of [...records]) {
-    if (r.origin !== "writeup" || r.kind !== "solve" || !r.writeup || archived.has(r.writeup)) continue
+    if (r.origin !== "writeup" || r.kind !== "solve" || !r.writeup || practised.has(r.writeup)) continue
     const slugs = [r.writeup.split("/")[0], eventSlug(r.event ?? "")]
     const at = recorded.findIndex(
       (c) => (slugs.includes(eventSlug(c.event ?? "")) || c.id.startsWith(`ctf-${slugs[0]}-${c.day}-`)) && c.category === r.category,

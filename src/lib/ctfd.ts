@@ -4,7 +4,7 @@
   flags are dropped here; only the day is kept. No prompts and no files: the
   command (or a later studio) does those.
 */
-import { dayIn, eventSlug, looksLikeFlag, type Entry } from "./activity"
+import { dayIn, eventSlug, looksLikeFlag, type Entry, ofPractice } from "./activity"
 import { TIME_ZONE } from "./time"
 
 export type CtfSolve = {
@@ -289,7 +289,7 @@ export const lostEvent = (local: CtfEvent[], published: PublicEvent[]) => {
  * A matching title is only a suggestion to ask about.
  */
 export function linkWriteups(event: CtfEvent, writeups: Writeup[]) {
-  writeups = writeups.filter((w) => !w.archive)
+  writeups = writeups.filter((w) => !w.archive && !ofPractice(w.uid))
   const { solves } = event
   const slug = eventId(event)
   const here = writeups.filter((w) => w.id.split("/")[0] === folderFor(event))

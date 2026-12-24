@@ -89,6 +89,28 @@ describe("counted once on /solved", () => {
   })
 })
 
+describe("what a write-up may not add", () => {
+  const about = { uid: `solve:${alpha.uid}` }
+
+  test("a second article about the same solve", () => {
+    const { rows, warnings } = count([writeup("a", "crypto", about), writeup("b", "crypto", about)])
+    expect(rows[0].total).toBe(2)
+    expect(warnings).toEqual([])
+  })
+
+  test("two articles carrying one id, about a solve nobody recorded", () => {
+    const { rows } = count([writeup("a", "web", { uid: "x:1" }), writeup("b", "web", { uid: "x:1" })])
+    expect(rows[0].total).toBe(3)
+  })
+
+  test("an article about a practice solve, in the competition's folder", () => {
+    for (const uid of ["practice:abc", "cryptohack:rsa/a", "pwncollege:a"]) {
+      expect(count([writeup("w", "web", { uid })]).rows[0].total).toBe(2)
+      expect(competitions([], [writeup("w", "web", { uid })]).rows).toEqual([])
+    }
+  })
+})
+
 describe("the commands and public files", () => {
   let dir = ""
   const path = (name: string) => join(dir, name)

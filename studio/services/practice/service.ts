@@ -618,6 +618,10 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
     if (archive && doc.status === "published" && !doc.archive && doc.group.kind === "competition" && doc.category !== "notes") {
       throw new Invalid("the website counts that article as a competition solve today. open it in the editor and choose “make it archived practice”")
     }
+    // a link from the list alone is not in the article, so /solved would count it in both places
+    if (!archive && doc.status === "published" && !doc.archive && doc.group.kind === "competition" && doc.category !== "notes") {
+      throw new Invalid("the website counts that article as a competition solve today. unpublish it first, link it, then publish it again, so it counts once")
+    }
     const path = [...Object.values(state.lists).flat(), ...Object.values(own.platforms).flatMap((p) => p.items ?? []), ...Object.values(own.about)].some((i) => i.writeup === doc.id)
     if (path) throw new Invalid("that write-up is already linked to another solve")
     const uid = uidFor(platform, ref)

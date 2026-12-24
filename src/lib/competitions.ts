@@ -3,7 +3,7 @@
   (data/competitions.json, typed by hand or imported) and published write-ups.
   A flat list per event, so /solved, a later chart or a studio can all use it.
 */
-import { eventSlug } from "./activity"
+import { eventSlug, ofPractice } from "./activity"
 import type { PublicEvent } from "./ctfd"
 
 export type CompetitionWriteup = {
@@ -32,7 +32,7 @@ export type Competition = { name: string; total: number; solves: CompetitionSolv
 
 export function competitions(events: PublicEvent[], writeups: CompetitionWriteup[]) {
   const warnings: string[] = []
-  const left = new Set(writeups.filter((w) => w.category !== "notes" && !w.archive))
+  const left = new Set(writeups.filter((w) => w.category !== "notes" && !w.archive && !ofPractice(w.uid)))
 
   // explicit links first, whatever the folder or the competition is called
   const about = new Map<string, CompetitionWriteup>()
@@ -46,11 +46,16 @@ export function competitions(events: PublicEvent[], writeups: CompetitionWriteup
   }
   link((w, solve) => w.uid === `solve:${solve.uid}`)
   link((w, solve) => w.id === solve.writeup && !w.uid?.startsWith("solve:"))
+  // another article about a solve that has one already adds nothing
+  for (const solve of events.flatMap((e) => e.solves)) {
+    for (const w of left) if (w.uid === `solve:${solve.uid}` || (w.id === solve.writeup && !w.uid?.startsWith("solve:"))) left.delete(w)
+  }
 
   const rows = events.map((event): Competition => {
     const slug = eventSlug(event.name)
-    const here = [...left].filter((w) => w.slug === (event.folder ?? slug) || w.slug === slug || eventSlug(w.event) === slug)
-    for (const w of here) left.delete(w)
+    const found = [...left].filter((w) => w.slug === (event.folder ?? slug) || w.slug === slug || eventSlug(w.event) === slug)
+    for (const w of found) left.delete(w)
+    const here = [...new Map(found.map((w) => [w.uid ?? w.id, w])).values()]
 
     const solves = event.solves.map((solve): CompetitionSolve => {
       const w = about.get(solve.uid)
