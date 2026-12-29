@@ -252,6 +252,20 @@ describe("publishing", () => {
     expect((await call("/api/publishing")).pending).toEqual([])
   })
 
+  test("counts that were not pushed yet go along with the write-up, and are said", async () => {
+    const competitions = await call("/api/competitions")
+    const op = { type: "create", fields: { name: "Demo" }, rows: [{ row: { name: "First Challenge", category: "crypto", day: "10/06/2026" } }], link: "demo/one" }
+    const planned = await call("/api/competitions/plan", { op, base: competitions.base })
+    await call("/api/competitions/save", { op, base: competitions.base, token: planned.token, confirm: true })
+    // recording wrote the public numbers here, and nothing has sent them
+    const found = await plan()
+    expect(found.blockers).toEqual([])
+    for (const path of ["data/competitions.json", "data/activity/ctf-solved.json"]) {
+      expect(found.warnings.join()).toContain(`${path} also carries`)
+      expect(found.files.map((f: any) => f.path)).toContain(path)
+    }
+  })
+
   test("the full check runs here when the deployment would not check for itself", async () => {
     put(".github/workflows/deploy.yml", "steps:\n  - run: bun x astro build\n")
     await publishNow()

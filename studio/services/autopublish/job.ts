@@ -29,6 +29,7 @@ const EVERY = 60_000
 const SLOW = 15 * 60_000
 
 /** superseded: a newer publish of the same article took its place. untracked: you stopped following it */
+const COUNTS = /^data\/(practice|activity\/[\w-]+)\.json$/
 export type Stage = "committing" | "committed" | "pushing" | "tidying" | "deploying" | "live" | "failed" | "superseded" | "untracked"
 type Kept = { path: string; change: "add" | "change" | "remove"; n: number | null; base: string | null }
 /** `live`: seen on the website. `replaced`: a newer publish has this one now */
@@ -193,7 +194,9 @@ export function createAutopublish({ root, backupDir, now, git, get, build, quick
         const next = after === null ? null : await g.blobOf(git, path, after)
         // the write-up's own review starts from what is on disk, so that has to be what was pushed
         if (!ask.all && committed !== (change.before === null ? null : await g.blobOf(git, path, change.before))) {
-          blockers.push(`${path} already has a change that is not pushed yet, and it would go out with this one. send or push that first`)
+          // activity numbers are rewritten by every solve you record: earlier ones may ride along, said out loud
+          if (COUNTS.test(path)) found.warnings.push(`${path} also carries numbers that were not pushed yet`)
+          else blockers.push(`${path} already has a change that is not pushed yet, and it would go out with this one. send or push that first`)
         }
         if (committed === next) continue
         const shown = (bytes: Buffer | null) => (bytes && TEXT.test(path) && bytes.length < 400_000 ? bytes.toString("utf8").replaceAll("\r\n", "\n") : null)
