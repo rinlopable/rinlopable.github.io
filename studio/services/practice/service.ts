@@ -389,7 +389,15 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
     const event = String(fields.event ?? "").trim()
     return eventSlug([event, String(fields.year ?? "")].filter((part) => part && !event.includes(` ${part}`)).join(" "))
   }
-  const archiveNamed = (fields: Fields) => Object.entries(own.platforms).find(([, p]) => p.archive && p.name && eventSlug(p.name) === archiveSlug(fields))?.[0]
+  /** by its full name. with no year anywhere, also by the event alone, when only one has it */
+  const archiveNamed = (fields: Fields) => {
+    const all = Object.entries(own.platforms).filter(([, p]) => p.archive)
+    const full = all.find(([, p]) => p.name && eventSlug(p.name) === archiveSlug(fields))
+    if (full || fields.year) return full?.[0]
+    const event = eventSlug(String(fields.event ?? "").trim())
+    const same = all.filter(([, p]) => eventSlug(p.archive!.event) === event)
+    return same.length === 1 ? same[0]![0] : undefined
+  }
   const newArchive = (fields: Fields) => {
     const event = String(fields.event ?? "").trim()
     const slug = archiveSlug(fields)
@@ -413,7 +421,6 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
     out.errors.push(...plan.preview.errors)
     for (const [path, data] of plan.changes) changes.set(path, data)
   }
-  const sameEvent = (name: string, event: string) => eventSlug(name) === eventSlug(event) || eventSlug(name).replace(/-(19|20)\d\d$/, "") === eventSlug(event)
   const toArchive = (uid: string) => {
     const from = competitionsOf(root, now).events.find((e) => e.solves.some((s) => s.uid === uid))
     const solve = from?.solves.find((s) => s.uid === uid)
@@ -421,8 +428,8 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
     const doc = writeups.find((w) => w.uid === `solve:${uid}`) ?? writeups.find((w) => w.id === solve.writeup?.id)
     if (doc?.status === "published") throw new Invalid("its article is published as a competition solve. unpublish it first, then move the solve")
     const year = from.start?.slice(0, 4)
-    const id = Object.entries(own.platforms).find(([, p]) => p.archive && sameEvent(from.name, p.archive.event))?.[0]
-      ?? newArchive({ event: from.name, ...(year && { year }) })
+    const wanted = { event: from.name, ...(year && { year }) }
+    const id = archiveNamed(wanted) ?? newArchive(wanted)
     const items = itemsOf(id)
     if (items.some((i) => solveKey(i.name, i.category) === solveKey(solve.name, solve.category))) throw new Invalid(`${nameOf(id)} has “${solve.name}” already`)
     const { name, category, difficulty, day, time, tags, points, author, notes } = solve
@@ -449,7 +456,9 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
       ...emptyCtfRow(), name: item.name, category, day: item.day?.split("-").reverse().join("/") ?? "", time: item.time ?? "", difficulty: item.difficulty ?? "",
       points: item.points === undefined ? "" : String(item.points), author: item.author ?? "", tags: (item.tags ?? []).join(", "),
     }
-    const there = competitionsOf(root, now).events.find((e) => sameEvent(e.name, meta.event))
+    // its own name, or the event's name in the same year
+    const there = competitionsOf(root, now).events.find((e) => eventSlug(e.name) === eventSlug(nameOf(platform))
+      || (eventSlug(e.name) === eventSlug(meta.event) && (!meta.year || !e.start || e.start.startsWith(String(meta.year)))))
     const rows = [{ row, uid, ...(item.notes && { notes: item.notes }) }]
     competitionChange(there ? { type: "add", event: there.id, rows } : { type: "create", fields: { name: nameOf(platform), folder: folderOf(platform) }, rows })
     const items = itemsOf(platform)
@@ -478,9 +487,8 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
     const solve = from?.solves.find((s) => s.uid === recordedAs)
     const eventName = from?.name ?? doc.group.name
     const year = from?.start?.slice(0, 4)
-    const id = op.platform
-      ?? Object.entries(own.platforms).find(([, p]) => p.archive && sameEvent(eventName, p.archive.event))?.[0]
-      ?? newArchive(op.event ?? { event: eventName, ...(year && { year }) })
+    const wanted = op.event ?? { event: eventName, ...(year && { year }) }
+    const id = op.platform ?? archiveNamed(wanted) ?? newArchive(wanted)
     if (!own.platforms[must(id)]?.archive) throw new Invalid("that is not an archived event")
     if (op.show) own.platforms[id].public = true
 
@@ -542,7 +550,7 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
       let id = input.platform
       if (!id && input.kind === "archive") {
         const name = String(input.event?.event ?? "").trim()
-        id = made.get(eventSlug(name)) ?? Object.entries(own.platforms).find(([, p]) => p.archive && sameEvent(name, p.archive.event))?.[0]
+        id = made.get(eventSlug(name)) ?? archiveNamed(input.event ?? {})
         if (!id) {
           id = newArchive(input.event ?? {})
           out.added.push(`${nameOf(id)} · archived event`)

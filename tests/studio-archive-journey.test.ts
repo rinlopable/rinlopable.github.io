@@ -4,6 +4,9 @@
   published again, and a second challenge of the same event is added. Made-up
   names only, through the same requests the pages send.
 */
+import { archiveFor } from "../studio/app/capture-match.js"
+import { emptyRow } from "../studio/services/competitions/rows"
+import { solveList } from "../studio/services/writeups"
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -161,15 +164,33 @@ test("an old challenge, from its markdown to the website and back", async () => 
   expect(readFileSync(join(root, "data/activity/practice.json"), "utf8")).not.toMatch(/Tide|Low|Harbor|harbor/)
 })
 
+const change = async (area: "practice" | "competitions", op: unknown) => {
+  const { base: at } = await call(`/api/${area}`)
+  const planned = await call(`/api/${area}/plan`, { op, base: at })
+  return call(`/api/${area}/save`, { op, base: at, token: planned.token, confirm: true })
+}
+const waiting = (name: string) => ({ name, category: "misc", status: "want" })
+const platformOf = async (name: string) => (await call("/api/practice")).backlog.find((t: any) => t.name === name).platform
+
 test("an archived event typed with its year in the name is the same event", async () => {
-  const save = async (op: unknown) => {
-    const { base: at } = await call("/api/practice")
-    const planned = await call("/api/practice/plan", { op, base: at })
-    return call("/api/practice/save", { op, base: at, token: planned.token, confirm: true })
+  await change("practice", { type: "archive", event: { event: "Pier CTF", year: "2026" }, todo: [waiting("Rope")] })
+  await change("practice", { type: "archive", event: { event: "Pier CTF 2026", year: "2026" }, todo: [waiting("Knot")] })
+  await change("practice", { type: "archive", event: { event: "Pier CTF", year: "" }, todo: [waiting("Sail")] })
+  expect(await platformOf("Knot")).toBe(await platformOf("Rope"))
+  expect(await platformOf("Sail")).toBe(await platformOf("Rope"))
+})
+
+test("a solve of another year never lands in this year's archive", async () => {
+  await change("competitions", { type: "create", fields: { name: "Pier CTF 2027" }, rows: [{ row: { ...emptyRow(), name: "Anchor", category: "misc", day: "01/11/2026" } }] })
+  const solve = solveList(root).find((s) => s.name === "Anchor")!
+  await change("practice", { type: "classify", uid: solve.uid, to: "archive" })
+  const { platforms } = await call("/api/practice")
+  expect(platforms.find((p: any) => p.items.some((i: any) => i.name === "Anchor")).name).toBe("Pier CTF 2027")
+})
+
+test("the page finds an archive the way the server does", () => {
+  const platforms = [{ id: "a", name: "Pier CTF 2026", archive: { event: "Pier CTF", year: 2026 } }, { id: "b", name: "Quay 2025", archive: { event: "Quay 2025" } }]
+  for (const [event, year, id] of [["Pier CTF", "2026", "a"], ["pier ctf 2026", "", "a"], ["Pier CTF 2026", "2026", "a"], ["Pier CTF", "", "a"], ["Quay", "2025", "b"], ["Pier CTF", "2027", undefined]] as const) {
+    expect(archiveFor(platforms, event, year)?.id).toBe(id)
   }
-  const todo = (name: string) => ({ name, category: "misc", status: "want" })
-  await save({ type: "archive", event: { event: "Pier CTF", year: "2026" }, todo: [todo("Rope")] })
-  await save({ type: "archive", event: { event: "Pier CTF 2026", year: "2026" }, todo: [todo("Knot")] })
-  const { platforms, unused = [] } = await call("/api/practice")
-  expect([...platforms, ...unused].filter((p: any) => p.name.startsWith("Pier CTF")).length).toBeLessThanOrEqual(1)
 })

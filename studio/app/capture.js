@@ -1,7 +1,7 @@
 // Quick capture: note a challenge while you are on it. It becomes a private draft,
 // so "write it up" later is only opening it. What you typed, pictures included, is
 // kept in this browser until studio says it is saved.
-import { matches, nameKey } from "./capture-match.js"
+import { matches, nameKey, archiveFor } from "./capture-match.js"
 import { addPictures, markdownFor, pictureFiles, picturePicker } from "./media-tools.js"
 import { review } from "./save-preview.js"
 import { api, confirmation, el, $, go, notice, remember, send } from "./ui.js"
@@ -233,7 +233,7 @@ export async function capturePage() {
     practice.base = fresh.base
     const link = id ?? undefined
     const notesOnly = id ? {} : { notes: form.notes }
-    const archive = fresh.platforms.find((p) => p.archive && [p.name, p.archive.event].some((n) => n.toLowerCase() === form.event.trim().toLowerCase()) && String(p.archive.year ?? "") === form.year.trim())
+    const archive = archiveFor(fresh.platforms, form.event, form.year)
     const at = archive ? { platform: archive.id } : { event: { event: form.event.trim(), year: form.year.trim() } }
     const use = form.use
 

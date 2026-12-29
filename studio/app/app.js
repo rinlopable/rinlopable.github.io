@@ -318,16 +318,19 @@ async function show() {
     else if (/^#\/settings(\/|$)/.test(route)) await settingsPage()
     else await showDashboard()
     if (showing !== route) {
-      // you went on while this one was still loading. only if it drew over the newer page is that one drawn again
-      if (drawn.route === route && drawn.node !== $("#main").firstChild && ![showing, route].some((r) => /^#\/(edit|import)\//.test(r))) return show()
-    } else drawn = { route, node: $("#main").firstChild }
+      // you went on while this one was still loading. only if it drew over the newer page is that one drawn again.
+      // nothing below is for a page you left: what you asked for waits for its own page
+      const over = drawn.route === route && drawn.node !== $("#main").firstChild && ![showing, route].some((r) => /^#\/(edit|import)\//.test(r))
+      return over ? show() : undefined
+    }
+    drawn = { route, node: $("#main").firstChild }
     wakeCat()
     placeHelp(route)
     const next = waiting
     waiting = null
     if (next?.to === route) await next.run()
   } catch (error) {
-    if (error.status !== 401) message(`something went wrong: ${error.message}`, error.backups)
+    if (showing === route && error.status !== 401) message(`something went wrong: ${error.message}`, error.backups)
   }
 }
 

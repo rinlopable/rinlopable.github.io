@@ -3039,16 +3039,23 @@ steps.push(["a slow answer never takes you back to a page you already left", asy
   await settle()
   ok((await tab.run(`location.hash`)) === "#/writeups" && (await tab.run(`!!$(".filters")`)), "you were taken away from the write-ups")
 
-  // and the same anywhere else
-  await tab.run(`void (window.__answered = false)`)
-  await slow("/api/statistics")
+  // and the same anywhere else. the write-ups are still on screen when you go back, so their draws are counted
+  /** addresses answered late, each by its own time, and as a failure when asked */
+  const late = (waits: Record<string, number>, fails = false) => tab.run(`void (() => { window.__real ??= window.fetch; const left = new Map(Object.entries(${JSON.stringify(waits)})); window.fetch = async (url, init) => {
+    const path = [...left.keys()].find((p) => String(url).startsWith(p))
+    if (!path) return window.__real(url, init)
+    const ms = left.get(path); left.delete(path)
+    const answer = ${fails} ? new Response('{"error":"too late"}', { status: 500 }) : await window.__real(url, init)
+    await new Promise((r) => setTimeout(r, ms))
+    return answer
+  } })()`)
+
+  await late({ "/api/statistics": 700, "/api/writeups": 400 })
   await go("statistics")
   await Bun.sleep(100)
-  await go("writeups")
-  await tab.until(`$(".filters")`)
-  await tab.run(`void $(".filters").setAttribute("data-kept", "")`)
-  await settle()
-  ok(await tab.run(`!!$(".filters[data-kept]")`), "the page you are on was drawn a second time")
+  await tab.run(`void (window.__drawn = 0, new MutationObserver((all) => { window.__drawn += all.flatMap((c) => [...c.addedNodes]).filter((n) => n.querySelector?.(".filters")).length }).observe($("#main"), { childList: true }), location.hash = "#/writeups")`)
+  await Bun.sleep(1800)
+  ok((await tab.run(`window.__drawn`)) === 1, "the write-ups were drawn " + await tab.run(`window.__drawn`) + " times")
 
   // a restore preview asked for, and not waited for
   await tab.run(`void (window.__answered = false)`)
@@ -3063,6 +3070,26 @@ steps.push(["a slow answer never takes you back to a page you already left", asy
   await tab.until(`$(".filters")`)
   await settle()
   ok((await tab.run(`location.hash`)) === "#/writeups" && (await tab.run(`!!$(".filters")`)), "the restore preview took over the write-ups")
+
+  // a page you left fails afterwards: that is not said over the page you are on
+  await late({ "/api/statistics": 500 }, true)
+  await go("statistics")
+  await Bun.sleep(100)
+  await go("writeups")
+  await tab.until(`$(".filters")`)
+  await Bun.sleep(900)
+  ok(await tab.run(`!!$(".filters")`), "an old page's error replaced the write-ups")
+
+  // something asked for on the next page waits for that page, whatever finishes before it
+  await late({ "/api/statistics": 500, "/api/upcoming": 1500 })
+  await go("statistics")
+  await Bun.sleep(100)
+  await tab.run(`void byText("#side button", "create").click()`)
+  await tab.click(`[data-create="upcoming"]`)
+  await Bun.sleep(900)
+  ok(!(await tab.run(`!!$("dialog[open]")`)), "the form opened before its page was there")
+  await tab.until(`$("dialog[open]")`)
+  await tab.run(`void $("dialog[open]").close()`)
   ok(!tab.problems.length, tab.problems.join("\n"))
 }])
 /* every page, three widths, both themes: nothing sideways, nothing nameless, nothing on top of something else */

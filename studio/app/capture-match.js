@@ -28,3 +28,14 @@ export function matches(name, { platforms = [], backlog = [], solves = [], captu
   // closest first, so the short list never drops the likely one
   return [...found, ...written].sort((a, b) => Number(b.near) - Number(a.near)).slice(0, 4)
 }
+
+/** the archived event meant by what was typed: its full name, or its event and year */
+export function archiveFor(platforms, event, year) {
+  const [said, when] = [event.trim().toLowerCase(), year.trim()]
+  const full = when && !said.includes(when) ? `${said} ${when}` : said
+  const all = platforms.filter((p) => p.archive)
+  const named = all.find((p) => p.name.toLowerCase() === full)
+  if (named || when) return named
+  const same = all.filter((p) => p.archive.event.toLowerCase() === said)
+  return same.length === 1 ? same[0] : undefined
+}
