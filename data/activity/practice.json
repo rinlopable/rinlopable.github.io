@@ -16,5 +16,13 @@
     "count": 1,
     "uid": "practice:ppcjumhjjlou",
     "origin": "import"
+  },
+  {
+    "id": "practice-ctf-archive-2026-12-29-1",
+    "day": "2026-12-29",
+    "source": "other",
+    "kind": "solve",
+    "count": 1,
+    "origin": "import"
   }
 ]
