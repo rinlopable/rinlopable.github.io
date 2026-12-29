@@ -384,9 +384,15 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
     const name = meta.year && !meta.event.includes(String(meta.year)) ? `${meta.event} ${meta.year}` : meta.event
     applyFields(id, { ...rest, name })
   }
+  /** "BroncoCTF" of 2026 and "BroncoCTF 2026" are one event */
+  const archiveSlug = (fields: Fields) => {
+    const event = String(fields.event ?? "").trim()
+    return eventSlug([event, String(fields.year ?? "")].filter((part) => part && !event.includes(` ${part}`)).join(" "))
+  }
+  const archiveNamed = (fields: Fields) => Object.entries(own.platforms).find(([, p]) => p.archive && p.name && eventSlug(p.name) === archiveSlug(fields))?.[0]
   const newArchive = (fields: Fields) => {
     const event = String(fields.event ?? "").trim()
-    const slug = eventSlug([event, String(fields.year ?? "")].filter((part) => part && !event.includes(` ${part}`)).join(" "))
+    const slug = archiveSlug(fields)
     if (!slug) throw new Invalid("the event needs a name")
     let id = `${ARCHIVE_PREFIX}${slug}`
     for (let n = 2; Object.hasOwn(own.platforms, id); n++) id = `${ARCHIVE_PREFIX}${slug}-${n}`
@@ -792,9 +798,10 @@ export function planPractice(root: string, op: Op, base: string, now: Date) {
       break
     }
     case "archive": {
-      const id = op.platform || newArchive(op.event ?? {})
+      const found = op.platform || archiveNamed(op.event ?? {})
+      const id = found || newArchive(op.event ?? {})
       if (!own.platforms[must(id)]?.archive) throw new Invalid("that is not an archived event")
-      if (!op.platform) out.added.push(`${nameOf(id)} · archived event`)
+      if (!found) out.added.push(`${nameOf(id)} · archived event`)
       opened = id
       if (op.rows?.length) {
         const [first] = add(id, op.rows, "hand")

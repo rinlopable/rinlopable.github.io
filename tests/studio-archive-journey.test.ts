@@ -160,3 +160,16 @@ test("an old challenge, from its markdown to the website and back", async () => 
   expect(publicText()).not.toMatch(/Low Water|harbor master/)
   expect(readFileSync(join(root, "data/activity/practice.json"), "utf8")).not.toMatch(/Tide|Low|Harbor|harbor/)
 })
+
+test("an archived event typed with its year in the name is the same event", async () => {
+  const save = async (op: unknown) => {
+    const { base: at } = await call("/api/practice")
+    const planned = await call("/api/practice/plan", { op, base: at })
+    return call("/api/practice/save", { op, base: at, token: planned.token, confirm: true })
+  }
+  const todo = (name: string) => ({ name, category: "misc", status: "want" })
+  await save({ type: "archive", event: { event: "Pier CTF", year: "2026" }, todo: [todo("Rope")] })
+  await save({ type: "archive", event: { event: "Pier CTF 2026", year: "2026" }, todo: [todo("Knot")] })
+  const { platforms, unused = [] } = await call("/api/practice")
+  expect([...platforms, ...unused].filter((p: any) => p.name.startsWith("Pier CTF")).length).toBeLessThanOrEqual(1)
+})

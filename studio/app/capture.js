@@ -233,7 +233,7 @@ export async function capturePage() {
     practice.base = fresh.base
     const link = id ?? undefined
     const notesOnly = id ? {} : { notes: form.notes }
-    const archive = fresh.platforms.find((p) => p.archive && p.archive.event.toLowerCase() === form.event.trim().toLowerCase() && String(p.archive.year ?? "") === form.year.trim())
+    const archive = fresh.platforms.find((p) => p.archive && [p.name, p.archive.event].some((n) => n.toLowerCase() === form.event.trim().toLowerCase()) && String(p.archive.year ?? "") === form.year.trim())
     const at = archive ? { platform: archive.id } : { event: { event: form.event.trim(), year: form.year.trim() } }
     const use = form.use
 
