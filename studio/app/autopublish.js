@@ -115,6 +115,8 @@ function earlier(history) {
 
 /** the section on the publishing page */
 export async function autoSection(pending, after) {
+  // a publish can move on while this page is open, and what waits for you changes with it
+  page = after
   const state = await api("/api/auto")
   const { config, job, running, history } = state
   const unfinished = job && !(job.pushed && job.tidied)
@@ -160,6 +162,7 @@ export async function showJob(title) {
 
 let timer
 let redraw
+let page
 let before = ""
 let busy = ""
 
@@ -200,6 +203,7 @@ async function tick() {
     if (now !== before) {
       before = now
       if ($("#auto-page")) await redraw?.()
+      else if ($("#auto")) await page?.()
       if (job?.stage === "live") notice(`“${job.title}” is live ^^`)
     }
     // quick while it works on this computer, patient while github builds

@@ -3007,6 +3007,23 @@ steps.push(["batch: choose several, leave out the broken one, send once, keep wr
   ok(!tab.problems.length, tab.problems.join("\n"))
   studio.server.stop(true)
 }])
+steps.push(["the publishing page redraws when a publish moves on behind it", async () => {
+  const tab = await openShelf()
+  await open(tab, "writeups", ".filters")
+  // one publish on its way when the page is drawn, finished a moment later
+  await tab.run(`void (() => { const real = window.fetch; let asked = 0; window.fetch = async (url, init) => {
+    const answer = await real(url, init)
+    if (String(url) !== "/api/auto") return answer
+    const first = !asked++
+    if (!first) await new Promise((r) => setTimeout(r, 1500))
+    return new Response(JSON.stringify({ ...await answer.json(), history: [{ stage: first ? "deploying" : "live", title: "Unblur Me", commit: "0123456789" }] }), { status: 200 })
+  }; location.hash = "#/publishing" })()`)
+  await tab.until(`$("#to-push")`)
+  await tab.run(`void $("#to-push").setAttribute("data-old", "")`)
+  await tab.until(`$("#to-push") && !$("#to-push[data-old]")`)
+  ok(!tab.problems.length, tab.problems.join("\n"))
+}])
+
 steps.push(["a slow answer never takes you back to a page you already left", async () => {
   const tab = await openShelf()
   /** the next request to this address is answered late, the way a busy computer answers */
