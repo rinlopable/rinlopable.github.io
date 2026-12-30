@@ -79,5 +79,14 @@
     "count": 1,
     "uid": "practice:nrchocugqmmj",
     "origin": "import"
+  },
+  {
+    "id": "practice-ctf-archive-2026-12-30-5",
+    "day": "2026-12-30",
+    "source": "other",
+    "kind": "solve",
+    "count": 1,
+    "uid": "practice:qggovqbpycpa",
+    "origin": "import"
   }
 ]
