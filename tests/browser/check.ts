@@ -8,7 +8,7 @@
   CI do not run this. If a step fails, a picture of it is saved next to the project.
 */
 import sharp from "sharp"
-import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { startStudio } from "../../studio/server/app"
 import { createProject } from "../../studio/services/site/projects"
@@ -414,6 +414,22 @@ const steps: [string, (tab: Tab) => Promise<void>][] = [
     ok(made.endsWith(`\n${writing.replace("(shot.png)", "(./assets/shot.png)").replace("(gone.png)", "(./assets/gone.png)")}\n`), "the writing was changed")
     ok(text("drafts/harbor-ctf-2023/event.yaml").includes("kind: platform"), "an archive event must not count as a competition")
     ok((await total(tab)) === "128", "importing changed the number of solves")
+  }],
+
+  ["markdown: an svg is drawn as a png on the way in", async (tab) => {
+    put("svg/drawn.md", "![flow](flow.svg)\n")
+    // no width of its own, colored by a style block, see-through outside the box, and a script that must not run
+    put("svg/flow.svg", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><style>rect{fill:#ff0000}</style><script>fetch("/stolen")</script><rect width="50" height="50"/></svg>`)
+    await open(tab, "import", ".drop input")
+    await tab.upload(".drop input", join(base, "svg", "drawn.md"), join(base, "svg", "flow.svg"))
+    await tab.until(`$("#setup-save")`)
+    const [made] = [...new Bun.Glob("**/flow.png").scanSync({ cwd: join(root, ".studio/import"), dot: true, absolute: true })]
+    ok(made, "no png was kept")
+    const { data, info } = await sharp(made).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+    const at = (x: number) => [...data.subarray((Math.floor(info.height / 2) * info.width + x) * 3).subarray(0, 3)].join()
+    ok(info.width === 200 && info.height === 100, `drawn at ${info.width} x ${info.height}`)
+    ok(at(20) === "255,0,0" && at(180) === "255,255,255", `colors came out as ${at(20)} and ${at(180)}`)
+    rmSync(join(root, ".studio/import"), { recursive: true, force: true })
   }],
 
   ["many solves at once: paste, see, save, undo", async (tab) => {

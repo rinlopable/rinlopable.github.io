@@ -5,7 +5,7 @@ import { openDesk } from "./desk.js"
 const TYPES = { pdf: "pdf", docx: "word document", markdown: "markdown" }
 // a zip is a bundle of markdown files and pictures
 const IS_MARKDOWN = /\.(md|markdown|zip)$/i
-const IS_PICTURE = /\.(png|jpe?g|gif|webp)$/i
+const IS_PICTURE = /\.(png|jpe?g|gif|webp|svg)$/i
 const MAX = 100 * 1024 * 1024
 
 export const discardImport = async (id, name, after) => {
@@ -44,6 +44,30 @@ export function dropBox(accept, take, ...content) {
     },
   }, content.flat(), el("button", { class: "btn solid", type: "button", onclick: () => input.click() }, "choose files"), input)
   return box
+}
+
+// an svg can carry code, so it never goes on. drawn as a picture none of it runs, and the png is what is sent
+async function drawn(file) {
+  const svg = new DOMParser().parseFromString(await file.text(), "image/svg+xml").documentElement
+  const own = ["width", "height"].map((side) => (/^\s*[\d.]+(px)?\s*$/.test(svg.getAttribute(side)) ? parseFloat(svg.getAttribute(side)) : 0))
+  const box = (svg.getAttribute("viewBox") ?? "").trim().split(/[\s,]+/).map(Number).slice(2)
+  const [width, height] = own[0] && own[1] ? own : box[0] > 0 && box[1] > 0 ? box : [300, 150]
+  if (!svg.hasAttribute("viewBox")) svg.setAttribute("viewBox", `0 0 ${width} ${height}`)
+  // twice the size so lines stay sharp, within 2400 a side
+  const scale = Math.min(2, 2400 / Math.max(width, height))
+  const canvas = el("canvas", { width: Math.round(width * scale) || 1, height: Math.round(height * scale) || 1 })
+  svg.setAttribute("width", canvas.width)
+  svg.setAttribute("height", canvas.height)
+  const picture = new Image()
+  picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`
+  await picture.decode().catch(() => { throw new Error(`“${file.name}” could not be read as a picture.`) })
+  const paper = canvas.getContext("2d")
+  // see-through diagrams with dark lines would vanish on the dark site
+  paper.fillStyle = "#fff"
+  paper.fillRect(0, 0, canvas.width, canvas.height)
+  paper.drawImage(picture, 0, 0)
+  const blob = await new Promise((done) => canvas.toBlob(done, "image/png"))
+  return new File([blob], `${file.name}.png`, { type: "image/png" })
 }
 
 function refusal(files) {
@@ -103,6 +127,7 @@ export async function importPage(makeCat) {
     top.replaceChildren(el("div", { class: "drop waiting", role: "status" }, el("p", {}, files.length === 1 ? files[0].name : count(files.length, "file")), el("p", { class: "soft" }, `opening ${size(total)}…`)))
     try {
       const markdown = files.some((f) => IS_MARKDOWN.test(f.name))
+      if (markdown) files = await Promise.all(files.map((f) => (/\.svg$/i.test(f.name) ? drawn(f) : f)))
       go(`#/import/${(await (markdown ? sendFiles("/api/import/markdown", files) : sendFile("/api/import/file", files[0]))).id}`)
     } catch (error) {
       await look()
@@ -111,7 +136,7 @@ export async function importPage(makeCat) {
   }
   async function look() {
     const status = await api("/api/import/converter")
-    const pictures = ".png,.jpg,.jpeg,.gif,.webp"
+    const pictures = ".png,.jpg,.jpeg,.gif,.webp,.svg"
     const title = el("p", { class: "drop-title" }, "drop markdown or a document here")
     const local = el("p", { class: "hint" }, "pictures in a markdown file come along when you choose them together with it.")
     // markdown needs no converter, so it works before that is set up

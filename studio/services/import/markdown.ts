@@ -136,7 +136,8 @@ export function readMarkdown(uploads: Upload[]): Read {
     /** the picture's name beside the draft. the same file is kept once */
     const picture = (path: string) => {
       const base = basename(path)
-      const { key, twice } = seek(folderOfFile(file.name), path)
+      // studio's page sends an svg as the png it drew from it, named flow.svg.png
+      const { key, twice } = seek(folderOfFile(file.name), /\.svg$/i.test(path) ? `${path}.png` : path)
       const known = taken.get(key)
       if (known) {
         own.push(known)

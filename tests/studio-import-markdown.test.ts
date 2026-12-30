@@ -174,6 +174,13 @@ describe("pictures", () => {
     expect(read.document.pictures.every((p) => p.missing)).toBe(true)
   })
 
+  test("an svg comes in as the png studio drew from it", () => {
+    const read = readMarkdown([{ name: "p.md", bytes: bytes("![flow](flow.svg) ![gone](lost.svg)\n") }, { name: "flow.svg.png", bytes: PNG }])
+    expect(read.document.pieces[0].markdown).toBe("![flow](./assets/flow.png) ![gone](./assets/lost.png)")
+    expect([...read.pictures.keys()]).toEqual(["flow.png"])
+    expect(read.document.pictures[1].how).toBe("lost.svg was not among the files you chose")
+  })
+
   test("a cover from the frontmatter, and ways of writing that are only pointed out", () => {
     const read = readMarkdown([{ name: "p.md", bytes: bytes("---\ncover: ./c.png\ncoverAlt: a cat\nmystery: 1\n---\n![[wiki.png]]\n<img src='x.png'>\n") }, { name: "c.png", bytes: PNG }])
     expect(read.files[0]).toMatchObject({ cover: "./assets/c.png", coverAlt: "a cat" })
