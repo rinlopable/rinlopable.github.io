@@ -2,11 +2,11 @@
   {
     "name": "ctf archive",
     "icon": "misc",
-    "total": 6,
+    "total": 7,
     "categories": [
       [
         "crypto",
-        3
+        4
       ],
       [
         "forensics",
