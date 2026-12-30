@@ -42,5 +42,13 @@
     "kind": "solve",
     "count": 1,
     "origin": "import"
+  },
+  {
+    "id": "practice-ctf-archive-2026-12-30-1",
+    "day": "2026-12-30",
+    "source": "other",
+    "kind": "solve",
+    "count": 1,
+    "origin": "import"
   }
 ]
