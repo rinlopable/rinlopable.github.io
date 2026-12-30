@@ -2,7 +2,7 @@
   {
     "name": "ctf archive",
     "icon": "misc",
-    "total": 9,
+    "total": 10,
     "categories": [
       [
         "crypto",
@@ -13,11 +13,11 @@
         2
       ],
       [
-        "misc",
-        1
+        "web",
+        2
       ],
       [
-        "web",
+        "misc",
         1
       ]
     ]
