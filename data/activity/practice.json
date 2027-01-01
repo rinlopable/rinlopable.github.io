@@ -115,5 +115,14 @@
     "count": 1,
     "uid": "practice:dyahdssuasgi",
     "origin": "import"
+  },
+  {
+    "id": "practice-ctf-archive-2027-01-01-4",
+    "day": "2027-01-01",
+    "source": "other",
+    "kind": "solve",
+    "count": 1,
+    "uid": "practice:kcgkdxxireoy",
+    "origin": "import"
   }
 ]
